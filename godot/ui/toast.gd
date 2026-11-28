@@ -113,7 +113,8 @@ func brand_rect() -> Rect2:
 	return Rect2()
 
 
-## Раскладка текста в отрезке: [кегль, строки, высота строки, помещается ли в высоту 50].
+## Раскладка текста в отрезке: [кегль, строки, высота строки, помещается ли в высоту 50, поля по высоте (8; 4 —
+## 29.11: только когда иначе не помещается — две строки кеглем 11 крупного «лёгкого» шрифта выше 50 на 4 px)].
 func _fit(msg: String, w: float) -> Array:
 	var tsz := 11
 	var lines: PackedStringArray = []
@@ -124,7 +125,9 @@ func _fit(msg: String, w: float) -> Array:
 		lh = UI.line_height(s) + 1
 		if 8 + lines.size() * lh <= 50:
 			break
-	return [tsz, lines, lh, 8 + lines.size() * lh <= 50]
+	if 8 + lines.size() * lh > 50 and 4 + lines.size() * lh <= 50:
+		return [tsz, lines, lh, true, 4.0]
+	return [tsz, lines, lh, 8 + lines.size() * lh <= 50, 8.0]
 
 
 ## Полоса для плашки (28.11, владелец: не закрывать кнопки шапки — никогда; название игры — пока текст помещается
@@ -168,7 +171,7 @@ func layout() -> Array:
 	var tsz: int = f[0]
 	var lines: PackedStringArray = f[1]
 	var lh: float = f[2]
-	var h := 8 + lines.size() * lh
+	var h := float(f[4]) + lines.size() * lh
 	var tw := 0.0
 	for ln in lines:
 		tw = maxf(tw, UI.text_width(ln, tsz))

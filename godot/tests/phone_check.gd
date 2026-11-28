@@ -582,7 +582,7 @@ func toast_check(runner: Node) -> Array:
 								over.append(tag)
 							else:
 								bad.append("%s: плашка %s на названии игры %s" % [tag, _fmt_r(r), _fmt_r(brr)])
-						if 8 + lines.size() * float(lay[3]) > 50.5:
+						if r.size.y > 50.5:                 # 29.11: высота плашки (поля 8, если не влезает — 4)
 							tall.append("%s: %d строк кеглем %d" % [tag, lines.size(), lay[1]])
 					_stager.unstage(sname)
 	Nav.toast.text = ""
@@ -1242,15 +1242,18 @@ static func job_messages(job: Dictionary) -> Array:
 
 
 func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: PackedStringArray, bad: PackedStringArray) -> void:
-	if not toast.has(key):
-		toast[key] = {}
-	var tk: Dictionary = toast[key]
-	for err: bool in [false, true]:
+	# 0 — сообщения без ошибки, 1 — ошибки (видна «Я НЕ СОГЛАСЕН»), 2 — все при видимой «Я НЕ СОГЛАСЕН» (худший случай)
+	for mode: int in [0, 1, 2]:
+		var err := mode >= 1
+		var tkey: String = key if mode < 2 else key + " +спор"
+		if not toast.has(tkey):
+			toast[tkey] = {}
+		var tk: Dictionary = toast[tkey]
 		scr.dispute = {} if not err else {"kind": "repair", "job": scr.job["id"], "t": scr.t, "sent": false, "msg": ""}
 		scr._dispute_btn.visible = err
 		if scr._skip:
 			scr._skip.visible = not err
-		scr._bar.brand = not err and scr._skip == null
+		scr._bar.brand = not err and scr._skip == null and not scr.head_on()
 		scr._bar.queue_redraw()
 		Nav.toast.bounds = UI.phone_bounds(scr.toast_bounds())
 		var btns: Array = []
@@ -1259,14 +1262,14 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 			if bc and bc.is_visible_in_tree() and bc.get_global_rect().position.y < 56:
 				btns.append([bc.name, bc.get_global_rect()])
 		for m: Array in job_messages(scr.job):
-			if bool(m[2]) != err:
+			if mode < 2 and bool(m[2]) != err:
 				continue
 			Nav.toast.text = m[1]
 			var lay: Array = Nav.toast.layout()
 			var r: Rect2 = lay[0]
 			var sz: int = lay[1]
 			var nl := (lay[2] as PackedStringArray).size()
-			var fits := 8 + nl * float(lay[3]) <= 50.0
+			var fits := r.size.y <= 50.5
 			if not tk.has(m[0]):
 				tk[m[0]] = {"n": 0, "unfit": 0}
 			var e: Dictionary = tk[m[0]]
@@ -1274,7 +1277,8 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 			e[sz] = int(e.get(sz, 0)) + 1
 			if not fits:
 				e["unfit"] = int(e["unfit"]) + 1
-				unfit.append("%s %s «%s»: %d строк кеглем %d, высота %d" % [tag, m[0], Loc.t(m[1]), nl, sz, roundi(r.size.y)])
+				unfit.append("%s%s %s «%s»: %d строк кеглем %d, высота %d" % [tag, " +спор" if mode == 2 else "", m[0],
+					Loc.t(m[1]), nl, sz, roundi(r.size.y)])
 			for bt: Array in btns:
 				if (bt[1] as Rect2).intersects(r):
 					bad.append("%s: сообщение «%s» %s на кнопке %s" % [tag, Loc.t(m[1]).left(30), _fmt_r(r), bt[0]])
@@ -1283,7 +1287,7 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 				bad.append("%s: сообщение «%s» на названии игры" % [tag, Loc.t(m[1]).left(30)])
 	scr.dispute = {}
 	scr._dispute_btn.visible = false
-	scr._bar.brand = scr._skip == null
+	scr._bar.brand = scr._skip == null and not scr.head_on()
 	if scr._skip:
 		scr._skip.visible = true
 	Nav.toast.text = ""

@@ -440,7 +440,8 @@ func _draw_step_note() -> void:
 ## Телефон — без изменений (название в шапке).
 const HEAD_X := 14.0
 const HEAD_W := 322.0
-const HEAD_TOP := 60.0
+const HEAD_TOP := 58.0                    # 29.11 (вечер): было 60 — пузырю клиента больше места
+const HEAD_VPAD := 5.0                    # поля сверху и снизу (было 7)
 const HEAD_PAD := 10.0
 const HEAD_SIZES := [[18, 13], [17, 12], [16, 12], [15, 11], [14, 11], [13, 10], [12, 10]]
 var _head_key: Array = []
@@ -479,9 +480,14 @@ static func head_layout_for(title: String, sub: String) -> Dictionary:
 		fit = tl.size() <= 2 and sl.size() <= 2
 		if fit:
 			break
+	if sl.size() == 2 and ss - 1 >= 11:      # модель в одну строку, если входит кеглем на ступень меньше (не мельче 11)
+		var one := UI.wrap_lines(sub, tw, ss - 1)
+		if one.size() == 1:
+			sl = one
+			ss -= 1
 	var lt := UI.line_height(ts, true) + 1
 	var ls := UI.line_height(ss) + 1
-	var h := 7 + tl.size() * lt + (2 + sl.size() * ls if sl.size() > 0 else 0.0) + 7
+	var h := HEAD_VPAD + tl.size() * lt + (2 + sl.size() * ls if sl.size() > 0 else 0.0) + HEAD_VPAD
 	return {"rect": Rect2(HEAD_X, HEAD_TOP, HEAD_W, ceilf(h)), "ts": ts, "ss": ss, "title": tl, "sub": sl, "lh_t": lt,
 		"lh_s": ls, "fit": fit}
 
@@ -500,7 +506,7 @@ func _draw_head(ci: Control) -> void:
 		return
 	var r: Rect2 = hl["rect"]
 	UI.draw_round_rect(ci, r, Color8(16, 14, 22, 205), Color(), 0, 8)
-	var y := r.position.y + 7
+	var y := r.position.y + HEAD_VPAD
 	for ln in hl["title"] as PackedStringArray:
 		UI.draw_text(ci, ln, Vector2(r.position.x + HEAD_PAD, y), hl["ts"], UI.AMBER, true)
 		y += float(hl["lh_t"])
@@ -525,6 +531,8 @@ func build() -> void:
 	add_child(BgLayer.make("bg_workshop.png"))
 	# компьютер (29.11): название и модель — блоком над портретом (head_block), шапка — под сообщения
 	var bar := TopBar.make("", "") if head_on() else TopBar.make(job["title"], job.get("chair_name", ""))
+	if head_on():                                            # и без «КОЛЁСА И КОСТИ» (29.11, вечер): шапка — вся под сообщения
+		bar.brand = false
 	if tutorial_skip_shown():
 		_skip = GameButton.make(Rect2(UI.W - 192 - 8 - 210, 0, 210, 56) if UI.phone() else Rect2(UI.W - 390, 9, 210, 36),
 			"ПРОПУСТИТЬ ОБУЧЕНИЕ ▸", UI.CYAN)
@@ -1384,7 +1392,7 @@ func tick(dt: float) -> void:
 	_dispute_btn.visible = dv
 	if _skip:
 		_skip.visible = not dv
-	_bar.brand = not dv and _skip == null
+	_bar.brand = not dv and _skip == null and not head_on()   # компьютер (29.11): шапка экрана задания — вся под сообщения
 	if UI.phone():
 		_bar.right_edge = (_dispute_btn.position.x - 12) if dv else (_skip.position.x - 12 if _skip else UI.W - 204.0)
 	else:
