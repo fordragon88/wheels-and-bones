@@ -989,31 +989,35 @@ func stepnote_check(runner: Node) -> Array:
 					UI.clear_font_cache()
 					if absf(Settings.text_k() - Settings.TEXT_K[tx]) > 0.001:
 						bad.append("текст %d: text_k %.2f — потолок text_cap" % [tx, Settings.text_k()])
-					for lang: String in ["ru", "en"]:
-						Loc.code = lang
-						Settings.lang = lang
-						var key := "%s %s %d%% %s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
-							"лёгкий" if ef else "обычный"]
-						if not count.has(key):
-							count[key] = {"chair": 0, "card": 0, "strip": 0, "bottom": 0}
-						for i in steps_.size():
-							var stp: Dictionary = steps_[i]
-							if str(stp.get("note", "")) == "":
-								continue
-							n += 1
-							scr.step_idx = i + 1
-							scr.phase = "test" if i + 1 >= steps_.size() else "repair"
-							scr.step_note_tool = stp["tool"]
-							Nav.toast.note = stp["note"]
-							var note := Loc.t(stp["note"])
-							var where: String = scr.step_note_where(note)
-							count[key][where] = int(count[key].get(where, 0)) + 1
-							var tag := "%s %s:%d шаг %d" % [key, c[0], c[1], i + 1]
-							_stepnote_one(scr, tp, where, note, tag, bad, strip, "%s %d%% %s" % [lang,
-								[100, 112, 125, 150][tx], "лёгкий" if ef else "обычный"])
+					# компьютер, 125/150 %: ещё и ?note=chair — сколько встало бы над коляской (сравнение для владельца)
+					for md: String in (["", "chair"] if not ph and tx > 0 else [""]):
+						ToolPanel.note_mode = md
+						for lang: String in ["ru", "en"]:
+							Loc.code = lang
+							Settings.lang = lang
+							var key := "%s %s %d%% %s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
+								"лёгкий" if ef else "обычный"] + (" note=chair" if md != "" else "")
+							if not count.has(key):
+								count[key] = {"chair": 0, "card": 0, "strip": 0, "bottom": 0}
+							for i in steps_.size():
+								var stp: Dictionary = steps_[i]
+								if str(stp.get("note", "")) == "":
+									continue
+								n += 1
+								scr.step_idx = i + 1
+								scr.phase = "test" if i + 1 >= steps_.size() else "repair"
+								scr.step_note_tool = stp["tool"]
+								Nav.toast.note = stp["note"]
+								var note := Loc.t(stp["note"])
+								var where: String = scr.step_note_where(note)
+								count[key][where] = int(count[key].get(where, 0)) + 1
+								var tag := "%s %s:%d шаг %d" % [key, c[0], c[1], i + 1]
+								_stepnote_one(scr, tp, where, note, tag, bad, strip, "%s %d%% %s" % [lang,
+									[100, 112, 125, 150][tx], "лёгкий" if ef else "обычный"])
 		scr.phase = "repair"
 		scr.step_idx = 0
 	Nav.toast.note = ""
+	ToolPanel.note_mode = ""
 	Engine.time_scale = 1.0
 	Settings.a11y["text"] = text0
 	Settings.a11y["font"] = font0

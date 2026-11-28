@@ -314,11 +314,19 @@ func _stepnote_check() -> String:
 	for k: String in sp:
 		print("ИТОГ ШАГА телефон %s: из %d не влезло в обычную полосу %d (выше на ≤ %d px), на окно коляски %d (≤ %d px)" % [
 			k, sp[k][4], sp[k][0], sp[k][1], sp[k][3], sp[k][2]])
+	var ch: PackedStringArray = []                # ?note=chair при 125/150 % (сравнение для владельца)
+	for pc_k: int in [125, 150]:
+		for lg: String in ["ru", "en"]:
+			for fnt: String in ["обычный", "лёгкий"]:
+				var e: Dictionary = cnt.get("ПК %s %d%% %s note=chair" % [lg, pc_k, fnt], {})
+				ch.append("%d%% %s %s %d/%d/%d" % [pc_k, lg.to_upper(), fnt, e.get("chair", 0), e.get("card", 0),
+					e.get("bottom", 0)])
+	print("ИТОГ ШАГА ?note=chair (над коляской / в карточке / под кнопкой проверки из 211): " + ", ".join(ch))
 	var a: Dictionary = cnt.get("ПК ru 100% обычный", {})
 	var b2: Dictionary = cnt.get("ПК en 100% обычный", {})
 	return "ИТОГ ШАГА: проверено %d (27 вариантов × шаги со сноской × RU/EN × 100/125/150 %% × шрифт × ПК/телефон), нарушений %d; ПК 100 %%: RU над коляской %d, в карточке %d, под кнопкой проверки %d; EN — %d / %d / %d" % [
 		r[0], r[1].size(), a.get("chair", 0), a.get("card", 0), a.get("bottom", 0), b2.get("chair", 0), b2.get("card", 0),
-		b2.get("bottom", 0)]
+		b2.get("bottom", 0)] + "; ?note=chair (над коляской / в карточке / под кнопкой): " + ", ".join(ch)
 
 
 ## Плашка сообщений по размеру текста, не на кнопках шапки (phone_check.toast_check).

@@ -3610,6 +3610,22 @@ async def sc_stepnote(b):
             await one(p, kw, case, tag, i == 0)
         p.check_console()
         await p.ctx.close()
+    # 125 % (в браузере по умолчанию): оба режима сравнения ?note= — card (всегда в карточке) и chair (над коляской,
+    # если помещается) → pc_<язык>125_<normal|long>_<card|chair>.png
+    for lang in ("ru", "en"):
+        p = await new_page(b, f"sn_pc_{lang}125", legacy=SKIP_SEED)
+        await p.boot("&phone=0")
+        await title_ready(p)
+        for x in (f"set:lang={lang}", "set:text=2", "hub"):
+            await set_stage(p, x)
+        for mode in ("card", "chair"):
+            await set_stage(p, f"set:note={mode}")
+            for case in (("brake", 0, 4, "normal", "card" if mode == "card" else ""),
+                         ("f5_charge", 0, 2, "long", "card" if mode == "card" else "")):
+                await one(p, {}, case[:3] + (f"{case[3]}_{mode}", case[4]), f"pc_{lang}125", False)
+        await set_stage(p, "set:note=auto")
+        p.check_console()
+        await p.ctx.close()
     info("stepnote: где итог — " + ", ".join(f"{k}: {v}" for k, v in seen.items()))
     check(n > 0, f"stepnote: снимков {n} → stepnote/")
 

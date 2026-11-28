@@ -750,12 +750,15 @@ func pc_card_lay(what: Array, h: float, draw: bool = false) -> Dictionary:
 ## прежней карточки.
 func pc_need_h(what: Array) -> float:
 	var hmax := pc_max_h()
-	var h := PC_CARD.size.y
-	while h < hmax:
-		var d := pc_card_lay(what, h)
-		if bool(d["ok"]) and bool(d["ge_old"]):
-			return h
-		h = minf(h + 4, hmax)
+	# итог шага: сначала — высота, при которой у выреза под «СНОСКИ МАНУАЛА» укорочена не больше одной (последней)
+	# строки (иначе «выключатель / батарей.» рвались рано); такой нет до наибольшей — как у остальных
+	for strict: bool in ([true, false] if what[0] == "step" else [false]):
+		var h := PC_CARD.size.y
+		while h < hmax:
+			var d := pc_card_lay(what, h)
+			if bool(d["ok"]) and bool(d["ge_old"]) and (not strict or int(d.get("corner_lines", 0)) <= 1):
+				return h
+			h = minf(h + 4, hmax)
 	return hmax
 
 
@@ -1057,6 +1060,12 @@ const SN_PX := 10.0                         # поля плашки
 const SN_PY := 5.0
 const SN_TGAP := 8.0                        # от «✔ Шаг выполнен» до текста в той же строке
 const SN_BG := Color8(14, 38, 24, 242)
+## До какого размера текста итог шага на компьютере пытается встать над коляской (дальше — сразу в карточку): 112 %.
+const SN_CHAIR_MAX_K := 1.12
+## Сравнение для владельца (28.11): "" — по порогу SN_CHAIR_MAX_K; "chair" — пытаться над коляской при любом размере
+## текста (не поместилось — карточка); "card" — всегда в карточке. Браузер: ?note=chair|card, проверки — set:note=….
+## Телефон не меняется (полоса).
+static var note_mode := ""
 
 
 ## «✔ Шаг выполнен» на текущем языке (тот же перевод, что у сообщения: «Шаг выполнен. » → «Step done. »).
@@ -1172,7 +1181,9 @@ func pc_card_step(h: float = -1.0, draw: bool = false, head: bool = true) -> Dic
 	var fw := sz.x - 24
 	var s := SN_SIZE
 	var lh := UI.line_height(s, true) + 2
-	var c2 := Vector2.ZERO if cn == Vector2.ZERO else Vector2(cn.x - 6 - SN_PX - 4, cn.y - 6 - SN_PY - 2)
+	# у выреза под «СНОСКИ МАНУАЛА»: край рамки — на 4 левее угла карточки, текст — на 8 левее рамки; строка
+	# укорачивается, только если её низ ниже верха выреза рамки − 3
+	var c2 := Vector2.ZERO if cn == Vector2.ZERO else Vector2(cn.x - 4 - 8, cn.y - 6 - 3)
 	var fb := pc_flow(Loc.t(Nav.toast.note), fx + SN_PX + 2, fy + SN_PY + lh, fw - 2 * SN_PX - 4, c2, s) \
 		if Nav.toast.note != "" else [[], fy + SN_PY + lh - 2, true]
 	var fh := float(fb[1]) + SN_PY + 2 - fy
@@ -1186,10 +1197,11 @@ func pc_card_step(h: float = -1.0, draw: bool = false, head: bool = true) -> Dic
 				_card.draw_texture_rect(tex, UI.fit_rect(tex.get_size(), Rect2(12, 6, isz, isz)), false)
 			_pc_draw(ft[0], isz + 20, 17, UI.WHITE, true)
 		var fr := Rect2(fx, fy, fw, minf(fh, sz.y - 4 - fy))
-		if cn == Vector2.ZERO or fr.end.y <= cn.y - 6:
+		if cn == Vector2.ZERO or fr.end.y <= cn.y - 2:   # выше выреза фона карточки — прямоугольник
 			UI.draw_round_rect(_card, fr, SN_BG, UI.GOOD, 2, 8)
 		else:                                  # «Г» — как фон карточки: угол под кнопку свободен
-			var pts := _l_poly(fr.size.x, fr.size.y, cn.x - 6 - fx, cn.y - 6 - fy, 8.0)
+			# вырез не мельче 16 (два радиуса скругления), иначе на нижней кромке — зубец
+			var pts := _l_poly(fr.size.x, fr.size.y, cn.x - 4 - fx, minf(cn.y - 6, fr.end.y - 16) - fy, 8.0)
 			for k in pts.size():
 				pts[k] += fr.position
 			_card.draw_colored_polygon(pts, SN_BG)
@@ -1198,7 +1210,13 @@ func pc_card_step(h: float = -1.0, draw: bool = false, head: bool = true) -> Dic
 			_card.draw_polyline(loop, UI.GOOD, 2.0, true)
 		UI.draw_text(_card, sn_title(), Vector2(fx + SN_PX + 2, fy + SN_PY), s, UI.GOOD, true)
 		_pc_draw(fb[0], fx + SN_PX + 2, s, UI.WHITE, false)
-	return {"kind": "step", "size": s, "ok": ok, "ge_old": true, "frame": [fx, fy, fw, fh], "head": ttl != ""}
+	var nc := 0                                # строк у выреза (укороченных)
+	if c2 != Vector2.ZERO:
+		for ln: Array in fb[0]:
+			if float(ln[1]) + UI.line_height(s) > c2.y:   # как в pc_flow
+				nc += 1
+	return {"kind": "step", "size": s, "ok": ok, "ge_old": true, "frame": [fx, fy, fw, fh], "head": ttl != "",
+		"corner_lines": nc}
 
 
 ## «Из мануала: X, с. N» (_note_head), уже переведённое.

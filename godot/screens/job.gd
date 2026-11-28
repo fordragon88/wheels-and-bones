@@ -410,7 +410,8 @@ func step_note_where(note: String) -> String:
 ## Компьютер: плашка над коляской под текстом shown (шага или теста) — {rect, lay (ToolPanel.sn_inline), zone};
 ## {} — не помещается (или текст 125/150 %, или телефон).
 func step_note_chair(shown: String, test_text: bool, note: String) -> Dictionary:
-	if UI.phone() or Settings.text_k() > 1.2:
+	var mode := ToolPanel.note_mode           # ?note=chair|card — сравнение для владельца
+	if UI.phone() or mode == "card" or (mode != "chair" and Settings.text_k() > ToolPanel.SN_CHAIR_MAX_K + 0.001):
 		return {}
 	var sz := instr_size(shown, 560.0) if test_text else instr_size(shown)
 	var n := UI.wrap_lines(shown, 560.0, sz).size()

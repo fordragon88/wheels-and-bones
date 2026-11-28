@@ -55,6 +55,8 @@ func _ready() -> void:
 	if on:
 		params = parse_query(str(JavaScriptBridge.eval("window.location.search || ''", true)))
 	test = on and flag("test")
+	if str(params.get("note", "")) in ["chair", "card"]:   # итог шага: над коляской при любом тексте / всегда в карточке
+		ToolPanel.note_mode = str(params["note"])
 	fps_on = flag("fps") or OS.get_cmdline_user_args().has("--fps")
 	diag_on = flag("diag")
 	prof_on = (flag("prof") and (test or fps_on)) or OS.get_cmdline_user_args().has("--prof")
@@ -121,6 +123,8 @@ func _on_stage(args: Array) -> void:
 					(sc.get("ride") as RideView).visible = kv[1] == "1"
 			elif kv[0].begins_with("vol_"):       # web_smoke music: «set:vol_music=0.5» — ползунок громкости (master/music/…)
 				Settings.set_vol(kv[0].substr(4), float(kv[1]))
+			elif kv[0] == "note":             # web_smoke stepnote: «set:note=chair|card|auto» — как ?note=
+				ToolPanel.note_mode = kv[1] if kv[1] in ["chair", "card"] else ""
 			elif kv[0] == "sfx":              # web_smoke sfxout (28.11): «set:sfx=ping» — запустить эффект (замер на выходе)
 				Audio.sfx(kv[1])
 			else:
