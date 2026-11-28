@@ -43,6 +43,8 @@ func _draw() -> void:
 		right -= UI.text_width(b, 18, true) + 16
 	var x0 := left
 	var tt := Loc.t(title)
+	if title == "" and sub == "":              # экран задания на компьютере (29.11): название — над портретом
+		return
 	if sub != "":
 		var ts := 15
 		var ss := 10

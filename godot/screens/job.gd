@@ -49,7 +49,6 @@ var mistakes: int = 0
 var step_idx: int = 0
 var sel_tool: String = ""
 var last_note: String = ""
-var step_note_tool: String = ""          # инструмент шага, чей итог показан (строка карточки компьютера)
 var note_pin: String = ""
 var ride_done: bool = false
 var ghost_line: String = ""
@@ -372,85 +371,54 @@ func diag_rects() -> Array[Rect2]:
 	return out
 
 
-# ---------------- итог шага ремонта (28.11) ----------------
-## Владелец (макеты tools/toast_note_mock): итог шага — не в шапке. Компьютер, текст 100 % и 112 %: плашкой над
-## коляской под текстом шага — зона по x от правого края портрета клиента (SN_L) до списка деталей − 8 (SN_R), по y от
-## низа текста шага + 8 до верха коляски − 4; короткая — от x 360 (как текст шага), не помещается так — шире влево до
-## SN_L; не помещается и так — в карточке инструмента (ToolPanel.pc_card_step). Текст 125/150 % — всегда в карточке.
-## Телефон — в полосе над плитками (ToolPanel). Последний шаг (дальше — тест-драйв, плиток нет): над коляской под
-## текстом теста, если помещается (компьютер), иначе под кнопкой «ПРОКАТИТЬ И ПРОВЕРИТЬ» (и на телефоне).
-## Кегль не мельче ToolPanel.SN_SIZE / SN_PH_SIZE.
-const SN_L := 262.0                       # правее портрета клиента (и кадра его волшебства)
-const SN_R := 972.0                       # левее списка деталей (980) с зазором 8
-const SN_X := 360.0                       # левый край текста шага
+# ---------------- итог шага ремонта (телефон, 28.11) ----------------
+## Телефон: итог шага («Шаг выполнен. …») — не в шапке, а в полосе над плитками (ToolPanel); последний шаг (дальше —
+## тест-драйв, плиток нет) — под кнопкой «ПРОКАТИТЬ И ПРОВЕРИТЬ». Кегль не мельче ToolPanel.SN_PH_SIZE.
+## Компьютер (29.11, владелец): итог — снова в шапке, как все сообщения: шапка экрана задания целиком под сообщения,
+## название задания — над портретом (head_block). Варианты «над коляской» и «в карточке» (be3e24f, a2bd00b) убраны.
 
 
-## Где итог шага сейчас: "" — не показан; "chair" — над коляской; "card" — в карточке (компьютер); "strip" — в полосе
-## над плитками (телефон); "bottom" — под кнопкой проверки (тест-драйв).
+## Где итог шага сейчас: "" — не показан (или компьютер — он в шапке); "strip" — в полосе над плитками;
+## "bottom" — под кнопкой проверки (тест-драйв).
 func step_note_place() -> String:
 	if Nav.toast == null or not Nav.toast.note_on() or Nav.current != self:
 		return ""
-	return step_note_where(Loc.t(Nav.toast.note))
+	return step_note_where()
 
 
-## Где был бы итог с (переведённой) сноской note при нынешних фазе, шаге и настройках.
-func step_note_where(note: String) -> String:
+## Где был бы итог шага при нынешних фазе и раскладке (телефон).
+func step_note_where() -> String:
+	if not UI.phone():
+		return ""
 	match phase:
 		"repair":
-			if UI.phone():
-				return "strip"
-			return "chair" if not step_note_chair(Loc.t(cur_step().get("instr", "")), false, note).is_empty() else "card"
+			return "strip"
 		"test":
-			if not UI.phone() and not step_note_chair(Loc.t(job.get("test", "")), true, note).is_empty():
-				return "chair"
 			return "bottom"
 	return ""
 
 
-## Компьютер: плашка над коляской под текстом shown (шага или теста) — {rect, lay (ToolPanel.sn_inline), zone};
-## {} — не помещается (или текст 125/150 %, или телефон).
-func step_note_chair(shown: String, test_text: bool, note: String) -> Dictionary:
-	var mode := ToolPanel.note_mode           # ?note=chair|card — сравнение для владельца
-	if UI.phone() or mode == "card" or (mode != "chair" and Settings.text_k() > ToolPanel.SN_CHAIR_MAX_K + 0.001):
-		return {}
-	var sz := instr_size(shown, 560.0) if test_text else instr_size(shown)
-	var n := UI.wrap_lines(shown, 560.0, sz).size()
-	var top := INSTR_Y + n * (UI.line_height(sz) + 2) - 2 + 8
-	var bottom := chair_rect().position.y - 4
-	for x0: float in [SN_X, SN_L]:
-		var lay := ToolPanel.sn_inline(note, SN_R - x0, ToolPanel.SN_SIZE)
-		if lay["ok"] and float(lay["h"]) <= bottom - top:
-			return {"rect": Rect2(x0, top, lay["w"], lay["h"]), "lay": lay, "zone": Rect2(SN_L, top, SN_R - SN_L, bottom - top)}
-	return {}
-
-
-## Тест-драйв: плашка под кнопкой «ПРОКАТИТЬ И ПРОВЕРИТЬ», по её середине — {rect, lay, zone}. Компьютер: во всю
-## ширину экрана (внизу в тест-драйве ничего нет: пузыри клиента и Барти кончаются выше 560); телефон — левее колонки
-## Барти (956), зазоры 6 и 2 (иначе RU 150 % у joystick не помещается).
+## Телефон, тест-драйв: плашка под кнопкой «ПРОКАТИТЬ И ПРОВЕРИТЬ», по её середине (левее колонки Барти, 956; зазоры
+## 6 и 2 — иначе RU 150 % у joystick не помещается) — {rect, lay, zone}.
 func step_note_bottom(note: String) -> Dictionary:
 	var x0 := 24.0
-	var x1 := 956.0 if UI.phone() else UI.W - 24.0
-	var lay := ToolPanel.sn_inline(note, x1 - x0, ToolPanel.SN_PH_SIZE if UI.phone() else ToolPanel.SN_SIZE)
+	var x1 := 956.0
+	var lay := ToolPanel.sn_inline(note, x1 - x0, ToolPanel.SN_PH_SIZE)
 	var w: float = lay["w"]
 	var x := clampf(floorf(TEST_BTN.get_center().x - w / 2.0), x0, x1 - w)
-	var top := TEST_BTN.end.y + (6.0 if UI.phone() else 8.0)
-	var bottom := UI.H - (2.0 if UI.phone() else 4.0)
+	var top := TEST_BTN.end.y + 6.0
+	var bottom := UI.H - 2.0
 	return {"rect": Rect2(x, top, w, lay["h"]), "lay": lay, "zone": Rect2(x0, top, x1 - x0, bottom - top)}
 
 
-## Плашка, которую рисует сам экран ("chair" / "bottom"), — {rect, lay, zone} или {}.
+## Плашка, которую рисует сам экран ("bottom"), — {rect, lay, zone} или {}.
 func step_note_box() -> Dictionary:
-	var sn := step_note_place()
-	var note := Loc.t(Nav.toast.note)
-	if sn == "chair":
-		return step_note_chair(Loc.t(job.get("test", "") if phase == "test" else cur_step().get("instr", "")),
-			phase == "test", note)
-	if sn == "bottom":
-		return step_note_bottom(note)
+	if step_note_place() == "bottom":
+		return step_note_bottom(Loc.t(Nav.toast.note))
 	return {}
 
 
-## От чего зависит показ итога (карточка, полоса — ToolPanel._card_sig; плашка — _note).
+## От чего зависит показ итога (полоса — ToolPanel._card_sig; плашка — _note).
 func step_note_sig() -> Array:
 	return [step_note_place(), Nav.toast.t0, Nav.toast.note, Loc.code]
 
@@ -459,7 +427,87 @@ func _draw_step_note() -> void:
 	var b := step_note_box()
 	if b.is_empty():
 		return
-	ToolPanel.sn_draw_inline(_note, b["rect"], b["lay"], ToolPanel.SN_PH_SIZE if UI.phone() else ToolPanel.SN_SIZE)
+	ToolPanel.sn_draw_inline(_note, b["rect"], b["lay"], ToolPanel.SN_PH_SIZE)
+
+
+# ---------------- название задания над портретом (компьютер, 29.11) ----------------
+## Владелец: длинные сообщения в шапке закрывали название задания. Название и модель коляски — блоком над портретом
+## клиента (тёмная подложка; название жирным янтарным, модель — цветом второй строки шапки), шапка экрана задания —
+## целиком под сообщения (Toast). Левая колонка — блок x 14…336, текст 24…326; до 2 строк названия и до 2 строк модели,
+## кегли 18/13 (с настройкой размера текста); не влезает — на ступень меньше (не «…»). Всё, что под ним (портрет,
+## «волшебство», «живой» портрет, имя клиента, пузырь клиента), сдвинуто вниз одним смещением head_dy(): верх зоны
+## портрета (клип волшебства, был 55 — низ шапки) = низ блока + 2. Высота считается раз на задание, язык и текст.
+## Телефон — без изменений (название в шапке).
+const HEAD_X := 14.0
+const HEAD_W := 322.0
+const HEAD_TOP := 60.0
+const HEAD_PAD := 10.0
+const HEAD_SIZES := [[18, 13], [17, 12], [16, 12], [15, 11], [14, 11], [13, 10], [12, 10]]
+var _head_key: Array = []
+var _head_lay: Dictionary = {}
+
+
+## Блок названия над портретом есть (компьютер; на телефоне название — в шапке).
+static func head_on() -> bool:
+	return not UI.phone()
+
+
+## Раскладка блока: {rect, ts, ss (кегли), title, sub (строки), lh_t, lh_s, fit (уместилось в 2 + 2)}; {} — блока нет.
+func head_layout() -> Dictionary:
+	if not head_on():
+		return {}
+	var key := [job.get("id"), job.get("_variant"), Settings.a11y.get("text", 0), Settings.easy_font(), Loc.code]
+	if key == _head_key:
+		return _head_lay
+	_head_key = key
+	_head_lay = head_layout_for(Loc.t(job["title"]), Loc.t(job.get("chair_name", "")))
+	return _head_lay
+
+
+static func head_layout_for(title: String, sub: String) -> Dictionary:
+	var tw := HEAD_W - 2 * HEAD_PAD
+	var tl: PackedStringArray = []
+	var sl: PackedStringArray = []
+	var ts := 12
+	var ss := 10
+	var fit := false
+	for pair: Array in HEAD_SIZES:
+		ts = pair[0]
+		ss = pair[1]
+		tl = UI.wrap_lines(title, tw, ts, true)
+		sl = UI.wrap_lines(sub, tw, ss) if sub != "" else PackedStringArray()
+		fit = tl.size() <= 2 and sl.size() <= 2
+		if fit:
+			break
+	var lt := UI.line_height(ts, true) + 1
+	var ls := UI.line_height(ss) + 1
+	var h := 7 + tl.size() * lt + (2 + sl.size() * ls if sl.size() > 0 else 0.0) + 7
+	return {"rect": Rect2(HEAD_X, HEAD_TOP, HEAD_W, ceilf(h)), "ts": ts, "ss": ss, "title": tl, "sub": sl, "lh_t": lt,
+		"lh_s": ls, "fit": fit}
+
+
+## Сдвиг вниз всего, что в левой колонке под блоком названия (0 — блока нет).
+func head_dy() -> float:
+	var hl := head_layout()
+	if hl.is_empty():
+		return 0.0
+	return (hl["rect"] as Rect2).end.y + 2 - 55.0
+
+
+func _draw_head(ci: Control) -> void:
+	var hl := head_layout()
+	if hl.is_empty():
+		return
+	var r: Rect2 = hl["rect"]
+	UI.draw_round_rect(ci, r, Color8(16, 14, 22, 205), Color(), 0, 8)
+	var y := r.position.y + 7
+	for ln in hl["title"] as PackedStringArray:
+		UI.draw_text(ci, ln, Vector2(r.position.x + HEAD_PAD, y), hl["ts"], UI.AMBER, true)
+		y += float(hl["lh_t"])
+	y += 2
+	for ln in hl["sub"] as PackedStringArray:
+		UI.draw_text(ci, ln, Vector2(r.position.x + HEAD_PAD, y), hl["ss"], UI.GHOST)
+		y += float(hl["lh_s"])
 
 
 # ---------------- сборка ----------------
@@ -475,7 +523,8 @@ func build() -> void:
 	_prev_btn = null
 	tools = null
 	add_child(BgLayer.make("bg_workshop.png"))
-	var bar := TopBar.make(job["title"], job.get("chair_name", ""))
+	# компьютер (29.11): название и модель — блоком над портретом (head_block), шапка — под сообщения
+	var bar := TopBar.make("", "") if head_on() else TopBar.make(job["title"], job.get("chair_name", ""))
 	if tutorial_skip_shown():
 		_skip = GameButton.make(Rect2(UI.W - 192 - 8 - 210, 0, 210, 56) if UI.phone() else Rect2(UI.W - 390, 9, 210, 36),
 			"ПРОПУСТИТЬ ОБУЧЕНИЕ ▸", UI.CYAN)
@@ -490,7 +539,9 @@ func build() -> void:
 	_bar = bar
 	var c: Dictionary = Content.consts.get("magic", {})
 	var pb: Array = c.get("box", [24, 70, 150, 190])
-	portrait = MagicPortrait.make(job["client_art"], Rect2(pb[0], pb[1], pb[2], pb[3]), float(c.get("top", 55)), false)
+	var dy := head_dy()                                      # под блоком названия — всё ниже на dy (head_block)
+	portrait = MagicPortrait.make(job["client_art"], Rect2(pb[0], pb[1] + dy, pb[2], pb[3]), float(c.get("top", 55)) + dy,
+		false)
 	if not _portrait_state.is_empty():                       # пересборка: волшебство не начинается заново
 		portrait.t = _portrait_state[0]
 		portrait.auto = _portrait_state[1]
@@ -515,6 +566,8 @@ func build() -> void:
 	_client_bubble.bottom = (548.0 if UI.phone() else 572.0) if phase == "diagnose" else 548.0
 	if UI.phone() and phase == "repair":                     # телефон: над полосой инструмента (плитки 86, 27.11)
 		_client_bubble.bottom = ToolPanel.ph_strip_top() - 8
+	_client_bubble.position.y = dy                           # под блоком названия: пузырь ниже, низ — прежний
+	_client_bubble.bottom -= dy
 	_client_bubble.say(client_line)
 	_client_bubble.t0 = client_t - t + _client_bubble.t      # пересборка экрана — пузырь не выпрыгивает заново
 	add_child(_client_bubble)
@@ -879,7 +932,6 @@ func act_pos(pid: String) -> Vector2:
 func complete_base_step(st_: Dictionary) -> void:
 	action.start(st_["tool"], true, act_pos(st_["part"]))
 	last_note = st_.get("note", "")
-	step_note_tool = st_["tool"]
 	Audio.sfx("ok")
 	Nav.step_note(last_note)                  # 28.11: не в шапке — над коляской, в карточке или полосе (step_note_place)
 	_ok_t = t
@@ -926,8 +978,16 @@ func step_back() -> void:
 		Loc.t(Content.part_name(prev["part"]))]
 	if prev.get("note", "") != "":
 		msg += " ✔ " + Loc.t(prev["note"])
-	Nav.flash(msg, UI.CYAN, 7.0, true)
+	if head_on():                             # компьютер (29.11): на экране коротко — текст шага и так виден ниже;
+		Nav.flash(step_back_short(prev), UI.CYAN, 7.0, true, msg)   # чтец — прежняя полная фраза (= game.py)
+	else:
+		Nav.flash(msg, UI.CYAN, 7.0, true)
 	_update_a11y()
+
+
+## «Шаг назад» на экране компьютера: «Шаг назад: <инструмент> → <деталь>» (уже переведено).
+static func step_back_short(st_: Dictionary) -> String:
+	return "%s: %s → %s" % [Loc.t("Шаг назад"), Loc.t(Content.tools[st_["tool"]]["name"]), Loc.t(Content.part_name(st_["part"]))]
 
 
 ## «ШАГ ▸»: игра сама делает шаг и показывает правильный ход; пропуск = две ошибки.
@@ -1364,7 +1424,8 @@ func tick(dt: float) -> void:
 
 
 func _draw_deco() -> void:
-	UI.draw_text_w(_deco, Loc.t(job["client"]), Vector2(24, 266), 330, 16, UI.WHITE, true)   # E37.1: не на текст шага (x 360)
+	_draw_head(_deco)
+	UI.draw_text_w(_deco, Loc.t(job["client"]), Vector2(24, 266 + head_dy()), 330, 16, UI.WHITE, true)   # E37.1: не на текст шага (x 360)
 	match phase:
 		"diagnose":
 			var cr := chair_rect()

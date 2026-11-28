@@ -148,18 +148,18 @@ func _snapshot() -> void:
 	Audio.sfx("whoosh")
 
 
-func flash(text: String, color: Color = UI.WHITE, secs: float = 3.0, sticky: bool = false) -> void:
+## say — фраза чтеца, если она длиннее надписи («Шаг назад» на компьютере, 29.11); пусто — та же, что на экране.
+func flash(text: String, color: Color = UI.WHITE, secs: float = 3.0, sticky: bool = false, say: String = "") -> void:
 	toast.bounds = UI.phone_bounds(current.toast_bounds() if current != null else Vector2(8, 56))
 	toast.show_msg(text, color, secs, sticky)
-	Speech.say(Loc.t(text), true)
+	Speech.say(Loc.t(say if say != "" else text), true)
 
 
-## Итог шага ремонта (28.11, владелец: не в шапке): то же сообщение и та же фраза чтеца, что прежний
-## flash("Шаг выполнен. " + сноска, GOOD, 4, sticky), но рисует его экран задания — над коляской, в карточке
-## инструмента или в полосе над плитками (job.gd step_note_place). Держится и гаснет, как итог хода в шапке.
+## Итог шага ремонта: flash("Шаг выполнен. " + сноска, GOOD, 4, sticky). Телефон (28.11): рисует его экран задания —
+## в полосе над плитками (job.gd step_note_place), держится и гаснет, как итог хода в шапке. Компьютер (29.11) — в шапке.
 func step_note(note: String) -> void:
 	flash("Шаг выполнен. " + note, UI.GOOD, 4.0, true)
-	toast.on_screen = true
+	toast.on_screen = UI.phone()               # компьютер (29.11): снова в шапке, как все сообщения
 	toast.note = note
 
 

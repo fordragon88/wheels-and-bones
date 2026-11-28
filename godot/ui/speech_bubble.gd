@@ -117,8 +117,9 @@ func _draw() -> void:
 		_draw_mentor()
 
 
-## Пузырь клиента: [имя, текст, кегль, высота, строк не больше (0 — все)]; кегль 15 → 13 (телефон — до 11, потом
-## строк — сколько влезет до bottom).
+## Пузырь клиента: [имя, текст, кегль, высота, строк не больше (0 — все)]; кегль 15 → 11, потом строк — сколько
+## влезет до bottom (телефон; компьютер — с 29.11: под блоком названия задания пузырю ниже места).
+## Пузырь рисуется в своих координатах (узел сдвинут вниз на head_dy экрана задания, bottom — на столько же меньше).
 func client_fit() -> Array:
 	var tl := Loc.t(line)
 	var colon := tl.find(":")
@@ -128,14 +129,14 @@ func client_fit() -> Array:
 	var sz := 13
 	var lines: PackedStringArray = []
 	var lh := 0.0
-	for s: int in ([15, 14, 13, 12, 11] if UI.phone() else [15, 14, 13]):
+	for s: int in [15, 14, 13, 12, 11]:
 		sz = s
 		lines = UI.wrap_lines(text, tw, s)
 		lh = UI.line_height(s) + 2
 		if 34 + lines.size() * lh + 12 <= bottom - 296:
 			break
 	var max_n := 0
-	if UI.phone() and 34 + lines.size() * lh + 12 > bottom - 296:
+	if 34 + lines.size() * lh + 12 > bottom - 296:
 		max_n = maxi(1, int((bottom - 296 - 46) / lh))
 		lines = lines.slice(0, max_n)
 	return [nm, text, sz, 34 + lines.size() * lh + 12, max_n]
@@ -145,7 +146,7 @@ func client_fit() -> Array:
 func client_rect() -> Rect2:
 	if kind != Kind.CLIENT or not shown():
 		return Rect2()
-	return Rect2(18, 284, 300, 296 + float(client_fit()[3]) - 284)
+	return Rect2(18, 284 + position.y, 300, 296 + float(client_fit()[3]) - 284)
 
 
 func _draw_client() -> void:

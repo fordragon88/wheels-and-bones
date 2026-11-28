@@ -55,8 +55,6 @@ func _ready() -> void:
 	if on:
 		params = parse_query(str(JavaScriptBridge.eval("window.location.search || ''", true)))
 	test = on and flag("test")
-	if str(params.get("note", "")) in ["chair", "card"]:   # итог шага: над коляской при любом тексте / всегда в карточке
-		ToolPanel.note_mode = str(params["note"])
 	fps_on = flag("fps") or OS.get_cmdline_user_args().has("--fps")
 	diag_on = flag("diag")
 	prof_on = (flag("prof") and (test or fps_on)) or OS.get_cmdline_user_args().has("--prof")
@@ -123,8 +121,6 @@ func _on_stage(args: Array) -> void:
 					(sc.get("ride") as RideView).visible = kv[1] == "1"
 			elif kv[0].begins_with("vol_"):       # web_smoke music: «set:vol_music=0.5» — ползунок громкости (master/music/…)
 				Settings.set_vol(kv[0].substr(4), float(kv[1]))
-			elif kv[0] == "note":             # web_smoke stepnote: «set:note=chair|card|auto» — как ?note=
-				ToolPanel.note_mode = kv[1] if kv[1] in ["chair", "card"] else ""
 			elif kv[0] == "sfx":              # web_smoke sfxout (28.11): «set:sfx=ping» — запустить эффект (замер на выходе)
 				Audio.sfx(kv[1])
 			else:
@@ -403,6 +399,14 @@ func state() -> Dictionary:
 		if mp is MagicPortrait:
 			d["magic"] = {"loop": mp.loop_name, "playing": mp.magic_t0 >= 0.0, "ready": mp.loop_name != "" and Frames.loop_ready(mp.loop_name)}
 			d["portrait"] = mp.live_loop() if mp._fig.live() else ""     # «живой» портрет (martin_idle) или картинка
+			d["portrait_box"] = [mp.box.position.x, mp.box.position.y, mp.box.size.x, mp.box.size.y]
+			d["portrait_fig_y"] = mp._fig.get_global_rect().position.y
+		if scr.has_method("head_layout"):      # компьютер (29.11, web_smoke jobhead): блок названия над портретом
+			var hl: Dictionary = scr.head_layout()
+			if not hl.is_empty():
+				var hr: Rect2 = hl["rect"]
+				d["head"] = {"box": [hr.position.x, hr.position.y, hr.size.x, hr.size.y], "ts": hl["ts"], "ss": hl["ss"],
+					"fit": hl["fit"], "dy": scr.head_dy()}
 		if Nav.current_name == "seating":       # Кабинет посадки (web_smoke phone): вкладка, выбор, ползунки (дорожки)
 			var tr := {}
 			for k: String in scr.sliders:
@@ -428,7 +432,7 @@ func state() -> Dictionary:
 			var sn: String = scr.step_note_place()
 			if sn != "":
 				var sb: Rect2 = Rect2()
-				if sn in ["chair", "bottom"]:
+				if sn == "bottom":
 					sb = (scr.step_note_box() as Dictionary).get("rect", Rect2())
 				elif scr.get("tools") != null:
 					sb = (scr.get("tools") as ToolPanel).info_rect()

@@ -283,7 +283,7 @@ func _process(_dt: float) -> void:
 
 ## Деталь, чья сноска сейчас показана в карточке ("" — нет): наведённый инструмент важнее.
 func note_pid() -> String:
-	if step_card_on() or step_strip_on():      # итог шага в карточке/полосе важнее сноски
+	if step_strip_on():                        # итог шага в полосе (телефон) важнее сноски
 		return ""
 	return "" if _hover_tid != "" else job_screen.note_part_at()
 
@@ -717,8 +717,6 @@ static func pc_flow(text: String, x: float, y: float, w: float, corner: Vector2,
 
 ## Что сейчас в карточке компьютера: ["tool", tid, в руке] | ["note", pid] | ["tutor"] | ["hint"].
 func pc_card_what() -> Array:
-	if step_card_on():                         # итог шага — пока игрок что-нибудь не нажмёт (наведение не гасит)
-		return ["step"]
 	var sel: String = job_screen.sel_tool
 	var tid := _hover_tid if _hover_tid != "" else sel
 	var npid := note_pid()
@@ -741,8 +739,6 @@ func pc_card_lay(what: Array, h: float, draw: bool = false) -> Dictionary:
 			return pc_card_tool(what[1], what[2], h, draw)
 		"tutor":
 			return pc_card_tutor(h, draw)
-		"step":
-			return pc_card_step(h, draw)
 	return pc_card_hint(h, draw)
 
 
@@ -750,15 +746,12 @@ func pc_card_lay(what: Array, h: float, draw: bool = false) -> Dictionary:
 ## прежней карточки.
 func pc_need_h(what: Array) -> float:
 	var hmax := pc_max_h()
-	# итог шага: сначала — высота, при которой у выреза под «СНОСКИ МАНУАЛА» укорочена не больше одной (последней)
-	# строки (иначе «выключатель / батарей.» рвались рано); такой нет до наибольшей — как у остальных
-	for strict: bool in ([true, false] if what[0] == "step" else [false]):
-		var h := PC_CARD.size.y
-		while h < hmax:
-			var d := pc_card_lay(what, h)
-			if bool(d["ok"]) and bool(d["ge_old"]) and (not strict or int(d.get("corner_lines", 0)) <= 1):
-				return h
-			h = minf(h + 4, hmax)
+	var h := PC_CARD.size.y
+	while h < hmax:
+		var d := pc_card_lay(what, h)
+		if bool(d["ok"]) and bool(d["ge_old"]):
+			return h
+		h = minf(h + 4, hmax)
 	return hmax
 
 
@@ -1049,23 +1042,14 @@ func _draw_note(info: Rect2, pid: String, hs: int = -1, ts: int = -1) -> void:
 
 
 # ---------------- итог шага ремонта (28.11) ----------------
-## Владелец: итог шага («Шаг выполнен. …») — не в шапке. Компьютер: над коляской (job.gd step_note_chair), а если там
-## не помещается или текст 125/150 % — здесь, в карточке: строка инструмента шага и под ней зелёная рамка «✔ Шаг
-## выполнен» + текст (кегль SN_SIZE, не мельче; не влезает — карточка растёт вверх, pc_need_h). Телефон: в полосе над
-## плитками (заголовок слева, текст правее, кегль SN_PH_SIZE); не влезает — полоса выше (на коляску, пузырь клиента на
-## это время скрыт). Пока итог показан, наведение на плитки и детали карточку не меняет — гаснет он от нажатия.
-const SN_SIZE := 14                         # компьютер: как описание в карточке
+## Телефон (владелец, 28.11): итог шага («Шаг выполнен. …») — не в шапке, а в полосе над плитками (заголовок слева,
+## текст правее, кегль SN_PH_SIZE); не влезает — полоса выше (на коляску, пузырь клиента на это время скрыт). Пока итог
+## показан, наведение карточку не меняет — гаснет он от нажатия. Компьютер (29.11): итог — снова в шапке (Toast).
 const SN_PH_SIZE := 13                      # телефон: как описание инструмента в полосе (13 → 11, здесь не мельче 13)
 const SN_PX := 10.0                         # поля плашки
 const SN_PY := 5.0
 const SN_TGAP := 8.0                        # от «✔ Шаг выполнен» до текста в той же строке
 const SN_BG := Color8(14, 38, 24, 242)
-## До какого размера текста итог шага на компьютере пытается встать над коляской (дальше — сразу в карточку): 112 %.
-const SN_CHAIR_MAX_K := 1.12
-## Сравнение для владельца (28.11): "" — по порогу SN_CHAIR_MAX_K; "chair" — пытаться над коляской при любом размере
-## текста (не поместилось — карточка); "card" — всегда в карточке. Браузер: ?note=chair|card, проверки — set:note=….
-## Телефон не меняется (полоса).
-static var note_mode := ""
 
 
 ## «✔ Шаг выполнен» на текущем языке (тот же перевод, что у сообщения: «Шаг выполнен. » → «Step done. »).
@@ -1125,11 +1109,7 @@ static func sn_draw_inline(ci: CanvasItem, r: Rect2, lay: Dictionary, size: int)
 		y += float(lay["lh"])
 
 
-## Итог шага в карточке компьютера / в полосе телефона сейчас.
-func step_card_on() -> bool:
-	return job_screen != null and job_screen.has_method("step_note_place") and job_screen.step_note_place() == "card"
-
-
+## Итог шага в полосе телефона сейчас.
 func step_strip_on() -> bool:
 	return job_screen != null and job_screen.has_method("step_note_place") and job_screen.step_note_place() == "strip"
 
@@ -1164,59 +1144,6 @@ func _draw_step_strip(sr: Rect2) -> void:
 	for ln in lines:
 		UI.draw_text(_card, ln, Vector2(x, y), s, UI.WHITE)
 		y += lh
-
-
-## Компьютер: итог шага в карточке высотой h — строка инструмента шага (значок, название), под ней зелёная рамка:
-## «✔ Шаг выполнен» и текст (кегль SN_SIZE); рамка и строки обходят угол «СНОСКИ МАНУАЛА». Не помещается и в
-## наибольшую карточку — без строки инструмента (head = false; сейчас — 1 случай: f5_charge, EN 150 % лёгкий шрифт).
-func pc_card_step(h: float = -1.0, draw: bool = false, head: bool = true) -> Dictionary:
-	var sz := Vector2(PC_CARD.size.x, _pc_h if h < 0 else h)
-	var cn := pc_corner(sz.y)
-	var tid: String = job_screen.step_note_tool if job_screen != null else ""
-	var ttl := Loc.t(Content.tools[tid]["name"]) if Content.tools.has(tid) and head else ""
-	var isz := 30.0
-	var ft := pc_flow(ttl, isz + 20, 10, sz.x - isz - 32, cn, 17, true)
-	var fx := 12.0
-	var fy := float(ft[1]) + 8 if ttl != "" else 10.0
-	var fw := sz.x - 24
-	var s := SN_SIZE
-	var lh := UI.line_height(s, true) + 2
-	# у выреза под «СНОСКИ МАНУАЛА»: край рамки — на 4 левее угла карточки, текст — на 8 левее рамки; строка
-	# укорачивается, только если её низ ниже верха выреза рамки − 3
-	var c2 := Vector2.ZERO if cn == Vector2.ZERO else Vector2(cn.x - 4 - 8, cn.y - 6 - 3)
-	var fb := pc_flow(Loc.t(Nav.toast.note), fx + SN_PX + 2, fy + SN_PY + lh, fw - 2 * SN_PX - 4, c2, s) \
-		if Nav.toast.note != "" else [[], fy + SN_PY + lh - 2, true]
-	var fh := float(fb[1]) + SN_PY + 2 - fy
-	var ok: bool = ft[2] and fb[2] and (ft[0] as Array).size() <= 2 and fy + fh <= sz.y - 4
-	if not ok and head and ttl != "" and sz.y >= pc_max_h() - 0.5:
-		return pc_card_step(h, draw, false)
-	if draw:
-		if ttl != "":
-			var tex := Content.texture("tool_%s.png" % tid)
-			if tex:
-				_card.draw_texture_rect(tex, UI.fit_rect(tex.get_size(), Rect2(12, 6, isz, isz)), false)
-			_pc_draw(ft[0], isz + 20, 17, UI.WHITE, true)
-		var fr := Rect2(fx, fy, fw, minf(fh, sz.y - 4 - fy))
-		if cn == Vector2.ZERO or fr.end.y <= cn.y - 2:   # выше выреза фона карточки — прямоугольник
-			UI.draw_round_rect(_card, fr, SN_BG, UI.GOOD, 2, 8)
-		else:                                  # «Г» — как фон карточки: угол под кнопку свободен
-			# вырез не мельче 16 (два радиуса скругления), иначе на нижней кромке — зубец
-			var pts := _l_poly(fr.size.x, fr.size.y, cn.x - 4 - fx, minf(cn.y - 6, fr.end.y - 16) - fy, 8.0)
-			for k in pts.size():
-				pts[k] += fr.position
-			_card.draw_colored_polygon(pts, SN_BG)
-			var loop := pts.duplicate()
-			loop.append(pts[0])
-			_card.draw_polyline(loop, UI.GOOD, 2.0, true)
-		UI.draw_text(_card, sn_title(), Vector2(fx + SN_PX + 2, fy + SN_PY), s, UI.GOOD, true)
-		_pc_draw(fb[0], fx + SN_PX + 2, s, UI.WHITE, false)
-	var nc := 0                                # строк у выреза (укороченных)
-	if c2 != Vector2.ZERO:
-		for ln: Array in fb[0]:
-			if float(ln[1]) + UI.line_height(s) > c2.y:   # как в pc_flow
-				nc += 1
-	return {"kind": "step", "size": s, "ok": ok, "ge_old": true, "frame": [fx, fy, fw, fh], "head": ttl != "",
-		"corner_lines": nc}
 
 
 ## «Из мануала: X, с. N» (_note_head), уже переведённое.
