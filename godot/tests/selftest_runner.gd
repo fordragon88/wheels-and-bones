@@ -222,6 +222,7 @@ func _run() -> void:
 	fx_line += "; " + await _phone_check()
 	fx_line += "; " + await _mute_check()
 	fx_line += "; " + await _toast_check()
+	fx_line += "; " + await _stepnote_check()
 	fx_line += "; " + await _review_kb()
 	fx_line += "; " + await _review_web()
 	fx_line += "; " + await _review_port()
@@ -290,6 +291,34 @@ func _mute_check() -> String:
 	for b: String in r[1]:
 		err(b)
 	return "КНОПКА ЗВУКА: проверено %d (экраны × вкл/выкл, RU/EN, ПК и телефон), нарушений — %d" % [r[0], r[1].size()]
+
+
+## Итог шага ремонта не в шапке: над коляской / в карточке / в полосе (phone_check.stepnote_check, 28.11).
+func _stepnote_check() -> String:
+	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
+	add_child(pc)
+	var r: Array = await pc.stepnote_check(self)
+	pc.write_out("stepnote.json", JSON.stringify({"count": r[2], "strip": r[3]}, " ", true) + "\n")
+	pc.queue_free()
+	for b: String in r[1]:
+		err(b)
+	var cnt: Dictionary = r[2]
+	for k: String in cnt:
+		print("ИТОГ ШАГА %s: над коляской %d, в карточке %d, в полосе %d, под кнопкой проверки %d" % [k, cnt[k]["chair"],
+			cnt[k]["card"], cnt[k]["strip"], cnt[k]["bottom"]])
+	var sp: Dictionary = r[3]
+	print("ИТОГ ШАГА компьютер: карточка выросла выше 156 — %d раз (до %d px; Барти на это время скрыт)" % [
+		int(sp.get("card_grown", 0)), int(sp.get("card_hmax", 0))])
+	sp.erase("card_grown")
+	sp.erase("card_hmax")
+	for k: String in sp:
+		print("ИТОГ ШАГА телефон %s: из %d не влезло в обычную полосу %d (выше на ≤ %d px), на окно коляски %d (≤ %d px)" % [
+			k, sp[k][4], sp[k][0], sp[k][1], sp[k][3], sp[k][2]])
+	var a: Dictionary = cnt.get("ПК ru 100% обычный", {})
+	var b2: Dictionary = cnt.get("ПК en 100% обычный", {})
+	return "ИТОГ ШАГА: проверено %d (27 вариантов × шаги со сноской × RU/EN × 100/125/150 %% × шрифт × ПК/телефон), нарушений %d; ПК 100 %%: RU над коляской %d, в карточке %d, под кнопкой проверки %d; EN — %d / %d / %d" % [
+		r[0], r[1].size(), a.get("chair", 0), a.get("card", 0), a.get("bottom", 0), b2.get("chair", 0), b2.get("card", 0),
+		b2.get("bottom", 0)]
 
 
 ## Плашка сообщений по размеру текста, не на кнопках шапки (phone_check.toast_check).
@@ -2663,6 +2692,8 @@ func _only(what: String) -> void:
 			line = await _mute_check()
 		"toast":
 			line = await _toast_check()
+		"stepnote":
+			line = await _stepnote_check()
 		"phone-measure":
 			line = await _phone_measure(false)
 		"phone-ref":

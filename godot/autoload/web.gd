@@ -420,7 +420,19 @@ func state() -> Dictionary:
 					vs.append([str(cc.name), r.position.x, r.position.y, r.size.x, r.size.y, snappedf(float(cc.get("value")), 0.001)])
 			d["vol_sliders"] = vs
 			d["vol"] = Settings.vol
-		if Nav.toast.active():                  # плашка сообщений (web_smoke toast, 28.11): где стоит, поверх ли названия
+		if scr.has_method("step_note_place"):   # итог шага ремонта (web_smoke stepnote, 28.11): где и в каком прямоугольнике
+			var sn: String = scr.step_note_place()
+			if sn != "":
+				var sb: Rect2 = Rect2()
+				if sn in ["chair", "bottom"]:
+					sb = (scr.step_note_box() as Dictionary).get("rect", Rect2())
+				elif scr.get("tools") != null:
+					sb = (scr.get("tools") as ToolPanel).info_rect()
+				d["step_note"] = {"where": sn, "box": [sb.position.x, sb.position.y, sb.size.x, sb.size.y],
+					"text": Nav.toast.note}
+			if scr.get("phase") == "repair" and scr.has_method("cur_step"):
+				d["step_part"] = (scr.cur_step() as Dictionary).get("part", "")
+		if Nav.toast.in_header():               # плашка сообщений (web_smoke toast, 28.11): где стоит, поверх ли названия
 			var tl: Array = Nav.toast.layout()
 			var trc: Rect2 = tl[0]
 			var brr: Rect2 = Nav.toast.brand_rect()

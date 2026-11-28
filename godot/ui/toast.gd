@@ -13,6 +13,9 @@ var t0: float = 0.0
 var t: float = 0.0
 var bounds: Vector2 = Vector2(54, 164)     # левый край, запас справа (значки)
 var label: Label                           # невидимая надпись — живая область для чтеца экрана
+var note: String = ""                      # итог шага ремонта (сноска шага, по-русски), если сообщение — он
+var on_screen := false                     # true — итог шага ремонта: рисует экран задания (над коляской, в карточке
+                                           # или полосе инструмента), не шапка (28.11)
 
 
 func _init() -> void:
@@ -30,6 +33,8 @@ func show_msg(msg: String, col: Color, secs: float, is_sticky: bool) -> void:
 	color = col
 	timer = maxf(secs, 2.5 + 0.07 * Loc.t(msg).length())
 	sticky = is_sticky
+	on_screen = false
+	note = ""
 	t0 = t
 	label.text = Loc.t(msg)
 	queue_redraw()
@@ -46,12 +51,22 @@ func active() -> bool:
 	return timer > 0.0 and text != ""
 
 
+## Сообщение в шапке (не итог шага, который рисует экран задания).
+func in_header() -> bool:
+	return active() and not on_screen
+
+
+## Итог шага ремонта показан (экран задания рисует его сам): держится, как итог хода в шапке, — до нажатия.
+func note_on() -> bool:
+	return active() and on_screen
+
+
 func _process(dt: float) -> void:
 	t += dt
 	if timer > 0.0 and not sticky:
 		timer -= dt
 	# въезжает 0,3 с, потом стоит до конца — перерисовка только при изменении
-	Screen.redraw_on(self, [active(), text, color, bounds, minf(t - t0, 0.35) if active() else 0.0, Loc.code])   # RU/EN — заново
+	Screen.redraw_on(self, [in_header(), text, color, bounds, minf(t - t0, 0.35) if active() else 0.0, Loc.code])   # RU/EN — заново
 
 
 const PAD := 15.0                          # поля плашки слева и справа (28.11: ширина — по тексту)
@@ -165,7 +180,7 @@ func layout() -> Array:
 
 
 func _draw() -> void:
-	if not active():
+	if not in_header():
 		return
 	var lay := layout()
 	var tsz: int = lay[1]

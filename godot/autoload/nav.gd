@@ -154,6 +154,15 @@ func flash(text: String, color: Color = UI.WHITE, secs: float = 3.0, sticky: boo
 	Speech.say(Loc.t(text), true)
 
 
+## Итог шага ремонта (28.11, владелец: не в шапке): то же сообщение и та же фраза чтеца, что прежний
+## flash("Шаг выполнен. " + сноска, GOOD, 4, sticky), но рисует его экран задания — над коляской, в карточке
+## инструмента или в полосе над плитками (job.gd step_note_place). Держится и гаснет, как итог хода в шапке.
+func step_note(note: String) -> void:
+	flash("Шаг выполнен. " + note, UI.GOOD, 4.0, true)
+	toast.on_screen = true
+	toast.note = note
+
+
 func open_settings() -> void:
 	if settings != null:
 		return

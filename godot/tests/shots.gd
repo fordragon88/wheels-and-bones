@@ -661,6 +661,28 @@ func stage(name: String) -> void:
 		Frames.want_loop("barty_wave")
 		Frames.flush()
 		await _wait(3.0)
+	elif name.begins_with("step_"):          # step_<задание>_<вариант>_<шаг с 0>: шаг ремонта, его инструмент в руке —
+		var sp := name.trim_prefix("step_").rsplit("_", true, 2)   # остаётся нажать деталь (web_smoke stepnote, 28.11)
+		var jid := sp[0]
+		SaveGame.done[jid] = true            # без обучения (рамок и подсказки обучения)
+		Nav.go("job", {"job": jid, "variant": int(sp[1])})
+		Frames.flush()
+		await _wait(0.5)
+		var scr: Node = Nav.current
+		for pid: String in scr.job["parts"].slice(0, 2):
+			scr.inspect_part(pid)
+		for i in scr.job["diagnosis"].size():
+			if scr.job["diagnosis"][i]["correct"]:
+				scr.choose_diagnosis(i)
+				break
+		scr = Nav.current
+		scr.step_idx = int(sp[2])
+		scr._set_step_ghost()
+		scr.select_tool(scr.cur_step()["tool"])
+		scr._update_a11y()
+		Nav.toast.timer = 0.0
+		await _wait(1.0)
+		Nav.toast.timer = 0.0
 	elif name.begins_with("rep_"):           # ремонт задания: rep_<задание>_tool|none|tutor|note (web_smoke toolbig, 27.11)
 		var mode := name.get_slice("_", name.get_slice_count("_") - 1)
 		var jid := name.trim_prefix("rep_").trim_suffix("_" + mode)

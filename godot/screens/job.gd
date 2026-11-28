@@ -49,6 +49,7 @@ var mistakes: int = 0
 var step_idx: int = 0
 var sel_tool: String = ""
 var last_note: String = ""
+var step_note_tool: String = ""          # инструмент шага, чей итог показан (строка карточки компьютера)
 var note_pin: String = ""
 var ride_done: bool = false
 var ghost_line: String = ""
@@ -97,6 +98,8 @@ var _rows_sig: Array = []                # от чего зависят стро
 var _deco_sig: Array = []
 var _bar_sig: Array = []
 var _ph_room_key: Array = []
+var _note: Control                       # итог шага над коляской / под кнопкой проверки (step_note_place)
+var _note_sig: Array = []
 var _ph_room := 0.0
 
 
@@ -369,11 +372,101 @@ func diag_rects() -> Array[Rect2]:
 	return out
 
 
+# ---------------- итог шага ремонта (28.11) ----------------
+## Владелец (макеты tools/toast_note_mock): итог шага — не в шапке. Компьютер, текст 100 % и 112 %: плашкой над
+## коляской под текстом шага — зона по x от правого края портрета клиента (SN_L) до списка деталей − 8 (SN_R), по y от
+## низа текста шага + 8 до верха коляски − 4; короткая — от x 360 (как текст шага), не помещается так — шире влево до
+## SN_L; не помещается и так — в карточке инструмента (ToolPanel.pc_card_step). Текст 125/150 % — всегда в карточке.
+## Телефон — в полосе над плитками (ToolPanel). Последний шаг (дальше — тест-драйв, плиток нет): над коляской под
+## текстом теста, если помещается (компьютер), иначе под кнопкой «ПРОКАТИТЬ И ПРОВЕРИТЬ» (и на телефоне).
+## Кегль не мельче ToolPanel.SN_SIZE / SN_PH_SIZE.
+const SN_L := 262.0                       # правее портрета клиента (и кадра его волшебства)
+const SN_R := 972.0                       # левее списка деталей (980) с зазором 8
+const SN_X := 360.0                       # левый край текста шага
+
+
+## Где итог шага сейчас: "" — не показан; "chair" — над коляской; "card" — в карточке (компьютер); "strip" — в полосе
+## над плитками (телефон); "bottom" — под кнопкой проверки (тест-драйв).
+func step_note_place() -> String:
+	if Nav.toast == null or not Nav.toast.note_on() or Nav.current != self:
+		return ""
+	return step_note_where(Loc.t(Nav.toast.note))
+
+
+## Где был бы итог с (переведённой) сноской note при нынешних фазе, шаге и настройках.
+func step_note_where(note: String) -> String:
+	match phase:
+		"repair":
+			if UI.phone():
+				return "strip"
+			return "chair" if not step_note_chair(Loc.t(cur_step().get("instr", "")), false, note).is_empty() else "card"
+		"test":
+			if not UI.phone() and not step_note_chair(Loc.t(job.get("test", "")), true, note).is_empty():
+				return "chair"
+			return "bottom"
+	return ""
+
+
+## Компьютер: плашка над коляской под текстом shown (шага или теста) — {rect, lay (ToolPanel.sn_inline), zone};
+## {} — не помещается (или текст 125/150 %, или телефон).
+func step_note_chair(shown: String, test_text: bool, note: String) -> Dictionary:
+	if UI.phone() or Settings.text_k() > 1.2:
+		return {}
+	var sz := instr_size(shown, 560.0) if test_text else instr_size(shown)
+	var n := UI.wrap_lines(shown, 560.0, sz).size()
+	var top := INSTR_Y + n * (UI.line_height(sz) + 2) - 2 + 8
+	var bottom := chair_rect().position.y - 4
+	for x0: float in [SN_X, SN_L]:
+		var lay := ToolPanel.sn_inline(note, SN_R - x0, ToolPanel.SN_SIZE)
+		if lay["ok"] and float(lay["h"]) <= bottom - top:
+			return {"rect": Rect2(x0, top, lay["w"], lay["h"]), "lay": lay, "zone": Rect2(SN_L, top, SN_R - SN_L, bottom - top)}
+	return {}
+
+
+## Тест-драйв: плашка под кнопкой «ПРОКАТИТЬ И ПРОВЕРИТЬ», по её середине — {rect, lay, zone}. Компьютер: во всю
+## ширину экрана (внизу в тест-драйве ничего нет: пузыри клиента и Барти кончаются выше 560); телефон — левее колонки
+## Барти (956), зазоры 6 и 2 (иначе RU 150 % у joystick не помещается).
+func step_note_bottom(note: String) -> Dictionary:
+	var x0 := 24.0
+	var x1 := 956.0 if UI.phone() else UI.W - 24.0
+	var lay := ToolPanel.sn_inline(note, x1 - x0, ToolPanel.SN_PH_SIZE if UI.phone() else ToolPanel.SN_SIZE)
+	var w: float = lay["w"]
+	var x := clampf(floorf(TEST_BTN.get_center().x - w / 2.0), x0, x1 - w)
+	var top := TEST_BTN.end.y + (6.0 if UI.phone() else 8.0)
+	var bottom := UI.H - (2.0 if UI.phone() else 4.0)
+	return {"rect": Rect2(x, top, w, lay["h"]), "lay": lay, "zone": Rect2(x0, top, x1 - x0, bottom - top)}
+
+
+## Плашка, которую рисует сам экран ("chair" / "bottom"), — {rect, lay, zone} или {}.
+func step_note_box() -> Dictionary:
+	var sn := step_note_place()
+	var note := Loc.t(Nav.toast.note)
+	if sn == "chair":
+		return step_note_chair(Loc.t(job.get("test", "") if phase == "test" else cur_step().get("instr", "")),
+			phase == "test", note)
+	if sn == "bottom":
+		return step_note_bottom(note)
+	return {}
+
+
+## От чего зависит показ итога (карточка, полоса — ToolPanel._card_sig; плашка — _note).
+func step_note_sig() -> Array:
+	return [step_note_place(), Nav.toast.t0, Nav.toast.note, Loc.code]
+
+
+func _draw_step_note() -> void:
+	var b := step_note_box()
+	if b.is_empty():
+		return
+	ToolPanel.sn_draw_inline(_note, b["rect"], b["lay"], ToolPanel.SN_PH_SIZE if UI.phone() else ToolPanel.SN_SIZE)
+
+
 # ---------------- сборка ----------------
 
 func build() -> void:
 	_bar_sig = []                            # новые узлы — сравнивать заново
 	_deco_sig = []
+	_note_sig = []
 	_part_btns.clear()
 	_diag_btns.clear()
 	_skip = null
@@ -493,6 +586,12 @@ func build() -> void:
 	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx.draw.connect(_draw_fx)
 	add_child(_fx)
+	_note = Control.new()
+	_note.name = "StepNote"
+	_note.size = size
+	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_note.draw.connect(_draw_step_note)
+	add_child(_note)
 	if _skip:
 		add_child(_skip)
 	_dispute_btn = GameButton.make(Rect2(UI.W - 192 - 8 - 176, 0, 176, 56) if UI.phone() else Rect2(UI.W - 340, 10, 176, 34),
@@ -779,8 +878,9 @@ func act_pos(pid: String) -> Vector2:
 func complete_base_step(st_: Dictionary) -> void:
 	action.start(st_["tool"], true, act_pos(st_["part"]))
 	last_note = st_.get("note", "")
+	step_note_tool = st_["tool"]
 	Audio.sfx("ok")
-	Nav.flash("Шаг выполнен. " + last_note, UI.GOOD, 4.0, true)
+	Nav.step_note(last_note)                  # 28.11: не в шапке — над коляской, в карточке или полосе (step_note_place)
 	_ok_t = t
 	_ok_pos = get_local_mouse_position()
 	step_idx += 1
@@ -1232,7 +1332,17 @@ func tick(dt: float) -> void:
 	if bs != _bar_sig:
 		_bar_sig = bs
 		_bar.queue_redraw()
-	_client_bubble.visible = not riding and not (tools != null and tools.note_rect().has_area())   # телефон: сноска слева
+	_client_bubble.visible = not riding and not (tools != null and tools.note_rect().has_area()) \
+		and not (tools != null and tools.step_strip_on() and tools.info_rect().position.y < ToolPanel.ph_strip_top() - 8)
+	# телефон: сноска слева; итог шага поднял полосу на пузырь клиента
+	var sn := step_note_place()                # итог шага над коляской: въезжает 0,25 с (без анимации — сразу)
+	var sk := 1.0 if Settings.calm() or sn == "" else clampf((Nav.toast.t - Nav.toast.t0) / 0.25, 0.0, 1.0)
+	_note.modulate.a = sk
+	_note.position.y = roundf(-8.0 * (1.0 - sk))
+	var nsig := step_note_sig() + [Settings.a11y.get("text", 0), Settings.easy_font()]
+	if nsig != _note_sig:
+		_note_sig = nsig
+		_note.queue_redraw()
 	_mentor.visible = not riding and not (tools != null and tools.pc_hides_mentor())   # компьютер: карточка выросла
 	action.visible = not riding
 	if _mentor.say(ghost_text()) and _mentor.shown():

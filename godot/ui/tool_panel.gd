@@ -192,6 +192,9 @@ func ph_group_of(tid: String) -> Array:
 
 func info_rect() -> Rect2:
 	if big():                                  # полоса над плитками во всю их ширину
+		if step_strip_on():                    # итог шага: полоса выше, если текст не помещается (step_strip_h)
+			var sh := step_strip_h(Loc.t(Nav.toast.note))
+			return Rect2(24, PH_STRIP_BOTTOM - sh, 932, sh)
 		return Rect2(24, ph_strip_top(), 932, ph_strip_h())
 	if grouped():                              # компьютер: карточка справа от кучек, выше прежней (pc_need_h)
 		return pc_card_rect()
@@ -262,7 +265,7 @@ func _process(_dt: float) -> void:
 	var want: Array = job_screen.tutor_want()
 	_ring_tid = str(job_screen.tutor_step()["tool"]) if not want.is_empty() and want[0] == "tool" else ""
 	var cs := [_hover_tid, job_screen.sel_tool, job_screen.note_part_at(), want, Settings.a11y.get("text", 0),
-		Settings.easy_font(), Loc.code]
+		Settings.easy_font(), Loc.code, job_screen.step_note_sig() if job_screen.has_method("step_note_sig") else []]
 	if cs != _card_sig:                        # карточка — только когда сменилось, что в ней показать
 		_card_sig = cs
 		if big():                              # телефон: полоса или (пока показана сноска) ещё и карточка сноски слева
@@ -280,6 +283,8 @@ func _process(_dt: float) -> void:
 
 ## Деталь, чья сноска сейчас показана в карточке ("" — нет): наведённый инструмент важнее.
 func note_pid() -> String:
+	if step_card_on() or step_strip_on():      # итог шага в карточке/полосе важнее сноски
+		return ""
 	return "" if _hover_tid != "" else job_screen.note_part_at()
 
 
@@ -712,6 +717,8 @@ static func pc_flow(text: String, x: float, y: float, w: float, corner: Vector2,
 
 ## Что сейчас в карточке компьютера: ["tool", tid, в руке] | ["note", pid] | ["tutor"] | ["hint"].
 func pc_card_what() -> Array:
+	if step_card_on():                         # итог шага — пока игрок что-нибудь не нажмёт (наведение не гасит)
+		return ["step"]
 	var sel: String = job_screen.sel_tool
 	var tid := _hover_tid if _hover_tid != "" else sel
 	var npid := note_pid()
@@ -734,6 +741,8 @@ func pc_card_lay(what: Array, h: float, draw: bool = false) -> Dictionary:
 			return pc_card_tool(what[1], what[2], h, draw)
 		"tutor":
 			return pc_card_tutor(h, draw)
+		"step":
+			return pc_card_step(h, draw)
 	return pc_card_hint(h, draw)
 
 
@@ -935,6 +944,9 @@ func _draw_big() -> void:
 	var tid := _hover_tid if _hover_tid != "" else sel
 	var npid := note_pid()
 	var want: Array = job_screen.tutor_want()
+	if step_strip_on():                        # итог шага — во всю полосу (она выше, если надо)
+		_draw_step_strip(sr)
+		return
 	if npid != "":
 		var lay := note_layout(npid)
 		var nr: Rect2 = lay[0]
@@ -1031,6 +1043,162 @@ func _draw_note(info: Rect2, pid: String, hs: int = -1, ts: int = -1) -> void:
 	var y := UI.draw_wrapped(_card, head, o + Vector2(46, 8), w, hs, UI.CYAN)
 	UI.draw_wrapped(_card, text, Vector2(o.x + 46, y + 4), w, ts, UI.WHITE, false, 2, -1,
 		maxi(1, int((info.end.y - 6 - y - 4) / (UI.line_height(ts) + 2))))
+
+
+# ---------------- итог шага ремонта (28.11) ----------------
+## Владелец: итог шага («Шаг выполнен. …») — не в шапке. Компьютер: над коляской (job.gd step_note_chair), а если там
+## не помещается или текст 125/150 % — здесь, в карточке: строка инструмента шага и под ней зелёная рамка «✔ Шаг
+## выполнен» + текст (кегль SN_SIZE, не мельче; не влезает — карточка растёт вверх, pc_need_h). Телефон: в полосе над
+## плитками (заголовок слева, текст правее, кегль SN_PH_SIZE); не влезает — полоса выше (на коляску, пузырь клиента на
+## это время скрыт). Пока итог показан, наведение на плитки и детали карточку не меняет — гаснет он от нажатия.
+const SN_SIZE := 14                         # компьютер: как описание в карточке
+const SN_PH_SIZE := 13                      # телефон: как описание инструмента в полосе (13 → 11, здесь не мельче 13)
+const SN_PX := 10.0                         # поля плашки
+const SN_PY := 5.0
+const SN_TGAP := 8.0                        # от «✔ Шаг выполнен» до текста в той же строке
+const SN_BG := Color8(14, 38, 24, 242)
+
+
+## «✔ Шаг выполнен» на текущем языке (тот же перевод, что у сообщения: «Шаг выполнен. » → «Step done. »).
+static func sn_title() -> String:
+	return "✔ " + Loc.t("Шаг выполнен. ").strip_edges().trim_suffix(".")
+
+
+## Строки текста: первая шириной first_w (заголовок в начале строки; не влезает и первое слово — текст со второй
+## строки, первая пустая), остальные — w. Возврат: [строки, все ли в своей ширине].
+static func sn_flow(text: String, first_w: float, w: float, size: int) -> Array:
+	var out := PackedStringArray()
+	var ok := true
+	var words := text.split(" ", false)
+	var i := 0
+	var lw := first_w
+	while i < words.size():
+		if out.is_empty() and UI.text_width(words[i], size) > lw and lw < w:
+			out.append("")
+			lw = w
+			continue
+		var cur := words[i]
+		i += 1
+		while i < words.size() and UI.text_width(cur + " " + words[i], size) <= lw:
+			cur += " " + words[i]
+			i += 1
+		ok = ok and UI.text_width(cur, size) <= lw
+		out.append(cur)
+		lw = w
+	return [out, ok]
+
+
+## Плашка над коляской / под кнопкой проверки: заголовок в начале первой строки, ширина — по тексту (не шире maxw).
+## Возврат: {lines, tw (ширина заголовка), lh, w, h, ok}.
+static func sn_inline(note: String, maxw: float, size: int) -> Dictionary:
+	var tw := UI.text_width(sn_title(), size, true)
+	var inner := maxw - 2 * SN_PX
+	var f := sn_flow(note, inner - tw - SN_TGAP, inner, size)
+	var lines: PackedStringArray = f[0]
+	var lh := maxf(UI.line_height(size, true), UI.line_height(size)) + 2
+	var wm := tw
+	for k in lines.size():
+		wm = maxf(wm, (tw + SN_TGAP if k == 0 else 0.0) + UI.text_width(lines[k], size))
+	var n := maxi(1, lines.size())
+	return {"lines": lines, "tw": tw, "lh": lh, "w": minf(maxw, ceilf(wm + 2 * SN_PX)), "h": n * lh - 2 + 2 * SN_PY,
+		"ok": bool(f[1]) and tw <= inner}
+
+
+## Нарисовать плашку sn_inline в прямоугольнике r.
+static func sn_draw_inline(ci: CanvasItem, r: Rect2, lay: Dictionary, size: int) -> void:
+	UI.draw_round_rect(ci, r, SN_BG, UI.GOOD, 2, 8)
+	var y := r.position.y + SN_PY
+	var x := r.position.x + SN_PX
+	UI.draw_text(ci, sn_title(), Vector2(x, y), size, UI.GOOD, true)
+	var lines: PackedStringArray = lay["lines"]
+	for k in lines.size():
+		UI.draw_text(ci, lines[k], Vector2(x + (float(lay["tw"]) + SN_TGAP if k == 0 else 0.0), y), size, UI.WHITE)
+		y += float(lay["lh"])
+
+
+## Итог шага в карточке компьютера / в полосе телефона сейчас.
+func step_card_on() -> bool:
+	return job_screen != null and job_screen.has_method("step_note_place") and job_screen.step_note_place() == "card"
+
+
+func step_strip_on() -> bool:
+	return job_screen != null and job_screen.has_method("step_note_place") and job_screen.step_note_place() == "strip"
+
+
+## Телефон: раскладка итога в полосе шириной 932 — заголовок слева, текст правее. {lines, tw, lh, h, ok}.
+static func step_strip_lay(note: String) -> Dictionary:
+	var s := SN_PH_SIZE
+	var tw := UI.text_width(sn_title(), s, true)
+	var w := 932.0 - 2 * 12 - tw - 14
+	var lines := UI.wrap_lines(note, w, s) if note != "" else PackedStringArray()
+	var ok := true
+	for ln in lines:
+		ok = ok and UI.text_width(ln, s) <= w
+	var lh := maxf(UI.line_height(s, true), UI.line_height(s)) + 2
+	return {"lines": lines, "tw": tw, "lh": lh, "w": w, "h": maxi(1, lines.size()) * lh - 2 + 2 * SN_PY, "ok": ok}
+
+
+## Телефон: высота полосы с итогом — обычная (ph_strip_h), а если текст не помещается — сколько нужно.
+static func step_strip_h(note: String) -> float:
+	return maxf(ph_strip_h(), ceilf(float(step_strip_lay(note)["h"])))
+
+
+func _draw_step_strip(sr: Rect2) -> void:
+	var lay := step_strip_lay(Loc.t(Nav.toast.note))
+	UI.draw_round_rect(_card, sr, SN_BG, UI.GOOD, 2, 10)
+	var s := SN_PH_SIZE
+	var lines: PackedStringArray = lay["lines"]
+	var lh: float = lay["lh"]
+	var y := sr.position.y + floorf((sr.size.y - (maxi(1, lines.size()) * lh - 2)) / 2.0)
+	UI.draw_text(_card, sn_title(), Vector2(sr.position.x + 12, y), s, UI.GOOD, true)
+	var x := sr.position.x + 12 + float(lay["tw"]) + 14
+	for ln in lines:
+		UI.draw_text(_card, ln, Vector2(x, y), s, UI.WHITE)
+		y += lh
+
+
+## Компьютер: итог шага в карточке высотой h — строка инструмента шага (значок, название), под ней зелёная рамка:
+## «✔ Шаг выполнен» и текст (кегль SN_SIZE); рамка и строки обходят угол «СНОСКИ МАНУАЛА». Не помещается и в
+## наибольшую карточку — без строки инструмента (head = false; сейчас — 1 случай: f5_charge, EN 150 % лёгкий шрифт).
+func pc_card_step(h: float = -1.0, draw: bool = false, head: bool = true) -> Dictionary:
+	var sz := Vector2(PC_CARD.size.x, _pc_h if h < 0 else h)
+	var cn := pc_corner(sz.y)
+	var tid: String = job_screen.step_note_tool if job_screen != null else ""
+	var ttl := Loc.t(Content.tools[tid]["name"]) if Content.tools.has(tid) and head else ""
+	var isz := 30.0
+	var ft := pc_flow(ttl, isz + 20, 10, sz.x - isz - 32, cn, 17, true)
+	var fx := 12.0
+	var fy := float(ft[1]) + 8 if ttl != "" else 10.0
+	var fw := sz.x - 24
+	var s := SN_SIZE
+	var lh := UI.line_height(s, true) + 2
+	var c2 := Vector2.ZERO if cn == Vector2.ZERO else Vector2(cn.x - 6 - SN_PX - 4, cn.y - 6 - SN_PY - 2)
+	var fb := pc_flow(Loc.t(Nav.toast.note), fx + SN_PX + 2, fy + SN_PY + lh, fw - 2 * SN_PX - 4, c2, s) \
+		if Nav.toast.note != "" else [[], fy + SN_PY + lh - 2, true]
+	var fh := float(fb[1]) + SN_PY + 2 - fy
+	var ok: bool = ft[2] and fb[2] and (ft[0] as Array).size() <= 2 and fy + fh <= sz.y - 4
+	if not ok and head and ttl != "" and sz.y >= pc_max_h() - 0.5:
+		return pc_card_step(h, draw, false)
+	if draw:
+		if ttl != "":
+			var tex := Content.texture("tool_%s.png" % tid)
+			if tex:
+				_card.draw_texture_rect(tex, UI.fit_rect(tex.get_size(), Rect2(12, 6, isz, isz)), false)
+			_pc_draw(ft[0], isz + 20, 17, UI.WHITE, true)
+		var fr := Rect2(fx, fy, fw, minf(fh, sz.y - 4 - fy))
+		if cn == Vector2.ZERO or fr.end.y <= cn.y - 6:
+			UI.draw_round_rect(_card, fr, SN_BG, UI.GOOD, 2, 8)
+		else:                                  # «Г» — как фон карточки: угол под кнопку свободен
+			var pts := _l_poly(fr.size.x, fr.size.y, cn.x - 6 - fx, cn.y - 6 - fy, 8.0)
+			for k in pts.size():
+				pts[k] += fr.position
+			_card.draw_colored_polygon(pts, SN_BG)
+			var loop := pts.duplicate()
+			loop.append(pts[0])
+			_card.draw_polyline(loop, UI.GOOD, 2.0, true)
+		UI.draw_text(_card, sn_title(), Vector2(fx + SN_PX + 2, fy + SN_PY), s, UI.GOOD, true)
+		_pc_draw(fb[0], fx + SN_PX + 2, s, UI.WHITE, false)
+	return {"kind": "step", "size": s, "ok": ok, "ge_old": true, "frame": [fx, fy, fw, fh], "head": ttl != ""}
 
 
 ## «Из мануала: X, с. N» (_note_head), уже переведённое.

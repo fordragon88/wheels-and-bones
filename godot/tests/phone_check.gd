@@ -916,3 +916,200 @@ static func _norm(rows: Array) -> String:
 	for r: Array in rows:
 		out.append("%s %d %d %d %d" % [r[0], int(r[1]), int(r[2]), int(r[3]), int(r[4])])
 	return "|".join(out)
+
+
+## Итог шага ремонта (28.11, владелец: не в шапке): все варианты заданий × шаги со сноской × RU/EN × 100/125/150 % ×
+## обычный/лёгкий шрифт × компьютер/телефон — где показан (над коляской, в карточке, в полосе, под кнопкой проверки),
+## не заходит ли на текст шага, шапку, «◂ ШАГ ▸», портрет, имя клиента, коляску, «+/−», список деталей, кнопку сносок;
+## текст целиком и кеглем не мельче ToolPanel.SN_SIZE / SN_PH_SIZE. Возврат: [проверено, нарушения, счёт, замеры].
+const MAGIC_RIGHT := 246.0                    # правый край видимого волшебства на портрете (замер кадров, 28.11)
+
+
+func stepnote_check(runner: Node) -> Array:
+	R = runner
+	var t0: int = UI._touch
+	var p0: int = UI._phone
+	var lang0 := Loc.code
+	var text0: int = Settings.a11y.get("text", 0)
+	var font0: bool = Settings.a11y.get("font", false)
+	var n := 0
+	var bad: PackedStringArray = []
+	var count := {}                                   # "ПК ru 100% обычный" → {chair, card, bottom, strip}
+	var strip := {}                                   # телефон: {"ru 100% обычный" → [не влезло в обычную полосу, выше на px макс, на коляску px макс, на коляску шт]}
+	var cases: Array = []
+	for job: Dictionary in Content.jobs:
+		for v in maxi(1, job.get("variants", []).size()):
+			cases.append([job["id"], v])
+	Engine.time_scale = 25.0
+	SaveGame.reset()
+	SaveGame.tutorial_skipped = true
+	for c: Array in cases:
+		UI._touch = 0
+		UI.set_phone(false)
+		Settings.a11y["text"] = 0
+		Settings.a11y["font"] = false
+		UI.clear_font_cache()
+		Loc.code = "ru"
+		Settings.lang = "ru"
+		Nav.go("job", {"job": c[0], "variant": c[1]})
+		await R._frames(2)
+		var scr: Node = Nav.current
+		for pid: String in scr.job["parts"]:
+			scr.inspect_part(pid)
+		for i in scr.job["diagnosis"].size():
+			if scr.job["diagnosis"][i]["correct"]:
+				scr.choose_diagnosis(i)
+				break
+		await R._frames(2)
+		scr = Nav.current
+		var tp: ToolPanel = scr.tools
+		var steps_: Array = scr.steps()
+		if c == cases[0]:                             # настоящий ход: итог не в шапке, та же фраза чтеца, гаснет от нажатия
+			var s0: Dictionary = scr.cur_step()
+			scr.select_tool(s0["tool"])
+			scr.do_action(s0["tool"], s0["part"])
+			await R._frames(2)
+			var want_say := Loc.t("Шаг выполнен. " + str(s0.get("note", "")))
+			if not Nav.toast.note_on() or Nav.toast.in_header() or not scr.step_note_place() in ["chair", "card"] \
+					or not Speech.last().contains(want_say):
+				bad.append("ход %s: итог шага — note_on %s, в шапке %s, где «%s», чтец «%s» (ждали в нём «%s»)" % [c[0],
+					Nav.toast.note_on(), Nav.toast.in_header(), scr.step_note_place(), Speech.last(), want_say])
+			Nav.toast.on_input()
+			await R._frames(30)
+			if scr.step_note_place() != "":
+				bad.append("ход %s: после нажатия итог шага не погас («%s»)" % [c[0], scr.step_note_place()])
+			scr.step_idx = 0
+		for ph: bool in [false, true]:
+			UI._touch = 1 if ph else 0
+			UI.set_phone(ph)
+			for tx: int in [0, 2, 3]:
+				for ef: bool in [false, true]:
+					Settings.a11y["text"] = tx
+					Settings.a11y["font"] = ef
+					UI.clear_font_cache()
+					if absf(Settings.text_k() - Settings.TEXT_K[tx]) > 0.001:
+						bad.append("текст %d: text_k %.2f — потолок text_cap" % [tx, Settings.text_k()])
+					for lang: String in ["ru", "en"]:
+						Loc.code = lang
+						Settings.lang = lang
+						var key := "%s %s %d%% %s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
+							"лёгкий" if ef else "обычный"]
+						if not count.has(key):
+							count[key] = {"chair": 0, "card": 0, "strip": 0, "bottom": 0}
+						for i in steps_.size():
+							var stp: Dictionary = steps_[i]
+							if str(stp.get("note", "")) == "":
+								continue
+							n += 1
+							scr.step_idx = i + 1
+							scr.phase = "test" if i + 1 >= steps_.size() else "repair"
+							scr.step_note_tool = stp["tool"]
+							Nav.toast.note = stp["note"]
+							var note := Loc.t(stp["note"])
+							var where: String = scr.step_note_where(note)
+							count[key][where] = int(count[key].get(where, 0)) + 1
+							var tag := "%s %s:%d шаг %d" % [key, c[0], c[1], i + 1]
+							_stepnote_one(scr, tp, where, note, tag, bad, strip, "%s %d%% %s" % [lang,
+								[100, 112, 125, 150][tx], "лёгкий" if ef else "обычный"])
+		scr.phase = "repair"
+		scr.step_idx = 0
+	Nav.toast.note = ""
+	Engine.time_scale = 1.0
+	Settings.a11y["text"] = text0
+	Settings.a11y["font"] = font0
+	UI.clear_font_cache()
+	Loc.code = lang0
+	Settings.lang = lang0
+	UI._touch = t0
+	UI._phone = p0
+	Settings.changed.emit("phone")
+	Nav.go("hub")
+	await R._frames(2)
+	return [n, bad, count, strip]
+
+
+func _stepnote_one(scr: Node, tp: ToolPanel, where: String, note: String, tag: String, bad: PackedStringArray,
+		strip: Dictionary, skey: String) -> void:
+	var cr: Rect2 = scr.chair_rect()
+	match where:
+		"chair":
+			var b: Dictionary = scr.step_note_chair(Loc.t(scr.job.get("test", "") if scr.phase == "test"
+				else scr.cur_step().get("instr", "")), scr.phase == "test", note)
+			var r: Rect2 = b["rect"]
+			var z: Rect2 = b["zone"]
+			if not z.grow(0.5).encloses(r):
+				bad.append("%s: над коляской %s вне зоны %s" % [tag, _fmt_r(r), _fmt_r(z)])
+			if not bool(b["lay"]["ok"]):
+				bad.append("%s: над коляской текст шире плашки" % tag)
+			var shown := Loc.t(scr.job.get("test", "") if scr.phase == "test" else scr.cur_step().get("instr", ""))
+			var isz: int = scr.instr_size(shown, 560.0) if scr.phase == "test" else scr.instr_size(shown)
+			var ih := UI.wrap_lines(shown, 560.0, isz).size() * (UI.line_height(isz) + 2) - 2
+			var avoid := {"текст шага": Rect2(360, 100, 560, ih), "шапка": Rect2(0, 0, UI.W, 56),
+				"«◂ ШАГ ▸»": Rect2(836, 58, 134, 30), "портрет": Rect2(24, 70, 150, 190), "коляска": cr,
+				"«+»": Rect2(cr.end.x - 44, cr.position.y + 4, 40, 36), "«−»": Rect2(cr.end.x - 44, cr.position.y + 44, 40, 36),
+				"имя клиента": Rect2(24, 266, minf(330.0, UI.text_width(Loc.t(scr.job["client"]), 16, true)),
+					UI.line_height(16, true)),
+				"пузырь клиента": Rect2(18, 284, 300, 300)}
+			# портрет — картинка в боксе; волшебство — видимая часть кадров (замер альфы всех кадров 28.11: правый край
+			# ≤ 246 у magic_yaga, y 46…274), а не прямоугольник кадра (он до x 342, но там прозрачно)
+			avoid["волшебство (видимое)"] = Rect2(24, 46, MAGIC_RIGHT - 24, 274 - 46)
+			for i in (scr.job["parts"] as Array).size():
+				avoid["деталь %d" % (i + 1)] = scr.part_rect(i)
+			for k: String in avoid:
+				if (avoid[k] as Rect2).intersects(r):
+					bad.append("%s: над коляской %s на «%s» %s" % [tag, _fmt_r(r), k, _fmt_r(avoid[k])])
+		"card":
+			if tp == null:
+				bad.append("%s: в карточке, а карточки нет" % tag)
+				return
+			if Settings.text_k() < 1.2 and not Settings.easy_font():   # почему не над коляской
+				var shown := Loc.t(scr.cur_step().get("instr", ""))
+				var isz: int = scr.instr_size(shown)
+				var nl := UI.wrap_lines(shown, 560.0, isz).size()
+				var room: float = cr.position.y - 4 - (scr.INSTR_Y + nl * (UI.line_height(isz) + 2) - 2 + 8)
+				var l2: Dictionary = ToolPanel.sn_inline(note, scr.SN_R - scr.SN_L, ToolPanel.SN_SIZE)
+				print("ИТОГ ШАГА в карточке (ПК 100 %%): %s — над коляской %d px (текст шага %d стр. кеглем %d), нужно %d (%d стр.)" % [
+					tag, room, nl, isz, l2["h"], (l2["lines"] as PackedStringArray).size()])
+			tp._pc_h = tp.pc_need_h(["step"])
+			var d: Dictionary = tp.pc_card_step()
+			var r := tp.pc_card_rect()
+			if not bool(d["ok"]):
+				bad.append("%s: в карточке не поместилось (высота %d, наибольшая %d)" % [tag, tp._pc_h, tp.pc_max_h()])
+			if not bool(d.get("head", true)):
+				print("ИТОГ ШАГА в карточке без строки инструмента (иначе не помещается): " + tag)
+			if tp._pc_h > ToolPanel.PC_CARD.size.y + 0.5:
+				strip["card_grown"] = int(strip.get("card_grown", 0)) + 1
+				strip["card_hmax"] = maxi(int(strip.get("card_hmax", 0)), roundi(tp._pc_h))
+			for i in (scr.job["parts"] as Array).size():
+				if scr.part_rect(i).intersects(r):
+					bad.append("%s: карточка %s на детали %d" % [tag, _fmt_r(r), i + 1])
+			for tid: String in tp.tile_rects():
+				if (tp.tile_rects()[tid] as Rect2).intersects(r):
+					bad.append("%s: карточка %s на плитке %s" % [tag, _fmt_r(r), tid])
+			tp._pc_h = ToolPanel.PC_CARD.size.y
+		"strip":
+			var lay := ToolPanel.step_strip_lay(note)
+			var h := ToolPanel.step_strip_h(note)
+			var top := ToolPanel.PH_STRIP_BOTTOM - h
+			if not bool(lay["ok"]):
+				bad.append("%s: в полосе текст шире места" % tag)
+			var ih: float = scr.INSTR_Y + scr.ph_instr_room()
+			if top < ih + 4:
+				bad.append("%s: полоса (верх %d) на тексте шага (низ %d)" % [tag, top, ih])
+			if not strip.has(skey):
+				strip[skey] = [0, 0, 0, 0, 0]
+			var s: Array = strip[skey]
+			s[4] += 1
+			if h > ToolPanel.ph_strip_h() + 0.5:
+				s[0] += 1
+				s[1] = maxi(s[1], roundi(h - ToolPanel.ph_strip_h()))
+			if top < cr.end.y:
+				s[2] = maxi(s[2], roundi(cr.end.y - top))
+				s[3] += 1
+		"bottom":
+			var b: Dictionary = scr.step_note_bottom(note)
+			var r: Rect2 = b["rect"]
+			if not (b["zone"] as Rect2).grow(0.5).encloses(r) or r.intersects(scr.TEST_BTN) or not bool(b["lay"]["ok"]):
+				bad.append("%s: под кнопкой проверки %s не помещается в %s или на кнопке" % [tag, _fmt_r(r), _fmt_r(b["zone"])])
+		_:
+			bad.append("%s: итог шага нигде («%s»)" % [tag, where])
