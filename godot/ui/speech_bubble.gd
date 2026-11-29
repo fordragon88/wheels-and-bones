@@ -117,9 +117,8 @@ func _draw() -> void:
 		_draw_mentor()
 
 
-## Пузырь клиента: [имя, текст, кегль, высота, строк не больше (0 — все)]; кегль 15 → 11, потом строк — сколько
-## влезет до bottom (телефон; компьютер — с 29.11: под блоком названия задания пузырю ниже места).
-## Пузырь рисуется в своих координатах (узел сдвинут вниз на head_dy экрана задания, bottom — на столько же меньше).
+## Пузырь клиента: [имя, текст, кегль, высота, строк не больше (0 — все)]; кегль 15 → 13 (телефон — до 11, потом
+## строк — сколько влезет до bottom).
 func client_fit() -> Array:
 	var tl := Loc.t(line)
 	var colon := tl.find(":")
@@ -129,24 +128,22 @@ func client_fit() -> Array:
 	var sz := 13
 	var lines: PackedStringArray = []
 	var lh := 0.0
-	for s: int in [15, 14, 13, 12, 11]:
+	for s: int in ([15, 14, 13, 12, 11] if UI.phone() else [15, 14, 13]):
 		sz = s
 		lines = UI.wrap_lines(text, tw, s)
 		lh = UI.line_height(s) + 2
 		if 34 + lines.size() * lh + 12 <= bottom - 296:
 			break
 	var max_n := 0
-	if 34 + lines.size() * lh + 12 > bottom - 296:
-		max_n = int((bottom - 296 - 46) / lh)
-		if max_n < 1:                          # не входит и одна строка (телефон, 150 %, блок названия) — пузыря нет
-			return [nm, text, sz, 0.0, -1]
+	if UI.phone() and 34 + lines.size() * lh + 12 > bottom - 296:
+		max_n = maxi(1, int((bottom - 296 - 46) / lh))
 		lines = lines.slice(0, max_n)
 	return [nm, text, sz, 34 + lines.size() * lh + 12, max_n]
 
 
 ## Пузырь клиента на экране (с хвостиком от y 284) — для проверок раскладки; нет реплики — пустой.
 func client_rect() -> Rect2:
-	if kind != Kind.CLIENT or not shown() or int(client_fit()[4]) < 0:
+	if kind != Kind.CLIENT or not shown():
 		return Rect2()
 	return Rect2(18, 284 + position.y, 300, 296 + float(client_fit()[3]) - 284)
 
@@ -161,7 +158,7 @@ func _draw_client() -> void:
 	var w := 300.0
 	var tw := 272.0
 	var k := UI.ease_back((t - t0) / 0.35)
-	if k <= 0.01 or max_n < 0:
+	if k <= 0.01:
 		return
 	var top := 296 + int(h * (1 - k) / 2)
 	draw_colored_polygon(PackedVector2Array([Vector2(70, 284), Vector2(60, top + 2), Vector2(92, top + 2)]), UI.AMBER)
@@ -287,6 +284,10 @@ func col_layout() -> Array:
 		if UI.wrap_lines(text, tw, s).size() * (UI.line_height(s) + 2) <= col.size.y - (16 if por else 8):
 			break
 	var cap := 0 if por else maxi(1, int((col.size.y - 8 + 2) / (UI.line_height(sz) + 2)))
+	# 30.11: с портретом не помещается и кеглем 12 (телефон, 150 %, длинная реплика) — строки сверх высоты не рисуем
+	# (раньше последняя строка выходила за рамку; целиком реплику читает озвучка)
+	if por and UI.wrap_lines(text, tw, sz).size() * (UI.line_height(sz) + 2) > col.size.y - 16:
+		cap = maxi(1, int((col.size.y - 16 + 2) / (UI.line_height(sz) + 2)))
 	return [x, tw, sz, cap]
 
 

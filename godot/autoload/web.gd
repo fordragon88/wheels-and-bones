@@ -401,12 +401,6 @@ func state() -> Dictionary:
 			d["portrait"] = mp.live_loop() if mp._fig.live() else ""     # «живой» портрет (martin_idle) или картинка
 			d["portrait_box"] = [mp.box.position.x, mp.box.position.y, mp.box.size.x, mp.box.size.y]
 			d["portrait_fig_y"] = mp._fig.get_global_rect().position.y
-		if scr.has_method("head_layout"):      # компьютер (29.11, web_smoke jobhead): блок названия над портретом
-			var hl: Dictionary = scr.head_layout()
-			if not hl.is_empty():
-				var hr: Rect2 = hl["rect"]
-				d["head"] = {"box": [hr.position.x, hr.position.y, hr.size.x, hr.size.y], "ts": hl["ts"], "ss": hl["ss"],
-					"fit": hl["fit"], "dy": scr.head_dy()}
 		if Nav.current_name == "seating":       # Кабинет посадки (web_smoke phone): вкладка, выбор, ползунки (дорожки)
 			var tr := {}
 			for k: String in scr.sliders:
@@ -428,13 +422,27 @@ func state() -> Dictionary:
 					vs.append([str(cc.name), r.position.x, r.position.y, r.size.x, r.size.y, snappedf(float(cc.get("value")), 0.001)])
 			d["vol_sliders"] = vs
 			d["vol"] = Settings.vol
-		if scr.get("phase") == "repair" and scr.has_method("cur_step"):   # web_smoke stepnote: какую деталь нажать
-			d["step_part"] = (scr.cur_step() as Dictionary).get("part", "")
+		if scr.has_method("step_note_place"):   # итог шага ремонта (web_smoke stepnote, 28.11): где и в каком прямоугольнике
+			var sn: String = scr.step_note_place()
+			if sn != "":
+				var sb: Rect2 = Rect2()
+				if sn == "bottom":
+					sb = (scr.step_note_box() as Dictionary).get("rect", Rect2())
+				elif scr.get("tools") != null:
+					sb = (scr.get("tools") as ToolPanel).info_rect()
+				d["step_note"] = {"where": sn, "box": [sb.position.x, sb.position.y, sb.size.x, sb.size.y],
+					"text": Nav.toast.note}
+			if scr.get("phase") == "repair" and scr.has_method("cur_step"):
+				d["step_part"] = (scr.cur_step() as Dictionary).get("part", "")
+		if Nav.toast.in_header() and not Nav.toast.zone().is_empty():   # экран задания (web_smoke headmsg, 30.11): зона
+			d["head_zone"] = Nav.toast.zone()                  # [левый край зоны, правый, левый «поверх», конец названия]
 		if Nav.toast.in_header():               # плашка сообщений (web_smoke toast, 28.11): где стоит, поверх ли названия
 			var tl: Array = Nav.toast.layout()
 			var trc: Rect2 = tl[0]
 			var brr: Rect2 = Nav.toast.brand_rect()
 			d["toast_box"] = [trc.position.x, trc.position.y, trc.size.x, trc.size.y, bool(tl[4])]
+			if tl.size() > 6:                    # экран задания (30.11): шаг правила (а–д) и настоящий размер, px
+				d["toast_step"] = [tl[5], tl[6]]
 			d["brand_box"] = [brr.position.x, brr.position.y, brr.size.x, brr.size.y]
 		var tv: Variant = scr.get("tools") if "tools" in scr else null
 		if tv is ToolPanel:                     # ремонт (web_smoke toolbig, 27.11): полоса инструмента и карточка сноски

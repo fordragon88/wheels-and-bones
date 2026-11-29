@@ -62,6 +62,29 @@ func _draw() -> void:
 		_fit(tt, Vector2(x0, 15), right - x0, 22, UI.AMBER, true)
 
 
+## Правый край текста названия и модели (что длиннее) — как их рисует _draw (зона сообщений экрана задания, 30.11).
+func title_right() -> float:
+	if title == "" and sub == "":
+		return left
+	var right := right_edge
+	if brand:
+		right -= UI.text_width(Loc.t("КОЛЁСА И КОСТИ"), 18, true) + 16
+	var tt := Loc.t(title)
+	if sub != "":
+		var ts := 15
+		var ss := 10
+		for pair: Array in [[20, 14], [18, 13], [17, 12], [16, 11], [15, 10]]:
+			ts = pair[0]
+			ss = pair[1]
+			if UI.line_height(ts, true) + UI.line_height(ss) + 1 <= 50:
+				break
+		var ft: Array = UI.fit_text(tt, right - left, ts, true)
+		var fs_: Array = UI.fit_text(Loc.t(sub), right - left, ss)
+		return left + maxf(UI.text_width(ft[0], ft[1], true), UI.text_width(fs_[0], fs_[1]))
+	var f: Array = UI.fit_text(tt, right - left, 22, true)
+	return left + UI.text_width(f[0], f[1], true)
+
+
 func _fit(text: String, pos: Vector2, width: float, size: int, color: Color, bold: bool) -> void:
 	var f: Array = UI.fit_text(text, width, size, bold)
 	var sz: int = f[1]

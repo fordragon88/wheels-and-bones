@@ -294,79 +294,60 @@ func _mute_check() -> String:
 	return "КНОПКА ЗВУКА: проверено %d (экраны × вкл/выкл, RU/EN, ПК и телефон), нарушений — %d" % [r[0], r[1].size()]
 
 
-## Итог шага ремонта — в шапке, на компьютере и на телефоне (phone_check.stepnote_check, 30.11).
+## Итог шага ремонта не в шапке: над коляской / в карточке / в полосе (phone_check.stepnote_check, 28.11).
 func _stepnote_check() -> String:
 	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
 	add_child(pc)
 	var r: Array = await pc.stepnote_check(self)
+	pc.write_out("stepnote.json", JSON.stringify({"count": r[2], "strip": r[3]}, " ", true) + "\n")
 	pc.queue_free()
 	for b: String in r[1]:
 		err(b)
-	return "ИТОГ ШАГА: в шапке (компьютер и телефон) — настоящих ходов %d, нарушений %d" % [r[0], r[1].size()]
+	var sp: Dictionary = r[3]
+	for k: String in sp:
+		print("ИТОГ ШАГА телефон %s: из %d не влезло в обычную полосу %d (выше на ≤ %d px), на окно коляски %d (≤ %d px)" % [
+			k, sp[k][4], sp[k][0], sp[k][1], sp[k][3], sp[k][2]])
+	var a: Dictionary = r[2].get("телефон ru 100% обычный", {})
+	return "ИТОГ ШАГА: телефон — проверено %d (27 вариантов × шаги со сноской × RU/EN × 100/125/150 %% × шрифт; RU 100 %%: в полосе %d, под кнопкой проверки %d), нарушений %d; компьютер — в шапке (настоящий ход)" % [
+		r[0], a.get("strip", 0), a.get("bottom", 0), r[1].size()]
 
 
-## Название задания над портретом и сообщения в шапке экрана задания (компьютер, 29.11; phone_check.jobhead_check).
+## Шапка экрана задания: название в шапке, зона сообщений до кнопок (компьютер и телефон, 30.11; phone_check.jobhead_check).
 func _jobhead_check() -> String:
 	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
 	add_child(pc)
 	var r: Dictionary = await pc.jobhead_check(self)
-	pc.write_out("jobhead.json", JSON.stringify({"head": r["head"], "bubble": r["bubble"], "toast": r["toast"],
-		"unfit": r["unfit"]}, " ", true) + "\n")
+	pc.write_out("jobhead.json", JSON.stringify({"bubble": r["bubble"], "toast": r["toast"], "unfit": r["unfit"]}, " ", true)
+		+ "\n")
 	pc.queue_free()
 	for b: String in r["bad"]:
 		err(b)
-	var hd: Dictionary = r["head"]
-	var hs: PackedStringArray = []
-	for k: String in hd:
-		hs.append("%s: высота ≤ %d, кегль названия ≥ %d" % [k, hd[k][2], hd[k][3]])
-	print("НАЗВАНИЕ НАД ПОРТРЕТОМ: " + "; ".join(hs))
 	var bb: Dictionary = r["bubble"]
 	var bs: PackedStringArray = []
 	for k: String in bb:
-		bs.append("%s: из %d мельче %d, обрезано %d (было %d), из них пузырь не виден %d" % [k, bb[k][0], bb[k][1], bb[k][2],
-			bb[k][3], bb[k][4]])
+		bs.append("%s: из %d мельче прежнего %d, обрезано %d" % [k, bb[k][0], bb[k][1], bb[k][2]])
 	print("ПУЗЫРЬ КЛИЕНТА: " + "; ".join(bs))
-	var nn: Dictionary = r["notes"]
-	var ns: PackedStringArray = []
-	for k: String in nn:
-		ns.append("%s: из %d мельче %d" % [k, nn[k][0], nn[k][1]])
-	print("СНОСКА (телефон, карточка под блоком названия): " + "; ".join(ns))
 	var tt: Dictionary = r["toast"]
-	var ts: PackedStringArray = []
+	var over_ru125 := 0
 	for k: String in tt:
-		var tot := 0
-		var uf := 0
-		var full := 0
-		var sizes := {}
-		for cat: String in tt[k]:
-			var e: Dictionary = tt[k][cat]
-			tot += int(e["n"])
-			uf += int(e["unfit"])
-			for sk: Variant in e:
-				if sk is int:
-					sizes[sk] = int(sizes.get(sk, 0)) + int(e[sk])
-			full += int(e.get(16, 0))
-		var sl: PackedStringArray = []
-		for sz: int in [16, 15, 14, 13, 12, 11]:
-			if sizes.has(sz):
-				sl.append("%d: %d" % [sz, sizes[sz]])
-		ts.append("%s: %d сообщ. (%s), не поместилось %d" % [k, tot, ", ".join(sl), uf])
+		var e: Dictionary = tt[k]
+		var w: Array = e["w"]
+		w.sort()
+		var px: Array = e["px"]
+		px.sort()
 		var cs: PackedStringArray = []
-		for cat: String in tt[k]:
-			var e2: Dictionary = tt[k][cat]
-			cs.append("%s %d/%d" % [cat, int(e2["unfit"]), int(e2["n"])])
-		print("ШАПКА %s по видам (не поместилось/всего): %s" % [k, ", ".join(cs)])
-	print("ШАПКА ЭКРАНА ЗАДАНИЯ (кегль: сколько): " + "; ".join(ts))
+		for c: String in e["cat"]:
+			cs.append("%s %d" % [c, e["cat"][c]])
+		print("ШАПКА %s: из %d — а %d, б %d, в %d, г %d, д %d; px мин %d, медиана %d (P_OK %d; мельче P_OK %d); поверх названия при P_OK = 13·k было бы %d; зона мин %d / медиана %d / макс %d; закрывают название по видам: %s" % [
+			k, e["n"], e["а"], e["б"], e["в"], e["г"], e["д"], px[0] if px.size() else 0, px[px.size() / 2] if px.size() else 0,
+			e["pok"], e["small"], e["over13"], w[0] if w.size() else 0, w[w.size() / 2] if w.size() else 0,
+			w[-1] if w.size() else 0, ", ".join(cs)])
+		if k == "ru 125% обычный":
+			over_ru125 = int(e["в"]) + int(e["г"]) + int(e["д"])
 	for u: String in r["unfit"]:
-		print("ШАПКА не поместилось: " + u)
-	var u_sp := 0                                  # из них — при видимой «Я НЕ СОГЛАСЕН» у всех сообщений (худший случай)
-	for u: String in r["unfit"]:
-		if u.contains(" +спор "):
-			u_sp += 1
-	var b100: Array = bb.get("ru 100% обычный", [0, 0, 0])
-	var b150: Array = bb.get("ru 150% обычный", [0, 0, 0])
-	return "НАЗВАНИЕ НАД ПОРТРЕТОМ (компьютер): нарушений %d; пузырь клиента RU 100 %% — мельче %d / обрезано %d из %d, RU 150 %% — %d / %d; сообщений шапки не поместилось в 2 строки кеглем 11 — %d (худший случай, у всех видна «Я НЕ СОГЛАСЕН», — %d)" % [
-		r["bad"].size(), b100[1], b100[2], b100[0], b150[1], b150[2], r["unfit"].size() - u_sp, u_sp]
+		print("ШАПКА не поместилось (д): " + u)
+	return "ШАПКА ЭКРАНА ЗАДАНИЯ (название в шапке, сообщения — от конца названия до кнопок): нарушений %d (кнопки, обрубки названия); RU 125 %% — поверх названия %d из %d; в три строки (д) — %d" % [
+		r["bad"].size(), over_ru125, int(tt.get("ru 125% обычный", {}).get("n", 0)), r["unfit"].size()]
 
 
 ## Плашка сообщений по размеру текста, не на кнопках шапки (phone_check.toast_check).

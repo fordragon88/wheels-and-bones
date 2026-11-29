@@ -363,8 +363,11 @@ async def sticky_hold(p, where):
         await p.pg.wait_for_timeout(max(0, int((at - (time.time() - t0)) * 1000)))
         s = await p.state()
         check(bool(s.get("toast")), f"{p.name}: {where} — итог хода виден и через {at} с («{s.get('toast', '')[:40]}»)")
-        if s.get("toast", "").startswith("Шаг выполнен"):   # итог шага — в шапке (30.11: и на телефоне)
-            check(bool(s.get("toast_box")), f"{p.name}: {where} — итог шага в шапке (плашка {s.get('toast_box')})")
+        if s.get("toast", "").startswith("Шаг выполнен"):   # итог шага: телефон — на экране (28.11), компьютер — в шапке
+            on_scr = bool(s.get("phone"))
+            check(bool(s.get("step_note")) == on_scr and bool(s.get("toast_box")) != on_scr,
+                  f"{p.name}: {where} — итог шага {'на экране' if on_scr else 'в шапке'} "
+                  f"({(s.get('step_note') or {}).get('where')}, плашка {s.get('toast_box')})")
     s = await p.state()
     had = s.get("toast", "")
     btn = s.get("buttons", [])
@@ -3525,7 +3528,7 @@ STEPNOTE_PHONE = (("brake", 0, 4, "normal"), ("dracul_speed", 0, 7, "long"))
 
 async def sc_stepnote(b):
     """Итог шага ремонта. Телефон (28.11): не в шапке — в полосе над плитками (последний шаг — под кнопкой проверки).
-    Компьютер (29.11, владелец): снова в шапке, как все сообщения (название задания — над портретом). Шаг ставит
+    Компьютер (29.11, владелец): в шапке, как все сообщения (название задания — над портретом). Шаг ставит
     состояние step_<задание>_<вариант>_<шаг>, деталь нажимается настоящим кликом/касанием; итог виден через 2,5 с
     (касание, которое его вызвало, не гасит — ошибка 22.11), не на кнопках; нажатие по пустому месту гасит.
     Снимки → web_shots/stepnote/."""
@@ -3550,13 +3553,24 @@ async def sc_stepnote(b):
             await p.pg.mouse.move(2, 400)
         await p.pg.wait_for_timeout(2500)
         st = await p.state()
-        seen[f"{tag}_{name}"] = "шапка"
+        sn = st.get("step_note") or {}
+        where = sn.get("where", "")
+        seen[f"{tag}_{name}"] = where or "шапка"
         ok_toast = st.get("toast", "").startswith("Шаг выполнен")
-        tb = st.get("toast_box")                           # 30.11: итог шага — в шапке и на компьютере, и на телефоне
-        hit = [x[0] for x in st.get("buttons", []) if tb and x[2] < 56 and _cross(_rx(tb[:4]), _rx(x[1:5]))]
-        check(ok_toast and bool(tb) and not hit,
-              f"{p.name} {jid}:{var} шаг {k + 1}: итог через 2,5 с — в шапке {[round(v) for v in (tb or [])[:4]]}, "
-              f"на кнопках шапки {hit}")
+        if kw.get("touch"):                                # телефон: в полосе над плитками / под кнопкой проверки
+            check(bool(where) and ok_toast and not st.get("toast_box"),
+                  f"{p.name} {jid}:{var} шаг {k + 1}: итог через 2,5 с — «{where}» {[round(v) for v in sn.get('box', [])]}"
+                  f", в шапке плашки нет ({st.get('toast_box')})")
+            if where == "bottom":
+                r = _rx(sn["box"])
+                hit = [x[0] for x in st.get("buttons", []) if _cross(r, _rx(x[1:5]))]
+                check(not hit, f"{p.name} {jid}:{var} шаг {k + 1}: плашка не на кнопках ({hit})")
+        else:                                              # компьютер: в шапке
+            tb = st.get("toast_box")
+            hit = [x[0] for x in st.get("buttons", []) if tb and x[2] < 56 and _cross(_rx(tb[:4]), _rx(x[1:5]))]
+            check(not where and ok_toast and bool(tb) and not hit,
+                  f"{p.name} {jid}:{var} шаг {k + 1}: итог через 2,5 с — в шапке {[round(v) for v in (tb or [])[:4]]}, "
+                  f"не на экране ({where}), на кнопках шапки {hit}")
         g, c, _ = await game_rect(p)
         kk = kw.get("dpr", 1)
         path = os.path.join(out, f"{tag}_{name}.png")
@@ -3566,6 +3580,8 @@ async def sc_stepnote(b):
         if not first:
             return
         await sticky_hold(p, f"{jid}: итог шага")
+        s3 = await p.state()
+        check(not s3.get("step_note"), f"{p.name}: после нажатия по пустому месту итога нет ({s3.get('step_note')})")
 
     views = [("pc", dict(w=1280, h=720), lang, text) for text in (0, 3) for lang in ("ru", "en")] + \
             [("phone", dict(touch=True, mobile=True, w=780, h=360, dpr=3), lang, text) for text in (0, 3) for lang in ("ru", "en")]
@@ -3589,46 +3605,13 @@ async def sc_stepnote(b):
 
 
 async def sc_jobhead(b):
-    """Экран задания на компьютере (29.11, владелец; эскизы tools/toast_note_mock/NAZVANIE_NAD_GEROEM_*): название и
-    модель коляски — блоком над портретом клиента, вся шапка — под сообщения. RU/EN × 100/125/150 %: диагностика,
-    ремонт без сообщения, ремонт с самым длинным сообщением (пропуск шага f5_charge — длинная сноска), ремонт с ошибкой,
-    самое длинное название (iris_tilt) и модель (dracul_speed), самое длинное имя клиента (f5_charge, Матильда),
-    после проезда (Мора). Проверка по wnbState: блок не на шапке и не на портрете, портрет и его «живой» слой — на месте
-    со сдвигом, сообщение в шапке не на кнопках. Снимки → web_shots/jobhead/<язык><размер>_<что>.png."""
+    """Проверки аудита 30.11 на экране задания: Б1 — кнопка звука настоящим щелчком мыши при открытой мини-игре и при
+    открытых сносках; Б5 — снимки телефона без упоминаний клавиш (мастерская, настройки, сноски) → web_shots/jobhead/.
+    (Блок названия над портретом — пробовали и убрали 29–30.11; шапку с зоной сообщений проверяет headmsg.)"""
     from PIL import Image
     out = os.path.join(SHOTS, "jobhead")
     os.makedirs(out, exist_ok=True)
     n = 0
-
-    async def shot(p, name, want_toast):
-        nonlocal n
-        if "phone" not in p.name:
-            await p.pg.mouse.move(2, 400)
-        await p.pg.wait_for_timeout(700)
-        st = await p.state()
-        hd = st.get("head") or {}
-        hb = hd.get("box")
-        pb = st.get("portrait_box")
-        ok = bool(hb) and bool(pb) and hb[1] >= 55 and not _cross(_rx(hb), _rx(pb))
-        fy = st.get("portrait_fig_y")
-        check(ok and fy is not None and abs(fy - pb[1]) < 1.5,
-              f"{p.name} {name}: блок названия {[round(v) for v in (hb or [])]} (кегли {hd.get('ts')}/{hd.get('ss')}), "
-              f"портрет {pb}, слой портрета y {fy}")
-        tb = st.get("toast_box")
-        if want_toast:
-            hit = [x[0] for x in st.get("buttons", []) if tb and _cross(_rx(tb[:4]), _rx(x[1:5]))]
-            top = [h for h in hit if next((x for x in st.get("buttons", []) if x[0] == h), [0, 0, 99])[2] < 56]
-            check(bool(tb) and not top, f"{p.name} {name}: сообщение в шапке {[round(v) for v in (tb or [])[:4]]} "
-                                        f"«{st.get('toast', '')[:50]}» — на кнопках шапки {top}")
-            if tb and tb[3] > 50.5:                        # не поместилось в 2 строки кеглем 11 — ниже шапки (известное)
-                info(f"{p.name} {name}: сообщение не поместилось в шапку — высота {round(tb[3])}, ниже шапки на "
-                     f"кнопках {[h for h in hit if h not in top]} (решение — за владельцем)")
-        g, c, _ = await game_rect(p)
-        path = os.path.join(out, f"{p.name.split('_', 1)[1]}_{name}.png")
-        await p.pg.screenshot(path=path, timeout=20000)
-        kk = 3 if "phone" in p.name else 1
-        Image.open(path).crop([round(v * kk) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
-        n += 1
 
     async def stage(p, s):
         if not await set_stage(p, s):
@@ -3676,41 +3659,103 @@ async def sc_jobhead(b):
             n += 1
         p.check_console()
         await p.ctx.close()
-    for view, kw in (("", dict(w=1280, h=720)), ("phone_", dict(touch=True, mobile=True, w=780, h=360, dpr=3))):
-     for lang in ("ru", "en"):
-        for text in (0, 2, 3):
-            p = await new_page(b, f"jh_{view}{lang}{(100, 112, 125, 150)[text]}", legacy=SKIP_SEED, **kw)
-            p.allow.append("ERR_NO_BUFFER_SPACE")
-            if kw.get("mobile") and CHROMIUM:
-                await orient(p, kw["w"], kw["h"], True, kw["dpr"])
-            await p.boot(f"&phone={1 if view else 0}")
-            await title_ready(p)
-            for x in (f"set:lang={lang}", f"set:text={text}", "hub"):
-                await set_stage(p, x)
-            if await stage(p, "job_flat_diagnose"):
-                await shot(p, "diagnose", False)
-            if await stage(p, "step_brake_0_4"):
-                await shot(p, "repair", False)
-            st = await stage(p, "step_brake_0_4")
-            if st:                                         # ошибка: не та деталь
-                other = next((x[0] for x in st.get("buttons", []) if x[0].startswith("Part_")
-                              and x[0] != "Part_" + st.get("step_part", "")), "")
-                if other:
-                    await p.press(other, st, wait=300)
-                    await shot(p, "error", True)
-            if await stage(p, "step_f5_charge_0_2"):       # самое длинное сообщение: пропуск шага с длинной сноской
-                await p.press("StepSkip", wait=300)
-                await shot(p, "longest_msg_matilda", True)
-            if await stage(p, "step_iris_tilt_0_0"):
-                await shot(p, "longest_title", False)
-            if await stage(p, "job_dracul_speed_diagnose"):
-                await shot(p, "longest_model", False)
-            if await stage(p, "ride_done_mora"):
-                await p.pg.wait_for_timeout(800)
-                await shot(p, "after_ride", False)
-            p.check_console()
-            await p.ctx.close()
+    # телефон — название в шапке (30.11, владелец: перенос на телефоне не делаем) — блока там нет, снимков phone_… нет
     check(n > 0, f"jobhead: снимков {n} → jobhead/")
+
+
+HEADMSG_JOBS = (("brake", "brake"), ("iris_tilt", "longest_title"), ("cross6_back", "shortest_title"))
+
+
+async def sc_headmsg(b):
+    """Шапка экрана задания (30.11, владелец: название задания и модель — в шапке, «КОЛЁСА И КОСТИ» там нет, от конца
+    названия до флажка — под сообщения): сообщение — в зоне по тексту у правого края (кегль 16 → 13, до 2 строк), а не
+    входит — поверх названия целиком (от «назад»), кнопки не закрыты, обрубков названия нет. Компьютер и телефон, RU/EN,
+    125 и 150 %: «Звук выключен», ошибка с «Я НЕ СОГЛАСЕН», итог шага (телефон — в полосе), самое длинное сообщение
+    (пропуск шага f5_charge); задания с самым длинным (iris_tilt) и коротким (cross6_back) названием.
+    Снимки → web_shots/headmsg/<вид>_<язык><размер>_<что>.png."""
+    from PIL import Image
+    out = os.path.join(SHOTS, "headmsg")
+    os.makedirs(out, exist_ok=True)
+    n = 0
+    over = {}
+
+    async def snap(p, kw, tag, name, want):
+        nonlocal n
+        if not kw.get("touch"):
+            await p.pg.mouse.move(2, 400)
+        await p.pg.wait_for_timeout(700)
+        st = await p.state()
+        tb = st.get("toast_box")
+        zn = st.get("head_zone") or []
+        if want:
+            hit = [x[0] for x in st.get("buttons", []) if tb and x[2] < 56 and _cross(_rx(tb[:4]), _rx(x[1:5]))]
+            ok = bool(tb) and not hit and len(zn) == 4
+            if ok:
+                in_zone = tb[0] >= zn[0] - 0.5 and tb[0] + tb[2] <= zn[1] + 0.5
+                covers = tb[0] <= zn[2] + 0.5 and tb[4]
+                ok = in_zone or covers
+                over[f"{tag}_{name}"] = "поверх" if covers else "в зоне"
+            check(ok, f"{p.name} {name}: плашка {[round(v) for v in (tb or [])[:4]]} (поверх названия {tb[4] if tb else None}),"
+                      f" зона {[round(v) for v in zn]}, на кнопках {hit if tb else '-'} «{st.get('toast', '')[:40]}»")
+        g, c, _ = await game_rect(p)
+        kk = kw.get("dpr", 1)
+        stp = st.get("toast_step") or []                   # какой шаг правила сработал (а–д) и px — в имени файла
+        sfx = ("_" + {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d"}.get(stp[0], str(stp[0])) + f"{stp[1]}px")             if want and stp else ""
+        path = os.path.join(out, f"{tag}_{name}{sfx}.png")
+        await p.pg.screenshot(path=path, timeout=20000)
+        Image.open(path).crop([round(v * kk) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
+        n += 1
+
+    async def stage(p, s):
+        if not await set_stage(p, s):
+            check(False, f"{p.name}: состояние {s} не встало")
+            return None
+        await p.wait(lambda q: q["frames"]["queue"] == 0 and q["frames"]["inflight"] == 0, "кадры", 8, quiet=True)
+        return await p.state()
+
+    for view, kw in (("pc", dict(w=1280, h=720)), ("phone", dict(touch=True, mobile=True, w=780, h=360, dpr=3))):
+        for lang in ("ru", "en"):
+            for text in (2, 3):
+                p = await new_page(b, f"hm_{view}_{lang}{text}", legacy=SKIP_SEED, **kw)
+                p.allow.append("ERR_NO_BUFFER_SPACE")
+                if kw.get("mobile") and CHROMIUM:
+                    await orient(p, kw["w"], kw["h"], True, kw["dpr"])
+                await p.boot(f"&phone={1 if view == 'phone' else 0}")
+                await title_ready(p)
+                for x in (f"set:lang={lang}", f"set:text={text}", "hub"):
+                    await set_stage(p, x)
+                tag = f"{view}_{lang}{(100, 112, 125, 150)[text]}"
+                st = await stage(p, "step_brake_0_4")
+                if st:
+                    await p.press("Sound", st, wait=300)                 # «Звук выключен»
+                    await snap(p, kw, tag, "short", True)
+                    await p.press("Sound", wait=300)
+                st = await stage(p, "step_brake_0_4")
+                if st:                                                 # ошибка: не та деталь — «Я НЕ СОГЛАСЕН»
+                    other = next((x[0] for x in st.get("buttons", []) if x[0].startswith("Part_")
+                                  and x[0] != "Part_" + st.get("step_part", "")), "")
+                    if other:
+                        await p.press(other, st, wait=400)
+                        await snap(p, kw, tag, "error", True)
+                st = await stage(p, "step_brake_0_4")
+                if st:                                                 # итог шага (телефон — в полосе над плитками)
+                    await p.press("Part_" + st.get("step_part", ""), st, wait=400)
+                    await snap(p, kw, tag, "result", view == "pc")
+                if await stage(p, "step_f5_charge_0_2"):               # самое длинное: пропуск шага с длинной сноской
+                    await p.press("StepSkip", wait=400)
+                    await snap(p, kw, tag, "longest_msg", True)
+                for jid, name in HEADMSG_JOBS[1:]:
+                    st = await stage(p, f"step_{jid}_0_0")
+                    if st:
+                        other = next((x[0] for x in st.get("buttons", []) if x[0].startswith("Part_")
+                                      and x[0] != "Part_" + st.get("step_part", "")), "")
+                        if other:
+                            await p.press(other, st, wait=400)
+                        await snap(p, kw, tag, name, bool(other))
+                p.check_console()
+                await p.ctx.close()
+    info("headmsg: " + ", ".join(f"{k}: {v}" for k, v in over.items()))
+    check(n > 0, f"headmsg: снимков {n} → headmsg/")
 
 
 async def sc_sfxout(b):
@@ -4720,7 +4765,7 @@ SCENARIOS = {"boot": sc_boot, "play": sc_play, "links": sc_links, "migrate": sc_
              "guild": sc_guild, "phone": sc_phone, "stale": sc_stale, "a11y": sc_a11y, "fps": sc_fpshud, "plates": sc_plates, "feedback": sc_feedback, "perf": sc_perf,
              "prof": sc_prof, "screens": sc_screens, "tabs": sc_tabs, "store": sc_store, "loader": sc_loader,
              "netfail": sc_netfail, "fsexit": sc_fsexit, "res": sc_resparam, "zoom": sc_zoom, "assign": sc_assign,
-             "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
+             "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "headmsg": sc_headmsg, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
              "embed": sc_embed}
 TIMEOUT = {"screens": 5400, "phonetext": 7200, "embed": 1800,            # все экраны × 4 прохода — долго
            "bg": 2 * float(os.environ.get("WNB_BG_SECS", "70")) + 480}   # два раза «в фоне» + задание

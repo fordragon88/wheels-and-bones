@@ -141,6 +141,11 @@ func hint_line() -> String:
 	return ghost_line
 
 
+## Шапка — зона сообщений от конца названия до кнопок (Toast.zone, 30.11).
+func msg_zone() -> bool:
+	return true
+
+
 func toast_bounds() -> Vector2:
 	if dispute_visible():
 		return Vector2(54, UI.W - _dispute_btn.position.x + 6) if UI.phone() else Vector2(54, 346)
@@ -217,6 +222,7 @@ func build() -> void:
 	tools = null
 	add_child(BgLayer.make("bg_guild.png"))
 	_bar = TopBar.make(("ЭКЗАМЕН: " if exam else "Гильдия: ") + job["title"], job.get("chair_name", ""))
+	_bar.brand = false                        # 30.11: без «КОЛЁСА И КОСТИ» — зона сообщений (Toast.zone)
 	add_child(_bar)
 	var face := Figure.make(job["client_art"], Vector2(24, 70), Vector2(150, 190), "breathe")
 	face.name = "Client"
@@ -835,7 +841,7 @@ func tick(dt: float) -> void:
 	_place_chair()
 	var dv := dispute_visible()
 	_dispute_btn.visible = dv
-	_bar.brand = not dv
+	_bar.brand = false                         # 30.11 (владелец): названия игры в шапке нет — зона сообщений (Toast.zone)
 	if UI.phone():
 		_bar.right_edge = (_dispute_btn.position.x - 12) if dv else UI.W - 204.0
 	else:

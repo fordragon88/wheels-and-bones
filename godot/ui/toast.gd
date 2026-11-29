@@ -68,7 +68,7 @@ func _process(dt: float) -> void:
 	# въезжает 0,3 с, потом стоит до конца — перерисовка только при изменении
 	# RU/EN — заново; Nav.current (30.11, аудит, Б9): кнопки шапки — нового экрана, даже если bounds те же
 	Screen.redraw_on(self, [in_header(), text, color, bounds, minf(t - t0, 0.35) if active() else 0.0, Loc.code,
-		Nav.current.get_instance_id() if Nav.current != null else 0])
+		Nav.current.get_instance_id() if Nav.current != null else 0, zone() if active() else []])
 
 
 const PAD := 15.0                          # поля плашки слева и справа (28.11: ширина — по тексту)
@@ -163,8 +163,131 @@ func band(msg: String = "") -> Array:
 	return [full.x, full.y, full.y > br.position.x - 8]
 
 
-## Раскладка плашки: [прямоугольник (без въезда), кегль, строки, высота строки, поверх названия игры].
+## Экран задания (компьютер и телефон, Гильдия; 30.11, владелец: «от названия коляски до флага отдать под это
+## сообщение»): названия игры в шапке нет. Зона — от правого края текста названия/модели + 12 до первой кнопки справа
+## − 6. Сначала — в зоне, по тексту, у правого края, кегль 16 → 13, до 2 строк; не входит — поверх названия ЦЕЛИКОМ:
+## от «назад» + 6 до той же кнопки, кегль — как для полной полосы (_fit 16 → 11), высота — вся шапка (y 1…53), чтобы
+## не было обрубков названия. Возврат zone(): [левый край зоны, правый край зоны, левый край «поверх», правый край
+## названия] или [] — экран без такой шапки.
+const ZONE_GAP_TITLE := 12.0
+
+
+func zone() -> Array:
+	var scr: Node = Nav.current
+	if scr == null or not scr.has_method("msg_zone") or not scr.msg_zone():
+		return []
+	var bar: TopBar = null
+	for c: Node in scr.find_children("TopBar", "TopBar", true, false):
+		bar = c as TopBar
+	if bar == null:
+		return []
+	var back_r := 0.0
+	var x1 := UI.W - 8.0
+	for c: Node in scr.find_children("*", "BaseButton", true, false):
+		var b := c as Control
+		if b == null or not b.is_visible_in_tree():
+			continue
+		var r := b.get_global_rect()
+		if r.position.y >= 56 or r.end.y <= 0:
+			continue
+		if r.end.x <= bar.left + 1:                 # «назад»
+			back_r = maxf(back_r, r.end.x)
+		else:
+			x1 = minf(x1, r.position.x - GAP)
+	var tr := bar.title_right() + bar.get_global_transform().origin.x
+	return [tr + ZONE_GAP_TITLE, x1, back_r + GAP, tr]
+
+
+## Раскладка в шапке экрана задания (30.11, правило координатора: «вмещалось и было максимально читабельным»). Размер
+## — в настоящих пикселях холста (px = кегль × множитель текста × 1,08 у «лёгкого» шрифта): P_MAX = px кегля 16, P2 —
+## наибольший px, при котором две строки (высота строки шрифта, без добавки) с полями 3 входят в 52 (y 1…53), P_OK =
+## max(15, min(px кегля ok_base (14), P2)), P_MIN = max(13, min(px кегля 11, P2)). Попытки (первая, что влезла целиком):
+## а — в зоне, 1 строка, P_MAX → P_OK; б — в зоне, 2 строки, P2 → P_OK; в — поверх названия, 1 строка P_MAX → P_OK,
+## потом 2 строки P2 → P_OK; г — поверх, 2 строки, ниже P_OK → P_MIN; д — поверх, 3+ строк кеглем P_MIN (ниже шапки).
+## В зоне — по тексту, у правого края; поверх — от «назад» до кнопок (название закрыто целиком), y 1…53.
+## Возврат: [прямоугольник, кегль (дробный — px / множитель), строки, высота строки, поверх названия, шаг, px].
+const ZPAD_V := 3.0
+const ZONE_H := 52.0
+
+
+static func _k() -> float:
+	return Settings.text_k() * (1.08 if Settings.easy_font() else 1.0)
+
+
+## Пределы в px: [P_MAX, P2, P_OK, P_MIN].
+static func zone_px(ok_base: float = 14.0) -> Array:
+	var k := _k()
+	var pmax := UI.fs(16)
+	var p2 := 10
+	for p in range(10, 60):
+		if 2 * UI.px_height(p) + 2 * ZPAD_V <= ZONE_H:
+			p2 = p
+	p2 = mini(pmax, p2)
+	var pok := maxi(15, mini(UI.fs(ok_base), p2))
+	var pmin := maxi(13, mini(UI.fs(11), p2))
+	pok = mini(pok, pmax)
+	pmin = mini(pmin, pok)
+	return [pmax, p2, pok, pmin, k]
+
+
+func zone_layout(msg: String, zn: Array, ok_base: float = 14.0) -> Array:
+	var lim := zone_px(ok_base)
+	var pmax: int = lim[0]
+	var p2: int = lim[1]
+	var pok: int = lim[2]
+	var pmin: int = lim[3]
+	var k: float = lim[4]
+	var x0: float = zn[0]
+	var x1: float = zn[1]
+	var fx0: float = zn[2]
+	# [шаг, левый край области, строк не больше, px от, px до]
+	var tries: Array = [["а", x0, 1, pmax, pok], ["б", x0, 2, p2, pok], ["в", fx0, 1, pmax, pok], ["в", fx0, 2, p2, pok],
+		["г", fx0, 2, pok - 1, pmin]]
+	for tr: Array in tries:
+		var left: float = tr[1]
+		var w := x1 - left - 2 * PAD
+		if w < 20:
+			continue
+		for p in range(int(tr[3]), int(tr[4]) - 1, -1):
+			var sz := p / k                          # кегль, при котором UI.fs даёт p
+			var ls := UI.wrap_lines(msg, w, sz)
+			var lh := UI.line_height(sz)
+			if ls.size() > int(tr[2]) or ls.size() * lh + 2 * ZPAD_V > ZONE_H:
+				continue
+			var ok := true
+			var tw := 0.0
+			for ln in ls:
+				tw = maxf(tw, UI.text_width(ln, sz))
+				ok = ok and UI.text_width(ln, sz) <= w + 0.5
+			if not ok:
+				continue
+			var over := left < x0
+			var pw := (x1 - fx0) if over else minf(x1 - x0, ceilf(tw + 2 * PAD))
+			var h := maxf(46.0, ls.size() * lh + 2 * ZPAD_V)
+			return [Rect2(x1 - pw, 1 if over else 2, pw, maxf(ZONE_H, h) if over else h), sz, ls, lh, over, tr[0],
+				UI.fs(sz)]
+	var szm := pmin / k                               # д: три и больше строк кеглем P_MIN, ниже шапки
+	var lsm := UI.wrap_lines(msg, x1 - fx0 - 2 * PAD, szm)
+	var lhm := UI.line_height(szm)
+	return [Rect2(fx0, 1, x1 - fx0, lsm.size() * lhm + 2 * ZPAD_V), szm, lsm, lhm, true, "д", UI.fs(szm)]
+
+
+## Что показать на экране: на экране задания итог шага — «✔ » вместо «Шаг выполнен. » (30.11; чтецу — полностью).
+func display() -> String:
+	var m := Loc.t(text)
+	if not zone().is_empty():
+		var pre := Loc.t("Шаг выполнен. ")
+		if m.begins_with(pre):
+			m = "✔ " + m.substr(pre.length())
+	return m
+
+
+## Раскладка плашки: [прямоугольник (без въезда), кегль, строки, высота строки, поверх названия игры (на экране
+## задания — поверх названия задания)].
 func layout() -> Array:
+	var zn := zone()
+	if not zn.is_empty():
+		return zone_layout(display(), zn)
 	var msg := Loc.t(text)
 	var bd := band(text)
 	var x0: float = bd[0]
@@ -188,12 +311,12 @@ func _draw() -> void:
 	if not in_header():
 		return
 	var lay := layout()
-	var tsz: int = lay[1]
+	var tsz: float = lay[1]
 	var lines: PackedStringArray = lay[2]
 	var lh: float = lay[3]
 	var k := UI.ease_back((t - t0) / 0.3)
 	var rect: Rect2 = lay[0]
-	rect.position.y = 2 - int(50 * (1 - k))
+	rect.position.y = rect.position.y - int(50 * (1 - k))
 	draw_rect(rect, Color8(20, 18, 26, 250))
 	UI.draw_round_rect(self, rect, Color(0, 0, 0, 0), color, 2, 6)
 	var y := rect.position.y + (rect.size.y - lines.size() * lh) / 2.0 + lh / 2.0
