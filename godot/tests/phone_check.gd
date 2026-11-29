@@ -276,8 +276,8 @@ static func repair_layout(scr: Node) -> PackedStringArray:
 				func(x: Array) -> bool: return x[0] in ["ZoomIn", "ZoomOut", "Notes", "Spot_" + pid] or str(x[0]).begins_with("Part_")):
 			if nr.intersection(m[1]).has_area():
 				bad.append("сноска %s пересекает %s (%s / %s)" % [pid, m[0], _fmt_r(nr), _fmt_r(m[1])])
-		if nr.position.y < ToolPanel.PH_NOTE_TOP - 0.5:
-			bad.append("сноска %s выше y 70: %s" % [pid, _fmt_r(nr)])
+		if nr.position.y < tp.note_top() - 0.5:              # под шапкой, с 30.11 — под блоком названия
+			bad.append("сноска %s выше %d: %s" % [pid, tp.note_top(), _fmt_r(nr)])
 	return bad
 
 
@@ -918,10 +918,9 @@ static func _norm(rows: Array) -> String:
 	return "|".join(out)
 
 
-## Итог шага ремонта. Телефон (28.11): в полосе над плитками, последний шаг — под кнопкой проверки; все варианты
-## заданий × шаги со сноской × RU/EN × 100/125/150 % × обычный/лёгкий шрифт — полоса не на тексте шага, текст целиком
-## кеглем SN_PH_SIZE, сколько раз полоса выросла и зашла на окно коляски. Компьютер (29.11): итог — в шапке (настоящий
-## ход: не на экране, в шапке, та же фраза чтеца, гаснет от нажатия). Возврат: [проверено, нарушения, счёт, замеры].
+## Итог шага ремонта (30.11, владелец: «Да, везде»): на компьютере и на телефоне — в шапке, как все сообщения
+## (название задания — над портретом). Настоящий ход в каждом варианте: итог в шапке, та же фраза чтеца, гаснет от
+## нажатия. Возврат: [проверено, нарушения].
 func stepnote_check(runner: Node) -> Array:
 	R = runner
 	var t0: int = UI._touch
@@ -931,94 +930,32 @@ func stepnote_check(runner: Node) -> Array:
 	var font0: bool = Settings.a11y.get("font", false)
 	var n := 0
 	var bad: PackedStringArray = []
-	var count := {}
-	var strip := {}
-	var cases := _job_cases()
 	Engine.time_scale = 25.0
 	SaveGame.reset()
 	SaveGame.tutorial_skipped = true
-	for c: Array in cases:
-		for ph: bool in [false, true]:
+	for ph: bool in [false, true]:
+		for c: Array in _job_cases():
 			_settings(ph, 0, false, "ru")
 			var scr: Node = await _open_repair(c)
-			if c == cases[0]:                          # настоящий ход
-				var s0: Dictionary = scr.cur_step()
-				scr.select_tool(s0["tool"])
-				scr.do_action(s0["tool"], s0["part"])
-				await R._frames(2)
-				var want_say := Loc.t("Шаг выполнен. " + str(s0.get("note", "")))
-				var want_place := "strip" if ph else ""
-				if Nav.toast.note_on() != ph or Nav.toast.in_header() == ph or scr.step_note_place() != want_place \
-						or not Speech.last().contains(want_say):
-					bad.append("ход %s (%s): итог шага — на экране %s, в шапке %s, где «%s», чтец «%s» (ждали в нём «%s»)" % [
-						c[0], "телефон" if ph else "ПК", Nav.toast.note_on(), Nav.toast.in_header(), scr.step_note_place(),
-						Speech.last(), want_say])
-				Nav.toast.on_input()
-				await R._frames(30)
-				if Nav.toast.active():
-					bad.append("ход %s: после нажатия итог шага не погас" % c[0])
-				scr.step_idx = 0
-			if not ph:
+			var s0: Dictionary = scr.cur_step()
+			if s0.get("mini") is Dictionary:
 				continue
-			var steps_: Array = scr.steps()
-			for tx: int in [0, 2, 3]:
-				for ef: bool in [false, true]:
-					for lang: String in ["ru", "en"]:
-						_settings(true, tx, ef, lang)
-						var key := "телефон %s %d%% %s" % [lang, [100, 112, 125, 150][tx], "лёгкий" if ef else "обычный"]
-						if not count.has(key):
-							count[key] = {"strip": 0, "bottom": 0}
-						for i in steps_.size():
-							var stp: Dictionary = steps_[i]
-							if str(stp.get("note", "")) == "":
-								continue
-							n += 1
-							scr.step_idx = i + 1
-							scr.phase = "test" if i + 1 >= steps_.size() else "repair"
-							Nav.toast.note = stp["note"]
-							var where: String = scr.step_note_where()
-							count[key][where] = int(count[key].get(where, 0)) + 1
-							_stepnote_one(scr, where, Loc.t(stp["note"]), "%s %s:%d шаг %d" % [key, c[0], c[1], i + 1], bad,
-								strip, key.trim_prefix("телефон "))
-			scr.phase = "repair"
-			scr.step_idx = 0
-	Nav.toast.note = ""
+			scr.select_tool(s0["tool"])
+			scr.do_action(s0["tool"], s0["part"])
+			await R._frames(2)
+			n += 1
+			var want := "Шаг выполнен. " + str(s0.get("note", ""))
+			if not Nav.toast.in_header() or Nav.toast.text != want or not Speech.last().contains(Speech.clean(Loc.t(want))):
+				bad.append("ход %s:%d (%s): итог шага — в шапке %s, «%s», чтец «%s»" % [c[0], c[1], "телефон" if ph else "ПК",
+					Nav.toast.in_header(), Nav.toast.text.left(40), Speech.last().left(60)])
+			Nav.toast.on_input()
+			await R._frames(30)
+			if Nav.toast.active():
+				bad.append("ход %s: после нажатия итог шага не погас" % c[0])
 	_restore(t0, p0, lang0, text0, font0)
 	Nav.go("hub")
 	await R._frames(2)
-	return [n, bad, count, strip]
-
-
-func _stepnote_one(scr: Node, where: String, note: String, tag: String, bad: PackedStringArray, strip: Dictionary,
-		skey: String) -> void:
-	var cr: Rect2 = scr.chair_rect()
-	match where:
-		"strip":
-			var lay := ToolPanel.step_strip_lay(note)
-			var h := ToolPanel.step_strip_h(note)
-			var top := ToolPanel.PH_STRIP_BOTTOM - h
-			if not bool(lay["ok"]):
-				bad.append("%s: в полосе текст шире места" % tag)
-			var ih: float = scr.INSTR_Y + scr.ph_instr_room()
-			if top < ih + 4:
-				bad.append("%s: полоса (верх %d) на тексте шага (низ %d)" % [tag, top, ih])
-			if not strip.has(skey):
-				strip[skey] = [0, 0, 0, 0, 0]
-			var s: Array = strip[skey]
-			s[4] += 1
-			if h > ToolPanel.ph_strip_h() + 0.5:
-				s[0] += 1
-				s[1] = maxi(s[1], roundi(h - ToolPanel.ph_strip_h()))
-			if top < cr.end.y:
-				s[2] = maxi(s[2], roundi(cr.end.y - top))
-				s[3] += 1
-		"bottom":
-			var b: Dictionary = scr.step_note_bottom(note)
-			var r: Rect2 = b["rect"]
-			if not (b["zone"] as Rect2).grow(0.5).encloses(r) or r.intersects(scr.TEST_BTN) or not bool(b["lay"]["ok"]):
-				bad.append("%s: под кнопкой проверки %s не помещается в %s или на кнопке" % [tag, _fmt_r(r), _fmt_r(b["zone"])])
-		_:
-			bad.append("%s: итог шага нигде («%s»)" % [tag, where])
+	return [n, bad]
 
 
 ## Все варианты заданий мастерской: [[id, вариант]].
@@ -1084,33 +1021,55 @@ func jobhead_check(runner: Node) -> Dictionary:
 	var font0: bool = Settings.a11y.get("font", false)
 	var bad: PackedStringArray = []
 	var head := {}        # "ru 100% обычный" → [блоков, не в 2+2, наибольшая высота, наименьший кегль названия]
-	var bubble := {}      # "ru 100% обычный" → [реплик, мельче прежнего, обрезано]
+	var bubble := {}      # "ru 100% обычный" → [реплик, мельче прежнего, обрезано, обрезано было]
+	var notes := {}       # телефон: "ru 100% обычный" → [сносок, мельче прежнего (верх 70)]
 	var toast := {}       # "ru 100% обычный" → {категория: {кегль: число, "unfit": число, "n": число}}
 	var unfit: PackedStringArray = []
 	var seen_lines := {}
 	Engine.time_scale = 25.0
 	SaveGame.reset()
 	SaveGame.tutorial_skipped = true
-	for c: Array in _job_cases():
-		_settings(false, 0, false, "ru")
-		var scr: Node = await _open_repair(c)
-		for tx: int in [0, 2, 3]:
-			for ef: bool in [false, true]:
-				for lang: String in ["ru", "en"]:
-					_settings(false, tx, ef, lang)
-					scr.rebuild()
-					await R._frames(1)
-					var key := "%s %d%% %s" % [lang, [100, 112, 125, 150][tx], "лёгкий" if ef else "обычный"]
-					var tag := "%s %s:%d" % [key, c[0], c[1]]
-					_head_one(scr, tag, key, head, bad)
-					_bubble_one(scr, key, bubble, seen_lines)
-					_toast_one(scr, tag, key, toast, unfit, bad)
+	for ph: bool in [false, true]:                    # компьютер (29.11) и телефон (30.11)
+		for c: Array in _job_cases():
+			_settings(ph, 0, false, "ru")
+			var scr: Node = await _open_repair(c)
+			for tx: int in [0, 2, 3]:
+				for ef: bool in [false, true]:
+					for lang: String in ["ru", "en"]:
+						_settings(ph, tx, ef, lang)
+						scr.rebuild()
+						await R._frames(1)
+						var key := ("телефон " if ph else "") + "%s %d%% %s" % [lang, [100, 112, 125, 150][tx],
+							"лёгкий" if ef else "обычный"]
+						var tag := "%s %s:%d" % [key, c[0], c[1]]
+						_head_one(scr, tag, key, head, bad)
+						_bubble_one(scr, key, bubble, seen_lines)
+						_toast_one(scr, tag, key, toast, unfit, bad)
+						if ph:
+							_notes_one(scr, key, notes)
 	_restore(t0, p0, lang0, text0, font0)
 	Nav.toast.text = ""
 	Nav.toast.timer = 0.0
 	Nav.go("hub")
 	await R._frames(2)
-	return {"bad": bad, "head": head, "bubble": bubble, "toast": toast, "unfit": unfit}
+	return {"bad": bad, "head": head, "bubble": bubble, "toast": toast, "unfit": unfit, "notes": notes}
+
+
+## Телефон: кегли карточки сноски под блоком названия против прежней (верх 70).
+func _notes_one(scr: Node, key: String, notes: Dictionary) -> void:
+	var tp: ToolPanel = scr.tools
+	if tp == null:
+		return
+	if not notes.has(key):
+		notes[key] = [0, 0]
+	for pid: String in Content.manual_notes.get(scr.job["id"], {}):
+		if not pid in scr.job["parts"]:
+			continue
+		var now := tp.note_layout(pid)
+		var old := tp.note_layout(pid, ToolPanel.PH_NOTE_TOP)
+		notes[key][0] += 1
+		if int(now[1]) < int(old[1]) or int(now[2]) < int(old[2]):
+			notes[key][1] += 1
 
 
 func _head_one(scr: Node, tag: String, key: String, head: Dictionary, bad: PackedStringArray) -> void:
@@ -1157,7 +1116,7 @@ func _bubble_one(scr: Node, key: String, bubble: Dictionary, seen: Dictionary) -
 	var sb: SpeechBubble = scr._client_bubble
 	var line0 := sb.line
 	if not bubble.has(key):
-		bubble[key] = [0, 0, 0]
+		bubble[key] = [0, 0, 0, 0, 0]
 	var b: Array = bubble[key]
 	var talk: Dictionary = Content.client_talk(scr.job["id"])
 	for kind: String in talk:
@@ -1168,20 +1127,28 @@ func _bubble_one(scr: Node, key: String, bubble: Dictionary, seen: Dictionary) -
 			seen[sk] = true
 			sb.line = ln
 			var fit := sb.client_fit()
-			# прежнее правило компьютера: место до 548 от 296 (без блока названия), кегль 15 → 13, без обрезки
+			# прежнее правило: место от 296 до прежнего низа (без блока названия); компьютер — кегль 15 → 13 без обрезки,
+			# телефон — 15 → 11, потом обрезка
 			var tl := Loc.t(ln)
 			var colon := tl.find(":")
 			var text := tl.substr(colon + 1).strip_edges() if colon >= 0 else tl
-			var old := 13
-			for s: int in [15, 14, 13]:
-				if 34 + UI.wrap_lines(text, 272.0, s).size() * (UI.line_height(s) + 2) + 12 <= 548 - 296:
+			var bot := sb.bottom + sb.position.y
+			var old := 11 if UI.phone() else 13
+			var old_cut := false
+			for s: int in ([15, 14, 13, 12, 11] if UI.phone() else [15, 14, 13]):
+				if 34 + UI.wrap_lines(text, 272.0, s).size() * (UI.line_height(s) + 2) + 12 <= bot - 296:
 					old = s
 					break
+				old_cut = UI.phone() and s == 11
 			b[0] += 1
 			if int(fit[2]) < old:
 				b[1] += 1
-			if int(fit[4]) > 0:
+			if int(fit[4]) != 0:                       # обрезан (или скрыт: не входит и одна строка, −1)
 				b[2] += 1
+			if int(fit[4]) < 0:
+				b[4] += 1
+			if old_cut:
+				b[3] += 1
 	sb.line = line0
 
 

@@ -137,14 +137,16 @@ func client_fit() -> Array:
 			break
 	var max_n := 0
 	if 34 + lines.size() * lh + 12 > bottom - 296:
-		max_n = maxi(1, int((bottom - 296 - 46) / lh))
+		max_n = int((bottom - 296 - 46) / lh)
+		if max_n < 1:                          # не входит и одна строка (телефон, 150 %, блок названия) — пузыря нет
+			return [nm, text, sz, 0.0, -1]
 		lines = lines.slice(0, max_n)
 	return [nm, text, sz, 34 + lines.size() * lh + 12, max_n]
 
 
 ## Пузырь клиента на экране (с хвостиком от y 284) — для проверок раскладки; нет реплики — пустой.
 func client_rect() -> Rect2:
-	if kind != Kind.CLIENT or not shown():
+	if kind != Kind.CLIENT or not shown() or int(client_fit()[4]) < 0:
 		return Rect2()
 	return Rect2(18, 284 + position.y, 300, 296 + float(client_fit()[3]) - 284)
 
@@ -159,7 +161,7 @@ func _draw_client() -> void:
 	var w := 300.0
 	var tw := 272.0
 	var k := UI.ease_back((t - t0) / 0.35)
-	if k <= 0.01:
+	if k <= 0.01 or max_n < 0:
 		return
 	var top := 296 + int(h * (1 - k) / 2)
 	draw_colored_polygon(PackedVector2Array([Vector2(70, 284), Vector2(60, top + 2), Vector2(92, top + 2)]), UI.AMBER)

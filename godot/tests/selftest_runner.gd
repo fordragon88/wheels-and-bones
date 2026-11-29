@@ -294,22 +294,15 @@ func _mute_check() -> String:
 	return "КНОПКА ЗВУКА: проверено %d (экраны × вкл/выкл, RU/EN, ПК и телефон), нарушений — %d" % [r[0], r[1].size()]
 
 
-## Итог шага ремонта не в шапке: над коляской / в карточке / в полосе (phone_check.stepnote_check, 28.11).
+## Итог шага ремонта — в шапке, на компьютере и на телефоне (phone_check.stepnote_check, 30.11).
 func _stepnote_check() -> String:
 	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
 	add_child(pc)
 	var r: Array = await pc.stepnote_check(self)
-	pc.write_out("stepnote.json", JSON.stringify({"count": r[2], "strip": r[3]}, " ", true) + "\n")
 	pc.queue_free()
 	for b: String in r[1]:
 		err(b)
-	var sp: Dictionary = r[3]
-	for k: String in sp:
-		print("ИТОГ ШАГА телефон %s: из %d не влезло в обычную полосу %d (выше на ≤ %d px), на окно коляски %d (≤ %d px)" % [
-			k, sp[k][4], sp[k][0], sp[k][1], sp[k][3], sp[k][2]])
-	var a: Dictionary = r[2].get("телефон ru 100% обычный", {})
-	return "ИТОГ ШАГА: телефон — проверено %d (27 вариантов × шаги со сноской × RU/EN × 100/125/150 %% × шрифт; RU 100 %%: в полосе %d, под кнопкой проверки %d), нарушений %d; компьютер — в шапке (настоящий ход)" % [
-		r[0], a.get("strip", 0), a.get("bottom", 0), r[1].size()]
+	return "ИТОГ ШАГА: в шапке (компьютер и телефон) — настоящих ходов %d, нарушений %d" % [r[0], r[1].size()]
 
 
 ## Название задания над портретом и сообщения в шапке экрана задания (компьютер, 29.11; phone_check.jobhead_check).
@@ -330,8 +323,14 @@ func _jobhead_check() -> String:
 	var bb: Dictionary = r["bubble"]
 	var bs: PackedStringArray = []
 	for k: String in bb:
-		bs.append("%s: из %d мельче %d, обрезано %d" % [k, bb[k][0], bb[k][1], bb[k][2]])
+		bs.append("%s: из %d мельче %d, обрезано %d (было %d), из них пузырь не виден %d" % [k, bb[k][0], bb[k][1], bb[k][2],
+			bb[k][3], bb[k][4]])
 	print("ПУЗЫРЬ КЛИЕНТА: " + "; ".join(bs))
+	var nn: Dictionary = r["notes"]
+	var ns: PackedStringArray = []
+	for k: String in nn:
+		ns.append("%s: из %d мельче %d" % [k, nn[k][0], nn[k][1]])
+	print("СНОСКА (телефон, карточка под блоком названия): " + "; ".join(ns))
 	var tt: Dictionary = r["toast"]
 	var ts: PackedStringArray = []
 	for k: String in tt:

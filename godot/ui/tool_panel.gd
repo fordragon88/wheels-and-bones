@@ -192,9 +192,6 @@ func ph_group_of(tid: String) -> Array:
 
 func info_rect() -> Rect2:
 	if big():                                  # полоса над плитками во всю их ширину
-		if step_strip_on():                    # итог шага: полоса выше, если текст не помещается (step_strip_h)
-			var sh := step_strip_h(Loc.t(Nav.toast.note))
-			return Rect2(24, PH_STRIP_BOTTOM - sh, 932, sh)
 		return Rect2(24, ph_strip_top(), 932, ph_strip_h())
 	if grouped():                              # компьютер: карточка справа от кучек, выше прежней (pc_need_h)
 		return pc_card_rect()
@@ -265,7 +262,7 @@ func _process(_dt: float) -> void:
 	var want: Array = job_screen.tutor_want()
 	_ring_tid = str(job_screen.tutor_step()["tool"]) if not want.is_empty() and want[0] == "tool" else ""
 	var cs := [_hover_tid, job_screen.sel_tool, job_screen.note_part_at(), want, Settings.a11y.get("text", 0),
-		Settings.easy_font(), Loc.code, job_screen.step_note_sig() if job_screen.has_method("step_note_sig") else []]
+		Settings.easy_font(), Loc.code]
 	if cs != _card_sig:                        # карточка — только когда сменилось, что в ней показать
 		_card_sig = cs
 		if big():                              # телефон: полоса или (пока показана сноска) ещё и карточка сноски слева
@@ -283,20 +280,27 @@ func _process(_dt: float) -> void:
 
 ## Деталь, чья сноска сейчас показана в карточке ("" — нет): наведённый инструмент важнее.
 func note_pid() -> String:
-	if step_strip_on():                        # итог шага в полосе (телефон) важнее сноски
-		return ""
 	return "" if _hover_tid != "" else job_screen.note_part_at()
+
+
+## Телефон: верх карточки сноски — под шапкой (70), а с 30.11 — под блоком названия задания над портретом (+6).
+func note_top() -> float:
+	if job_screen != null and job_screen.has_method("head_layout"):
+		var hl: Dictionary = job_screen.head_layout()
+		if not hl.is_empty():
+			return maxf(PH_NOTE_TOP, (hl["rect"] as Rect2).end.y + 6)
+	return PH_NOTE_TOP
 
 
 ## Телефон, обычный ремонт: раскладка карточки сноски — [прямоугольник экрана, кегль заголовка, кегль текста].
 ## Кегль 15/15 (наибольший прежней карточки 286×120), ширина 332, высота — сколько нужно тексту целиком (от низа полосы
 ## вверх, не выше y 70); не влезает и так — 14/14 … 12/11, как прежняя карточка.
-func note_layout(pid: String) -> Array:
+func note_layout(pid: String, top: float = -1.0) -> Array:
 	var note: Dictionary = Content.manual_notes[job_screen.job["id"]][pid]
 	var head := note_head(note)
 	var text := Loc.t(note["text"])
 	var w := PH_NOTE_W - 62
-	var room := PH_STRIP_BOTTOM - PH_NOTE_TOP
+	var room := PH_STRIP_BOTTOM - (note_top() if top < 0 else top)
 	var h := room
 	var hs := 12
 	var ts := 11
@@ -940,9 +944,6 @@ func _draw_big() -> void:
 	var tid := _hover_tid if _hover_tid != "" else sel
 	var npid := note_pid()
 	var want: Array = job_screen.tutor_want()
-	if step_strip_on():                        # итог шага — во всю полосу (она выше, если надо)
-		_draw_step_strip(sr)
-		return
 	if npid != "":
 		var lay := note_layout(npid)
 		var nr: Rect2 = lay[0]
@@ -1039,111 +1040,6 @@ func _draw_note(info: Rect2, pid: String, hs: int = -1, ts: int = -1) -> void:
 	var y := UI.draw_wrapped(_card, head, o + Vector2(46, 8), w, hs, UI.CYAN)
 	UI.draw_wrapped(_card, text, Vector2(o.x + 46, y + 4), w, ts, UI.WHITE, false, 2, -1,
 		maxi(1, int((info.end.y - 6 - y - 4) / (UI.line_height(ts) + 2))))
-
-
-# ---------------- итог шага ремонта (28.11) ----------------
-## Телефон (владелец, 28.11): итог шага («Шаг выполнен. …») — не в шапке, а в полосе над плитками (заголовок слева,
-## текст правее, кегль SN_PH_SIZE); не влезает — полоса выше (на коляску, пузырь клиента на это время скрыт). Пока итог
-## показан, наведение карточку не меняет — гаснет он от нажатия. Компьютер (29.11): итог — снова в шапке (Toast).
-const SN_PH_SIZE := 13                      # телефон: как описание инструмента в полосе (13 → 11, здесь не мельче 13)
-const SN_PX := 10.0                         # поля плашки
-const SN_PY := 5.0
-const SN_TGAP := 8.0                        # от «✔ Шаг выполнен» до текста в той же строке
-const SN_BG := Color8(14, 38, 24, 242)
-
-
-## «✔ Шаг выполнен» на текущем языке (тот же перевод, что у сообщения: «Шаг выполнен. » → «Step done. »).
-static func sn_title() -> String:
-	return "✔ " + Loc.t("Шаг выполнен. ").strip_edges().trim_suffix(".")
-
-
-## Строки текста: первая шириной first_w (заголовок в начале строки; не влезает и первое слово — текст со второй
-## строки, первая пустая), остальные — w. Возврат: [строки, все ли в своей ширине].
-static func sn_flow(text: String, first_w: float, w: float, size: int) -> Array:
-	var out := PackedStringArray()
-	var ok := true
-	var words := text.split(" ", false)
-	var i := 0
-	var lw := first_w
-	while i < words.size():
-		if out.is_empty() and UI.text_width(words[i], size) > lw and lw < w:
-			out.append("")
-			lw = w
-			continue
-		var cur := words[i]
-		i += 1
-		while i < words.size() and UI.text_width(cur + " " + words[i], size) <= lw:
-			cur += " " + words[i]
-			i += 1
-		ok = ok and UI.text_width(cur, size) <= lw
-		out.append(cur)
-		lw = w
-	return [out, ok]
-
-
-## Плашка над коляской / под кнопкой проверки: заголовок в начале первой строки, ширина — по тексту (не шире maxw).
-## Возврат: {lines, tw (ширина заголовка), lh, w, h, ok}.
-static func sn_inline(note: String, maxw: float, size: int) -> Dictionary:
-	var tw := UI.text_width(sn_title(), size, true)
-	var inner := maxw - 2 * SN_PX
-	var f := sn_flow(note, inner - tw - SN_TGAP, inner, size)
-	var lines: PackedStringArray = f[0]
-	var lh := maxf(UI.line_height(size, true), UI.line_height(size)) + 2
-	var wm := tw
-	for k in lines.size():
-		wm = maxf(wm, (tw + SN_TGAP if k == 0 else 0.0) + UI.text_width(lines[k], size))
-	var n := maxi(1, lines.size())
-	return {"lines": lines, "tw": tw, "lh": lh, "w": minf(maxw, ceilf(wm + 2 * SN_PX)), "h": n * lh - 2 + 2 * SN_PY,
-		"ok": bool(f[1]) and tw <= inner}
-
-
-## Нарисовать плашку sn_inline в прямоугольнике r.
-static func sn_draw_inline(ci: CanvasItem, r: Rect2, lay: Dictionary, size: int) -> void:
-	UI.draw_round_rect(ci, r, SN_BG, UI.GOOD, 2, 8)
-	var y := r.position.y + SN_PY
-	var x := r.position.x + SN_PX
-	UI.draw_text(ci, sn_title(), Vector2(x, y), size, UI.GOOD, true)
-	var lines: PackedStringArray = lay["lines"]
-	for k in lines.size():
-		UI.draw_text(ci, lines[k], Vector2(x + (float(lay["tw"]) + SN_TGAP if k == 0 else 0.0), y), size, UI.WHITE)
-		y += float(lay["lh"])
-
-
-## Итог шага в полосе телефона сейчас.
-func step_strip_on() -> bool:
-	return job_screen != null and job_screen.has_method("step_note_place") and job_screen.step_note_place() == "strip"
-
-
-## Телефон: раскладка итога в полосе шириной 932 — заголовок слева, текст правее. {lines, tw, lh, h, ok}.
-static func step_strip_lay(note: String) -> Dictionary:
-	var s := SN_PH_SIZE
-	var tw := UI.text_width(sn_title(), s, true)
-	var w := 932.0 - 2 * 12 - tw - 14
-	var lines := UI.wrap_lines(note, w, s) if note != "" else PackedStringArray()
-	var ok := true
-	for ln in lines:
-		ok = ok and UI.text_width(ln, s) <= w
-	var lh := maxf(UI.line_height(s, true), UI.line_height(s)) + 2
-	return {"lines": lines, "tw": tw, "lh": lh, "w": w, "h": maxi(1, lines.size()) * lh - 2 + 2 * SN_PY, "ok": ok}
-
-
-## Телефон: высота полосы с итогом — обычная (ph_strip_h), а если текст не помещается — сколько нужно.
-static func step_strip_h(note: String) -> float:
-	return maxf(ph_strip_h(), ceilf(float(step_strip_lay(note)["h"])))
-
-
-func _draw_step_strip(sr: Rect2) -> void:
-	var lay := step_strip_lay(Loc.t(Nav.toast.note))
-	UI.draw_round_rect(_card, sr, SN_BG, UI.GOOD, 2, 10)
-	var s := SN_PH_SIZE
-	var lines: PackedStringArray = lay["lines"]
-	var lh: float = lay["lh"]
-	var y := sr.position.y + floorf((sr.size.y - (maxi(1, lines.size()) * lh - 2)) / 2.0)
-	UI.draw_text(_card, sn_title(), Vector2(sr.position.x + 12, y), s, UI.GOOD, true)
-	var x := sr.position.x + 12 + float(lay["tw"]) + 14
-	for ln in lines:
-		UI.draw_text(_card, ln, Vector2(x, y), s, UI.WHITE)
-		y += lh
 
 
 ## «Из мануала: X, с. N» (_note_head), уже переведённое.

@@ -97,8 +97,6 @@ var _rows_sig: Array = []                # от чего зависят стро
 var _deco_sig: Array = []
 var _bar_sig: Array = []
 var _ph_room_key: Array = []
-var _note: Control                       # итог шага над коляской / под кнопкой проверки (step_note_place)
-var _note_sig: Array = []
 var _ph_room := 0.0
 
 
@@ -371,65 +369,6 @@ func diag_rects() -> Array[Rect2]:
 	return out
 
 
-# ---------------- итог шага ремонта (телефон, 28.11) ----------------
-## Телефон: итог шага («Шаг выполнен. …») — не в шапке, а в полосе над плитками (ToolPanel); последний шаг (дальше —
-## тест-драйв, плиток нет) — под кнопкой «ПРОКАТИТЬ И ПРОВЕРИТЬ». Кегль не мельче ToolPanel.SN_PH_SIZE.
-## Компьютер (29.11, владелец): итог — снова в шапке, как все сообщения: шапка экрана задания целиком под сообщения,
-## название задания — над портретом (head_block). Варианты «над коляской» и «в карточке» (be3e24f, a2bd00b) убраны.
-
-
-## Где итог шага сейчас: "" — не показан (или компьютер — он в шапке); "strip" — в полосе над плитками;
-## "bottom" — под кнопкой проверки (тест-драйв).
-func step_note_place() -> String:
-	if Nav.toast == null or not Nav.toast.note_on() or Nav.current != self:
-		return ""
-	return step_note_where()
-
-
-## Где был бы итог шага при нынешних фазе и раскладке (телефон).
-func step_note_where() -> String:
-	if not UI.phone():
-		return ""
-	match phase:
-		"repair":
-			return "strip"
-		"test":
-			return "bottom"
-	return ""
-
-
-## Телефон, тест-драйв: плашка под кнопкой «ПРОКАТИТЬ И ПРОВЕРИТЬ», по её середине (левее колонки Барти, 956; зазоры
-## 6 и 2 — иначе RU 150 % у joystick не помещается) — {rect, lay, zone}.
-func step_note_bottom(note: String) -> Dictionary:
-	var x0 := 24.0
-	var x1 := 956.0
-	var lay := ToolPanel.sn_inline(note, x1 - x0, ToolPanel.SN_PH_SIZE)
-	var w: float = lay["w"]
-	var x := clampf(floorf(TEST_BTN.get_center().x - w / 2.0), x0, x1 - w)
-	var top := TEST_BTN.end.y + 6.0
-	var bottom := UI.H - 2.0
-	return {"rect": Rect2(x, top, w, lay["h"]), "lay": lay, "zone": Rect2(x0, top, x1 - x0, bottom - top)}
-
-
-## Плашка, которую рисует сам экран ("bottom"), — {rect, lay, zone} или {}.
-func step_note_box() -> Dictionary:
-	if step_note_place() == "bottom":
-		return step_note_bottom(Loc.t(Nav.toast.note))
-	return {}
-
-
-## От чего зависит показ итога (полоса — ToolPanel._card_sig; плашка — _note).
-func step_note_sig() -> Array:
-	return [step_note_place(), Nav.toast.t0, Nav.toast.note, Loc.code]
-
-
-func _draw_step_note() -> void:
-	var b := step_note_box()
-	if b.is_empty():
-		return
-	ToolPanel.sn_draw_inline(_note, b["rect"], b["lay"], ToolPanel.SN_PH_SIZE)
-
-
 # ---------------- название задания над портретом (компьютер, 29.11) ----------------
 ## Владелец: длинные сообщения в шапке закрывали название задания. Название и модель коляски — блоком над портретом
 ## клиента (тёмная подложка; название жирным янтарным, модель — цветом второй строки шапки), шапка экрана задания —
@@ -448,9 +387,9 @@ var _head_key: Array = []
 var _head_lay: Dictionary = {}
 
 
-## Блок названия над портретом есть (компьютер; на телефоне название — в шапке).
+## Блок названия над портретом есть (компьютер — 29.11; телефон — 30.11, владелец: «Да, везде»).
 static func head_on() -> bool:
-	return not UI.phone()
+	return true
 
 
 ## Раскладка блока: {rect, ts, ss (кегли), title, sub (строки), lh_t, lh_s, fit (уместилось в 2 + 2)}; {} — блока нет.
@@ -521,7 +460,6 @@ func _draw_head(ci: Control) -> void:
 func build() -> void:
 	_bar_sig = []                            # новые узлы — сравнивать заново
 	_deco_sig = []
-	_note_sig = []
 	_part_btns.clear()
 	_diag_btns.clear()
 	_skip = null
@@ -648,12 +586,6 @@ func build() -> void:
 	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx.draw.connect(_draw_fx)
 	add_child(_fx)
-	_note = Control.new()
-	_note.name = "StepNote"
-	_note.size = size
-	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_note.draw.connect(_draw_step_note)
-	add_child(_note)
 	if _skip:
 		add_child(_skip)
 	_dispute_btn = GameButton.make(Rect2(UI.W - 192 - 8 - 176, 0, 176, 56) if UI.phone() else Rect2(UI.W - 340, 10, 176, 34),
@@ -941,7 +873,7 @@ func complete_base_step(st_: Dictionary) -> void:
 	action.start(st_["tool"], true, act_pos(st_["part"]))
 	last_note = st_.get("note", "")
 	Audio.sfx("ok")
-	Nav.step_note(last_note)                  # 28.11: не в шапке — над коляской, в карточке или полосе (step_note_place)
+	Nav.flash("Шаг выполнен. " + last_note, UI.GOOD, 4.0, true)   # итог хода — в шапке (30.11: и на телефоне)
 	_ok_t = t
 	_ok_pos = get_local_mouse_position()
 	step_idx += 1
@@ -1401,17 +1333,7 @@ func tick(dt: float) -> void:
 	if bs != _bar_sig:
 		_bar_sig = bs
 		_bar.queue_redraw()
-	_client_bubble.visible = not riding and not (tools != null and tools.note_rect().has_area()) \
-		and not (tools != null and tools.step_strip_on() and tools.info_rect().position.y < ToolPanel.ph_strip_top() - 8)
-	# телефон: сноска слева; итог шага поднял полосу на пузырь клиента
-	var sn := step_note_place()                # итог шага над коляской: въезжает 0,25 с (без анимации — сразу)
-	var sk := 1.0 if Settings.calm() or sn == "" else clampf((Nav.toast.t - Nav.toast.t0) / 0.25, 0.0, 1.0)
-	_note.modulate.a = sk
-	_note.position.y = roundf(-8.0 * (1.0 - sk))
-	var nsig := step_note_sig() + [Settings.a11y.get("text", 0), Settings.easy_font()]
-	if nsig != _note_sig:
-		_note_sig = nsig
-		_note.queue_redraw()
+	_client_bubble.visible = not riding and not (tools != null and tools.note_rect().has_area())   # телефон: сноска слева
 	_mentor.visible = not riding and not (tools != null and tools.pc_hides_mentor())   # компьютер: карточка выросла
 	action.visible = not riding
 	if _mentor.say(ghost_text()) and _mentor.shown():

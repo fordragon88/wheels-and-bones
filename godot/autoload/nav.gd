@@ -155,14 +155,6 @@ func flash(text: String, color: Color = UI.WHITE, secs: float = 3.0, sticky: boo
 	Speech.say(Loc.t(say if say != "" else text), true)
 
 
-## Итог шага ремонта: flash("Шаг выполнен. " + сноска, GOOD, 4, sticky). Телефон (28.11): рисует его экран задания —
-## в полосе над плитками (job.gd step_note_place), держится и гаснет, как итог хода в шапке. Компьютер (29.11) — в шапке.
-func step_note(note: String) -> void:
-	flash("Шаг выполнен. " + note, UI.GOOD, 4.0, true)
-	toast.on_screen = UI.phone()               # компьютер (29.11): снова в шапке, как все сообщения
-	toast.note = note
-
-
 func open_settings() -> void:
 	if settings != null:
 		return
