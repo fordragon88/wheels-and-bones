@@ -146,7 +146,10 @@ class Page:
             # один раз, картинка при этом верная (снимки) — сообщение движка, не игры
             self.allow.append("glBlitFramebuffer: Read and write color attachments cannot be the same image")
         pg.on("console", self._console)
-        pg.on("pageerror", lambda e: self.errors.append(f"pageerror: {e}"[:300]))
+        # стек и адрес страницы — чтобы ошибку можно было найти (30.11: Firefox, «Error in input stream»)
+        pg.on("pageerror", lambda e: self.errors.append((f"pageerror: {e}" + (f" | at {getattr(e, 'stack', '') or ''}"
+                                                          .replace(chr(10), ' / ')[:400] if getattr(e, 'stack', '') else '')
+                                                          + f" | {pg.url[-60:]}")[:700]))
 
     def _console(self, m):
         t = m.text
@@ -360,11 +363,8 @@ async def sticky_hold(p, where):
         await p.pg.wait_for_timeout(max(0, int((at - (time.time() - t0)) * 1000)))
         s = await p.state()
         check(bool(s.get("toast")), f"{p.name}: {where} — итог хода виден и через {at} с («{s.get('toast', '')[:40]}»)")
-        if s.get("toast", "").startswith("Шаг выполнен"):   # итог шага: телефон — на экране (28.11), компьютер — в шапке
-            on_scr = bool(s.get("phone"))
-            check(bool(s.get("step_note")) == on_scr and bool(s.get("toast_box")) != on_scr,
-                  f"{p.name}: {where} — итог шага {'на экране' if on_scr else 'в шапке'} "
-                  f"({(s.get('step_note') or {}).get('where')}, плашка {s.get('toast_box')})")
+        if s.get("toast", "").startswith("Шаг выполнен"):   # итог шага — в шапке (30.11: и на телефоне)
+            check(bool(s.get("toast_box")), f"{p.name}: {where} — итог шага в шапке (плашка {s.get('toast_box')})")
     s = await p.state()
     had = s.get("toast", "")
     btn = s.get("buttons", [])
@@ -2167,7 +2167,9 @@ async def sc_store(b):
     st = await job_to_hub(p, "flat")
     check("flat" in st.get("done", []), f"store: без localStorage задание пройдено ({st.get('done')})")
     await p.pg.wait_for_timeout(1500)                    # запись user:// дошла до IndexedDB
-    await p.pg.goto(URL + "?test=1")                     # теперь localStorage есть
+    # 30.11: прежний промежуточный goto(«?test=1») здесь убран — следующий goto уходил с той страницы посреди запуска
+    # (движок ещё качался), и Firefox отдавал «pageerror: Error in input stream» (необработанный отказ потока загрузчика
+    # Godot при уходе со страницы); дождаться же её старта нельзя — она успевала перенести сохранение до проверки E3
     # обзор 26.11, E3: localStorage почти полон (save.json не помещается, отметка «moved» — помещается): перенос не
     # удался — отметки нет (раньше ставилась, и прогресс из user:// больше не переносился никогда)
     await p.ctx.add_init_script(FILL_JS)
@@ -3548,24 +3550,13 @@ async def sc_stepnote(b):
             await p.pg.mouse.move(2, 400)
         await p.pg.wait_for_timeout(2500)
         st = await p.state()
-        sn = st.get("step_note") or {}
-        where = sn.get("where", "")
-        seen[f"{tag}_{name}"] = where or "шапка"
+        seen[f"{tag}_{name}"] = "шапка"
         ok_toast = st.get("toast", "").startswith("Шаг выполнен")
-        if kw.get("touch"):
-            check(bool(where) and ok_toast and not st.get("toast_box"),
-                  f"{p.name} {jid}:{var} шаг {k + 1}: итог через 2,5 с — «{where}» {[round(v) for v in sn.get('box', [])]}"
-                  f", в шапке плашки нет ({st.get('toast_box')})")
-            if where == "bottom":
-                r = _rx(sn["box"])
-                hit = [x[0] for x in st.get("buttons", []) if _cross(r, _rx(x[1:5]))]
-                check(not hit, f"{p.name} {jid}:{var} шаг {k + 1}: плашка не на кнопках ({hit})")
-        else:
-            tb = st.get("toast_box")
-            hit = [x[0] for x in st.get("buttons", []) if tb and _cross(_rx(tb[:4]), _rx(x[1:5]))]
-            check(not where and ok_toast and bool(tb) and not hit,
-                  f"{p.name} {jid}:{var} шаг {k + 1}: итог через 2,5 с — в шапке {[round(v) for v in (tb or [])[:4]]}, "
-                  f"не на экране ({where}), на кнопках {hit}")
+        tb = st.get("toast_box")                           # 30.11: итог шага — в шапке и на компьютере, и на телефоне
+        hit = [x[0] for x in st.get("buttons", []) if tb and x[2] < 56 and _cross(_rx(tb[:4]), _rx(x[1:5]))]
+        check(ok_toast and bool(tb) and not hit,
+              f"{p.name} {jid}:{var} шаг {k + 1}: итог через 2,5 с — в шапке {[round(v) for v in (tb or [])[:4]]}, "
+              f"на кнопках шапки {hit}")
         g, c, _ = await game_rect(p)
         kk = kw.get("dpr", 1)
         path = os.path.join(out, f"{tag}_{name}.png")
@@ -3575,8 +3566,6 @@ async def sc_stepnote(b):
         if not first:
             return
         await sticky_hold(p, f"{jid}: итог шага")
-        s3 = await p.state()
-        check(not s3.get("step_note"), f"{p.name}: после нажатия по пустому месту итога нет ({s3.get('step_note')})")
 
     views = [("pc", dict(w=1280, h=720), lang, text) for text in (0, 3) for lang in ("ru", "en")] + \
             [("phone", dict(touch=True, mobile=True, w=780, h=360, dpr=3), lang, text) for text in (0, 3) for lang in ("ru", "en")]
@@ -3613,7 +3602,8 @@ async def sc_jobhead(b):
 
     async def shot(p, name, want_toast):
         nonlocal n
-        await p.pg.mouse.move(2, 400)
+        if "phone" not in p.name:
+            await p.pg.mouse.move(2, 400)
         await p.pg.wait_for_timeout(700)
         st = await p.state()
         hd = st.get("head") or {}
@@ -3636,7 +3626,8 @@ async def sc_jobhead(b):
         g, c, _ = await game_rect(p)
         path = os.path.join(out, f"{p.name.split('_', 1)[1]}_{name}.png")
         await p.pg.screenshot(path=path, timeout=20000)
-        Image.open(path).crop([round(v) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
+        kk = 3 if "phone" in p.name else 1
+        Image.open(path).crop([round(v * kk) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
         n += 1
 
     async def stage(p, s):
@@ -3646,10 +3637,53 @@ async def sc_jobhead(b):
         await p.wait(lambda q: q["frames"]["queue"] == 0 and q["frames"]["inflight"] == 0, "кадры", 8, quiet=True)
         return await p.state()
 
+    # 30.11 (аудит, Б1): кнопка звука — настоящим щелчком мыши при открытой мини-игре и при открытых сносках
+    p = await new_page(b, "jh_b1", legacy=SKIP_SEED)
+    await p.boot("&phone=0")
+    await title_ready(p)
+    for st_name in ("mini_pump", "step_f5_charge_0_2"):    # у f5_charge есть «СНОСКИ МАНУАЛА» (у flat, brake — нет)
+        if not await stage(p, st_name):
+            continue
+        if st_name == "step_f5_charge_0_2":
+            await p.press("Notes", wait=600)
+        s0 = await p.state()
+        await p.press("Sound", s0, wait=400)
+        s1 = await p.state()
+        check(s1.get("sound") != s0.get("sound"), f"{p.name} {st_name}: щелчок по кнопке звука поверх окна — звук "
+                                                  f"{s0.get('sound')} → {s1.get('sound')}")
+        await p.press("Sound", s1, wait=300)
+    p.check_console()
+    await p.ctx.close()
+    # 30.11 (аудит, Б5): сенсорный (телефон) — подсказки без клавиш: мастерская, настройки «Звук» и «Доступность», сноски
     for lang in ("ru", "en"):
+        p = await new_page(b, f"jh_b5{lang}", legacy=SKIP_SEED, touch=True, mobile=True, w=780, h=360, dpr=3)
+        p.allow.append("ERR_NO_BUFFER_SPACE")
+        if CHROMIUM:
+            await orient(p, 780, 360, True, 3)
+        await p.boot("&phone=1")
+        await title_ready(p)
+        await set_stage(p, f"set:lang={lang}")
+        for st_name in ("hub", "settings_sound", "settings_access", "step_f5_charge_0_2"):
+            if not await stage(p, st_name):
+                continue
+            if st_name == "step_f5_charge_0_2":
+                await p.press("Notes", wait=600)
+            await p.pg.wait_for_timeout(600)
+            g, c, _ = await game_rect(p)
+            path = os.path.join(out, f"phone_b5_{lang}_{st_name}.png")
+            await p.pg.screenshot(path=path, timeout=20000)
+            Image.open(path).crop([round(v * 3) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
+            n += 1
+        p.check_console()
+        await p.ctx.close()
+    for view, kw in (("", dict(w=1280, h=720)), ("phone_", dict(touch=True, mobile=True, w=780, h=360, dpr=3))):
+     for lang in ("ru", "en"):
         for text in (0, 2, 3):
-            p = await new_page(b, f"jh_{lang}{(100, 112, 125, 150)[text]}", legacy=SKIP_SEED)
-            await p.boot("&phone=0")
+            p = await new_page(b, f"jh_{view}{lang}{(100, 112, 125, 150)[text]}", legacy=SKIP_SEED, **kw)
+            p.allow.append("ERR_NO_BUFFER_SPACE")
+            if kw.get("mobile") and CHROMIUM:
+                await orient(p, kw["w"], kw["h"], True, kw["dpr"])
+            await p.boot(f"&phone={1 if view else 0}")
             await title_ready(p)
             for x in (f"set:lang={lang}", f"set:text={text}", "hub"):
                 await set_stage(p, x)
@@ -3762,6 +3796,40 @@ async def sc_sfxout(b):
         await p.pg.wait_for_timeout(600)
         pk_h, st_h = await peak(press="Pump", ms=900)
         check(pk_h > 0.01, f"{p.name}: насос — пик {pk_h:.3f}, буферы {st_h}")
+    # 30.11 (аудит, Б8): ползунок фона «тянут» — 25 значений за ~1,5 с; петля не должна перезапускаться на каждое
+    await set_stage(p, "hub")
+    await set_stage(p, "set:vol_amb=0.45")
+    await p.pg.wait_for_timeout(1500)
+    await p.pg.evaluate("window.__sfx.starts = []")
+    for i in range(25):
+        await set_stage(p, f"set:vol_amb={0.45 - 0.3 * abs(((i % 10) - 5) / 5):.3f}")
+        await p.pg.wait_for_timeout(40)
+    await p.pg.wait_for_timeout(600)
+    st_drag = await p.pg.evaluate("window.__sfx.starts.slice()")
+    loops = [x for x in st_drag if x > 3]                  # длинные буферы — фоновая петля (эффекты короче 3 с)
+    check(len(loops) <= 8, f"{p.name}: ползунок фона — 25 изменений: запусков петли {len(loops)} (буферы {st_drag[:12]}), "
+                           f"ждали не больше 8 (раньше — на каждое изменение)")
+    # 30.11 (аудит, Б2): вкладка скрыта — фоновая петля и эффекты не звучат (контексты движка на паузе), видна — снова
+    await set_stage(p, "hub")
+    await set_stage(p, "set:vol_amb=0.45")
+    await p.pg.wait_for_timeout(1200)
+    vis = "(h) => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => h}); " \
+          "Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => h ? 'hidden' : 'visible'}); " \
+          "document.dispatchEvent(new Event('visibilitychange')); if (h) window.dispatchEvent(new Event('pagehide')); }"
+    states = "window.__an.map(a => a.context.state).join(',')"
+    pk_vis, _ = await peak(ms=1500)
+    await p.pg.evaluate(vis, True)
+    await p.pg.wait_for_timeout(300)
+    pk_hid, _ = await peak("ok", 2000)
+    st_hid = await p.pg.evaluate(states)
+    check(pk_hid < 0.001 or all(x == "suspended" for x in st_hid.split(",") if x),
+          f"{p.name}: вкладка скрыта — пик за 2 с {pk_hid:.4f}, контексты {st_hid} (видна было {pk_vis:.3f})")
+    await p.pg.evaluate(vis, False)
+    await p.pg.mouse.click(5, 5)
+    await p.pg.wait_for_timeout(500)
+    pk_back, _ = await peak("ok", 1300)
+    check(pk_back > 0.01, f"{p.name}: вкладка снова видна — звук вернулся: пик {pk_back:.3f}, контексты "
+                          f"{await p.pg.evaluate(states)}")
     p.check_console()
     await p.ctx.close()
 
