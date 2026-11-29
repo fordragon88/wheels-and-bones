@@ -689,6 +689,38 @@ def rollback_target(a):
     raise SystemExit("не нашёл выпуск Godot в истории web_deploy — укажи --to <коммит>")
 
 
+def ahead_of_origin(repo):
+    """Сколько локальных коммитов ещё не на GitHub (остаются после неудачного push)."""
+    git(repo, "fetch", "-q", "origin", check=False)
+    br = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    out = git(repo, "rev-list", "--count", f"origin/{br}..HEAD", check=False)
+    return int(out) if out.isdigit() else 0
+
+
+def page_kind(html):
+    return "Godot" if "wnb-engine-" in html else ("pygame" if 'fopen("wheels_and_bones.apk' in html else "неизвестная")
+
+
+def wait_live_page(url, want_html, timeout=900):
+    """Живой адрес отдаёт ту же страницу, что лежит в клоне (сравнение без концов строк); кеш страницы — до 10 минут."""
+    norm = lambda t: t.replace(chr(13), "").strip()
+    want = norm(want_html)
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        try:
+            got = urllib.request.urlopen(urllib.request.Request(url + f"?nocache={int(time.time())}",
+                                                                headers={"Cache-Control": "no-cache"}),
+                                         timeout=30).read().decode("utf-8", "replace")
+        except Exception:
+            got = ""
+        if norm(got) == want:
+            log(f"   живой адрес {url}: страница совпала с клоном ({time.time() - t0:.0f} с)")
+            return True
+        time.sleep(15)
+    log(f"   живой адрес {url}: страница так и не совпала с клоном")
+    return False
+
+
 def cmd_rollback(a):
     head = main_head_clean()
     try:
@@ -702,29 +734,47 @@ def cmd_rollback(a):
         return 0
     tlog = git(MAIN_DIR, "log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M", target)
     stat = git(MAIN_DIR, "diff", "--shortstat", "HEAD", target)
+    kind = page_kind(git(MAIN_DIR, "show", f"{target}:index.html", check=False))
+    ahead = ahead_of_origin(MAIN_DIR)
     log(f"ОТКАТ основного сайта {main_url()}: сейчас {head[:8]}, вернём дерево коммита {tlog}")
-    log(f"   изменения: {stat or 'нет — уже так'}; история не переписывается (новый коммит «Откат…», push без --force)")
+    log(f"   в этом коммите в корне сайта — {kind}-версия" + ("" if kind == "pygame" else
+        " (это НЕ pygame: откат идёт к состоянию перед ПОСЛЕДНИМ выпуском; к pygame — rollback --to <коммит pygame>)"))
+    log(f"   изменения: {stat or 'нет — дерево уже такое'}; история не переписывается (новый коммит «Откат…», push в "
+        f"{MAIN_REPO})")
+    if ahead:
+        log(f"   в клоне {ahead} коммит(ов), которых ещё нет на GitHub (прошлый push не прошёл) — они будут отправлены")
     if not (a.dry_run or a.owner_approved):
         log("rollback меняет ОСНОВНОЙ сайт. Только по команде владельца: --owner-approved; посмотреть: --dry-run.")
         return 2
     if a.dry_run:
         log("--dry-run: ничего не изменено.")
         return 0
-    if not stat:
+    if not stat and not ahead:
+        log("Дерево уже такое, и на GitHub всё отправлено — делать нечего.")
         return 0
-    git(MAIN_DIR, "rm", "-r", "-q", ".")
-    git(MAIN_DIR, "checkout", target, "--", ".")
-    git(MAIN_DIR, "add", "-A")
-    git(MAIN_DIR, "commit", "-q", "-m", f"Откат сайта к {target[:8]} (release_web.py rollback)")
-    git(MAIN_DIR, "push", "-q", capture=False)
+    if stat:
+        git(MAIN_DIR, "rm", "-r", "-q", ".")
+        git(MAIN_DIR, "checkout", target, "--", ".")
+        git(MAIN_DIR, "add", "-A")
+        git(MAIN_DIR, "commit", "-q", "-m", f"Откат сайта к {target[:8]} (release_web.py rollback)")
+    try:
+        git(MAIN_DIR, "push", "-q", capture=False)
+    except SystemExit:
+        raise SystemExit(f"push не прошёл: САЙТ НЕ ОТКАЧЕН, коммит отката остался только в {MAIN_DIR}. Повторить: "
+                         f"python godot/tools/release_web.py rollback --owner-approved (отправит оставшееся) или "
+                         f"git -C {MAIN_DIR} push")
     t = Tally()
     t.check(gh_pages_wait(MAIN_DIR, MAIN_REPO), "GitHub Pages собрал откат")
     url = main_url()
-    old = open(os.path.join(MAIN_DIR, "index.html"), encoding="utf-8").read()
-    names = re.findall(r'fopen\("([^"?]+)\?v=', old)
-    for rel in [""] + names:
+    page = open(os.path.join(MAIN_DIR, "index.html"), encoding="utf-8").read()
+    t.check(wait_live_page(url, page), f"основной сайт отдаёт страницу отката ({page_kind(page)}-версия)")
+    names = re.findall(r'fopen\("([^"?]+)\?v=', page)
+    for rel in names:
         t.check(http_status(url + rel) == 200, f"после отката {url}{rel}: 200")
-    log(f"\nROLLBACK: {len(t.ok)} ok, {len(t.fail)} FAIL — сайт снова как в {target[:8]}")
+    log(f"\nROLLBACK: {len(t.ok)} ok, {len(t.fail)} FAIL — сайт снова как в {target[:8]} ({page_kind(page)}-версия). "
+        f"Блок WordPress вернуть прежний, если он был заменён.")
+    for f in t.fail:
+        log("   FAIL " + f)
     return 1 if t.fail else 0
 
 
