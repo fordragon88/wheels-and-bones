@@ -338,15 +338,20 @@ func _jobhead_check() -> String:
 		var cs: PackedStringArray = []
 		for c: String in e["cat"]:
 			cs.append("%s %d" % [c, e["cat"][c]])
-		print("ШАПКА %s: из %d — а %d, б %d, в %d, г %d, д %d; px мин %d, медиана %d (P_OK %d; мельче P_OK %d); поверх названия при P_OK = 13·k было бы %d; зона мин %d / медиана %d / макс %d; закрывают название по видам: %s" % [
-			k, e["n"], e["а"], e["б"], e["в"], e["г"], e["д"], px[0] if px.size() else 0, px[px.size() / 2] if px.size() else 0,
+		var dp: Array = e["dpx"]
+		dp.sort()
+		print("ШАПКА %s: из %d — а %d, б %d, в %d, г %d, д %d (px мин %d, медиана %d), не вошло и при 11 px %d; px мин %d, медиана %d (P_OK %d; мельче P_OK %d); поверх названия при прежнем P_OK = 14·k было бы %d; зона мин %d / медиана %d / макс %d; закрывают название по видам: %s" % [
+			k, e["n"], e["а"], e["б"], e["в"], e["г"], e["д"], dp[0] if dp.size() else 0, dp[dp.size() / 2] if dp.size() else 0,
+			e["е"], px[0] if px.size() else 0, px[px.size() / 2] if px.size() else 0,
 			e["pok"], e["small"], e["over13"], w[0] if w.size() else 0, w[w.size() / 2] if w.size() else 0,
 			w[-1] if w.size() else 0, ", ".join(cs)])
 		if k == "ru 125% обычный":
-			over_ru125 = int(e["в"]) + int(e["г"]) + int(e["д"])
-	for u: String in r["unfit"]:
-		print("ШАПКА не поместилось (д): " + u)
-	return "ШАПКА ЭКРАНА ЗАДАНИЯ (название в шапке, сообщения — от конца названия до кнопок): нарушений %d (кнопки, обрубки названия); RU 125 %% — поверх названия %d из %d; в три строки (д) — %d" % [
+			over_ru125 = int(e["в"]) + int(e["г"]) + int(e["д"]) + int(e["е"])
+	var uf: Array = r["unfit"]
+	uf.sort()
+	for u: String in uf:
+		print("ШАПКА шаг д (самые мелкие первыми): " + u.substr(5))
+	return "ШАПКА ЭКРАНА ЗАДАНИЯ (название в шапке, сообщения — от конца названия до кнопок): нарушений %d (кнопки, обрубки названия); RU 125 %% — поверх названия %d из %d; шаг д (2 строки мельче P_MIN, не ниже 11 px) — %d" % [
 		r["bad"].size(), over_ru125, int(tt.get("ru 125% обычный", {}).get("n", 0)), r["unfit"].size()]
 
 

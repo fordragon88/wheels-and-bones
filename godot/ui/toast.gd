@@ -201,13 +201,15 @@ func zone() -> Array:
 ## Раскладка в шапке экрана задания (30.11, правило координатора: «вмещалось и было максимально читабельным»). Размер
 ## — в настоящих пикселях холста (px = кегль × множитель текста × 1,08 у «лёгкого» шрифта): P_MAX = px кегля 16, P2 —
 ## наибольший px, при котором две строки (высота строки шрифта, без добавки) с полями 3 входят в 52 (y 1…53), P_OK =
-## max(15, min(px кегля ok_base (14), P2)), P_MIN = max(13, min(px кегля 11, P2)). Попытки (первая, что влезла целиком):
+## max(15, min(px кегля ok_base (13; 30.11 — было 14), P2)), P_MIN = max(13, min(px кегля 11, P2)). Попытки (первая, что влезла целиком):
 ## а — в зоне, 1 строка, P_MAX → P_OK; б — в зоне, 2 строки, P2 → P_OK; в — поверх названия, 1 строка P_MAX → P_OK,
-## потом 2 строки P2 → P_OK; г — поверх, 2 строки, ниже P_OK → P_MIN; д — поверх, 3+ строк кеглем P_MIN (ниже шапки).
+## потом 2 строки P2 → P_OK; г — поверх, 2 строки, ниже P_OK → P_MIN; д — поверх, 2 строки, ниже P_MIN → 11 px (за
+## шапку плашка не выходит никогда; «е» — не вошло и при 11 px: вторая строка обрезана с «…», чтец — полностью).
 ## В зоне — по тексту, у правого края; поверх — от «назад» до кнопок (название закрыто целиком), y 1…53.
 ## Возврат: [прямоугольник, кегль (дробный — px / множитель), строки, высота строки, поверх названия, шаг, px].
 const ZPAD_V := 3.0
 const ZONE_H := 52.0
+const ZONE_FLOOR_PX := 11                    # жёсткое дно шага д, настоящих px (компьютер и телефон)
 
 
 static func _k() -> float:
@@ -215,7 +217,7 @@ static func _k() -> float:
 
 
 ## Пределы в px: [P_MAX, P2, P_OK, P_MIN].
-static func zone_px(ok_base: float = 14.0) -> Array:
+static func zone_px(ok_base: float = 13.0) -> Array:
 	var k := _k()
 	var pmax := UI.fs(16)
 	var p2 := 10
@@ -230,7 +232,7 @@ static func zone_px(ok_base: float = 14.0) -> Array:
 	return [pmax, p2, pok, pmin, k]
 
 
-func zone_layout(msg: String, zn: Array, ok_base: float = 14.0) -> Array:
+func zone_layout(msg: String, zn: Array, ok_base: float = 13.0) -> Array:
 	var lim := zone_px(ok_base)
 	var pmax: int = lim[0]
 	var p2: int = lim[1]
@@ -266,10 +268,26 @@ func zone_layout(msg: String, zn: Array, ok_base: float = 14.0) -> Array:
 			var h := maxf(46.0, ls.size() * lh + 2 * ZPAD_V)
 			return [Rect2(x1 - pw, 1 if over else 2, pw, maxf(ZONE_H, h) if over else h), sz, ls, lh, over, tr[0],
 				UI.fs(sz)]
-	var szm := pmin / k                               # д: три и больше строк кеглем P_MIN, ниже шапки
-	var lsm := UI.wrap_lines(msg, x1 - fx0 - 2 * PAD, szm)
-	var lhm := UI.line_height(szm)
-	return [Rect2(fx0, 1, x1 - fx0, lsm.size() * lhm + 2 * ZPAD_V), szm, lsm, lhm, true, "д", UI.fs(szm)]
+	# д (30.11, владелец: плашка никогда не выходит за шапку): поверх, две строки, px от P_MIN − 1 вниз до жёсткого дна
+	# ZONE_FLOOR_PX (11 настоящих px); не входит и так — две строки по 11 px, вторая обрезана по слову с «…» (чтец —
+	# полностью: Speech.say в Nav.flash)
+	var w2 := x1 - fx0 - 2 * PAD
+	for p in range(pmin - 1, ZONE_FLOOR_PX - 1, -1):
+		var sz2 := p / k
+		var ls2 := UI.wrap_lines(msg, w2, sz2)
+		var lh2 := UI.line_height(sz2)
+		if ls2.size() <= 2 and ls2.size() * lh2 + 2 * ZPAD_V <= ZONE_H:
+			return [Rect2(fx0, 1, x1 - fx0, ZONE_H), sz2, ls2, lh2, true, "д", UI.fs(sz2)]
+	var szm := ZONE_FLOOR_PX / k
+	var lsm := UI.wrap_lines(msg, w2, szm)
+	var cut := lsm.slice(0, 2)
+	if lsm.size() > 2:
+		var last := cut[1]
+		while last != "" and UI.text_width(last + "…", szm) > w2:
+			var sp := last.rfind(" ")
+			last = last.substr(0, sp) if sp > 0 else last.substr(0, last.length() - 1)
+		cut[1] = last + "…"
+	return [Rect2(fx0, 1, x1 - fx0, ZONE_H), szm, cut, UI.line_height(szm), true, "е", UI.fs(szm)]
 
 
 ## Что показать на экране: на экране задания итог шага — «✔ » вместо «Шаг выполнен. » (30.11; чтецу — полностью).

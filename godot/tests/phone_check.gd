@@ -1337,8 +1337,8 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 	for mode: int in [0, 2]:
 		var tkey: String = key if mode == 0 else key + " +спор"
 		if not toast.has(tkey):
-			toast[tkey] = {"n": 0, "а": 0, "б": 0, "в": 0, "г": 0, "д": 0, "px": [], "small": 0, "over13": 0, "w": [],
-				"cat": {}, "pok": 0}
+			toast[tkey] = {"n": 0, "а": 0, "б": 0, "в": 0, "г": 0, "д": 0, "е": 0, "px": [], "small": 0, "over13": 0,
+				"w": [], "cat": {}, "pok": 0, "dpx": []}
 		var tk: Dictionary = toast[tkey]
 		for err: bool in [false, true]:
 			if mode == 2 and not err:
@@ -1385,11 +1385,15 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 				if bool(lay[4]):
 					var cat: Dictionary = tk["cat"]
 					cat[m[0]] = int(cat.get(m[0], 0)) + 1
-				if bool(Nav.toast.zone_layout(msg, zn, 13.0)[4]):
+				if bool(Nav.toast.zone_layout(msg, zn, 14.0)[4]):          # для сравнения: прежний порог 14·k
 					tk["over13"] = int(tk["over13"]) + 1
-				if step == "д":
-					unfit.append("%s%s %s «%s»: %d строк, %d px" % [tag, " +спор" if mode == 2 else "", m[0], msg,
-						(lay[2] as PackedStringArray).size(), px])
+				if step == "д" or step == "е":
+					(tk["dpx"] as Array).append(px)
+					unfit.append("%04d|%s%s %s «%s»: шаг %s, %d px" % [px, tag, " +спор" if mode == 2 else "", m[0], msg, step,
+						px])
+				if r.end.y > 54.5 or (lay[2] as PackedStringArray).size() > 2:   # 30.11: никогда не ниже шапки
+					bad.append("%s: сообщение «%s» %s ниже шапки (%d строк)" % [tag, msg.left(30), _fmt_r(r),
+						(lay[2] as PackedStringArray).size()])
 				for bt: Array in btns:
 					if (bt[1] as Rect2).intersects(r):
 						bad.append("%s: сообщение «%s» %s на кнопке %s" % [tag, msg.left(30), _fmt_r(r), bt[0]])

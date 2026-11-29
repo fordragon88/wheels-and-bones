@@ -3700,7 +3700,7 @@ async def sc_headmsg(b):
         g, c, _ = await game_rect(p)
         kk = kw.get("dpr", 1)
         stp = st.get("toast_step") or []                   # какой шаг правила сработал (а–д) и px — в имени файла
-        sfx = ("_" + {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d"}.get(stp[0], str(stp[0])) + f"{stp[1]}px")             if want and stp else ""
+        sfx = ("_" + {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e"}.get(stp[0], str(stp[0])) + f"{stp[1]}px")             if want and stp else ""
         path = os.path.join(out, f"{tag}_{name}{sfx}.png")
         await p.pg.screenshot(path=path, timeout=20000)
         Image.open(path).crop([round(v * kk) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
