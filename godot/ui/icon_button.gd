@@ -76,7 +76,9 @@ static func sound_place(lang: bool, flag: bool) -> Rect2:
 ## Нажатие кнопки звука = M (Nav._toggle_sound_key: то же сообщение и голос). Выключено общей громкостью 0 (M тут
 ## выключил бы ещё и «on») — включить: «on» и общую громкость 0,8 (как в новых настройках).
 static func toggle_sound() -> void:
-	if muted() and Settings.vol.get("on", true):
+	if muted() and float(Settings.vol.get("master", 1.0)) <= 0.001:   # 30.11 (аудит): и «общая 0», и M — оба сразу
+		if not Settings.vol.get("on", true):
+			Settings.set_vol("on", true)
 		Settings.set_vol("master", 0.8)
 		Nav.flash("Звук включён", UI.GHOST, 1.8)
 		return

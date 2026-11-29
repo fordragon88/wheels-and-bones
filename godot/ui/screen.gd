@@ -137,7 +137,7 @@ func apply_focus() -> void:
 ## Шапка экрана поверх окон задания: «Я НЕ СОГЛАСЕН», «пропустить обучение», ◂, ⚑, RU/EN, ⚙ (в game.py они
 ## рисуются после сцены и их щелчки проверяются раньше click_job). Затемнение окна — под шапкой.
 func raise_header() -> void:
-	for nm: String in ["Dispute", "SkipTutorial", "Back", "Flag", "Lang", "Gear"]:
+	for nm: String in ["Dispute", "SkipTutorial", "Back", "Flag", "Lang", "Sound", "Gear"]:   # Sound — 30.11 (аудит)
 		var n := get_node_or_null(nm)
 		if n != null:
 			move_child(n, -1)

@@ -628,7 +628,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _toggle_sound_key() -> void:
 	var on := Audio.toggle_sound()
-	flash("Звук включён" if on else "Звук выключен (M — включить)", UI.GHOST, 1.8)
+	flash("Звук включён" if on else ("Звук выключен" if UI.touch() else "Звук выключен (M — включить)"), UI.GHOST, 1.8)   # Б5: без «M» на сенсорном
 
 
 ## F11 или Alt+Enter — весь экран / в окне. true — это была она.

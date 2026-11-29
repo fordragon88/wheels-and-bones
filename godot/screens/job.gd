@@ -98,6 +98,8 @@ var _deco_sig: Array = []
 var _bar_sig: Array = []
 var _ph_room_key: Array = []
 var _ph_room := 0.0
+var _rebuild_k := false                  # идёт пересборка из-за действующего размера текста (Б3)
+var _built_k := 0.0                      # действующий множитель текста (с потолком), под который собран экран
 
 
 func _ready() -> void:
@@ -299,7 +301,7 @@ static func instr_h(text: String, sz: int) -> float:
 ## Телефон: высота текста шага, нужная этому заданию, — наибольшая по его шагам высота «буквой Г» при ПРЕЖНЕМ кегле
 ## (fit_wrapped_size(…, 408, 19, 126, 11), как до 27.11). Значит, ни один шаг не мельче, чем был; коляска — сразу под ней.
 func ph_instr_room() -> float:
-	var key := [job.get("id"), job.get("_variant"), Settings.a11y.get("text", 0), Settings.easy_font(), Loc.code]
+	var key := [job.get("id"), job.get("_variant"), Settings.text_k(), Settings.easy_font(), Loc.code]   # text_k — с потолком (Б3)
 	if key == _ph_room_key:
 		return _ph_room
 	_ph_room_key = key
@@ -396,7 +398,7 @@ static func head_on() -> bool:
 func head_layout() -> Dictionary:
 	if not head_on():
 		return {}
-	var key := [job.get("id"), job.get("_variant"), Settings.a11y.get("text", 0), Settings.easy_font(), Loc.code]
+	var key := [job.get("id"), job.get("_variant"), Settings.text_k(), Settings.easy_font(), Loc.code]   # text_k — с потолком (Б3)
 	if key == _head_key:
 		return _head_lay
 	_head_key = key
@@ -458,6 +460,7 @@ func _draw_head(ci: Control) -> void:
 # ---------------- сборка ----------------
 
 func build() -> void:
+	_built_k = Settings.text_k()
 	_bar_sig = []                            # новые узлы — сравнивать заново
 	_deco_sig = []
 	_part_btns.clear()
@@ -534,7 +537,7 @@ func build() -> void:
 	if not _m3d_state.is_empty():
 		chair.yaw = _m3d_state["yaw"]
 		chair.zoom_k = _m3d_state["zoom_k"]
-		chair.t0 = -1e9
+		chair.t0 = float(_m3d_state.get("t0", -1e9))   # пересборка из-за размера текста (Б3) — поворот при входе идёт дальше
 	chair.part_pressed.connect(part_clicked)
 	chair.visible = not ride_done
 	add_child(chair)
@@ -707,6 +710,8 @@ func _update_a11y() -> void:
 func rebuild() -> void:
 	if chair:
 		_m3d_state = {"yaw": chair.view_yaw(), "zoom_k": chair.zoom_k}
+		if _rebuild_k:                         # Б3: тот же ракурс и тот же ход поворота при входе (не замирать на полпути)
+			_m3d_state = {"yaw": chair.yaw, "zoom_k": chair.zoom_k, "t0": chair.t0 - chair.t}
 	if portrait:
 		_portrait_state = [portrait.t, portrait.auto, portrait.idle_t0 if not portrait.playing() else portrait.t]
 	var keep: Array[Control] = []                            # окна мини-игры и сносок переживают пересборку
@@ -1188,7 +1193,8 @@ func go_back() -> void:
 		Nav.go("hub")
 		return
 	esc_t = Settings.esc_secs()
-	Nav.flash("Ещё раз Esc — покинуть ремонт (прогресс задания сбросится).", UI.AMBER, esc_t)
+	Nav.flash("Ещё раз «назад» — покинуть ремонт (прогресс задания сбросится)." if UI.touch() else   # Б5
+		"Ещё раз Esc — покинуть ремонт (прогресс задания сбросится).", UI.AMBER, esc_t)
 
 
 func handle_key(e: InputEventKey) -> bool:
@@ -1309,6 +1315,13 @@ func _talk_tick() -> void:
 # ---------------- кадр ----------------
 
 func tick(dt: float) -> void:
+	if absf(Settings.text_k() - _built_k) > 0.001:
+		# 30.11 (аудит, Б3): потолок текста (окно настроек, мини-игра, справка) меняет действующий размер без пересборки —
+		# раскладка (блок названия и сдвиг портрета, диагнозы, коляска) — заново под действующий размер
+		_rebuild_k = true
+		rebuild()
+		_rebuild_k = false
+		return
 	if esc_t > 0.0:
 		esc_t -= dt
 	_talk_tick()

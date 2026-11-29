@@ -254,12 +254,13 @@ func _draw_deco() -> void:
 				true, -1, true)
 	if asg:
 		_draw_assign_plate()
-		_bottom_line(Loc.t(assign_label() + "   ·   Esc — на титул/выход"))
+		_bottom_line(Loc.t(assign_label() + ("" if UI.touch() else "   ·   Esc — на титул/выход")))   # Б5: сенсорный — без Esc
 		return
 	var counter := Loc.fmt("Починено: {0}/{1}", [SaveGame.user_done_count(), Content.jobs.size()])
 	if SaveGame.guild_unlocked():
 		counter += Loc.fmt("   ·   Гильдия: {0}/{1}", [SaveGame.tech_done_count(), Content.tech_jobs.size()])
-	counter += "   ·   Esc — на титул/выход"
+	if not UI.touch():                         # 30.11 (аудит, Б5): на сенсорном про Esc не пишем
+		counter += "   ·   Esc — на титул/выход"
 	_bottom_line(Loc.t(counter))
 
 

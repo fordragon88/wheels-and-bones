@@ -490,8 +490,55 @@ func mute_check(runner: Node) -> Array:
 						var m3 := IconButton.muted()
 						if not (m1 and not m2 and not m3):
 							bad.append("%s: нажатие кнопки звука: выкл %s, вкл %s, из «общая 0» %s" % [tag, m1, not m2, not m3])
+						Settings.vol["master"] = 0.0             # 30.11 (аудит, Б4): «общая 0», потом M — одно нажатие включает
+						Settings.changed.emit("vol")
+						Nav._toggle_sound_key()
+						so.pressed.emit()
+						if IconButton.muted() or Nav.toast.text != "Звук включён":
+							bad.append("%s: «общая 0» + M → нажатие: без звука %s, сообщение «%s»" % [tag, IconButton.muted(),
+								Nav.toast.text])
 						pressed_ok = true
 				_stager.unstage(sname)
+	# 30.11 (аудит, Б1): кнопка звука — поверх окон экрана задания (мини-игра, «СНОСКИ МАНУАЛА»): настоящий щелчок
+	for ph: bool in [false, true]:
+		UI._touch = 1 if ph else 0
+		UI.set_phone(ph)
+		for st_name: String in ["mini_pump", "job_flat_repair"]:
+			Settings.vol["on"] = true
+			Settings.vol["master"] = 0.8
+			Settings.changed.emit("vol")
+			await _stager.stage(st_name)
+			var scr: Node = Nav.current
+			if st_name == "job_flat_repair":
+				scr.open_notes()
+			await R._frames(2)
+			var so: Control = scr.get_node_or_null("Sound") as Control
+			n += 1
+			if so == null:
+				bad.append("%s %s: нет кнопки звука" % ["телефон" if ph else "ПК", st_name])
+				continue
+			# сверху ли кнопка звука: ни один узел, добавленный экрану после неё (окна, слои), не ловит мышь в её центре
+			# (щелчок мышью в headless-самопроверке до кнопок шапки не доходит — проверка по дереву)
+			var pt := so.get_global_rect().get_center()
+			var cover: Array = []
+			for k in range(so.get_index() + 1, scr.get_child_count()):
+				var sib := scr.get_child(k) as Control
+				if sib == null or not sib.is_visible_in_tree():
+					continue
+				for cc: Node in [sib] + sib.find_children("*", "Control", true, false):
+					var ctl := cc as Control
+					if ctl and ctl.is_visible_in_tree() and ctl.mouse_filter != Control.MOUSE_FILTER_IGNORE 							and ctl.get_global_rect().has_point(pt):
+						cover.append(str(ctl.name))
+			if not cover.is_empty():
+				bad.append("%s %s (окно %s): кнопку звука закрывает %s" % ["телефон" if ph else "ПК", st_name, scr.modal(), cover])
+			var was := IconButton.muted()
+			so.pressed.emit()
+			if IconButton.muted() == was:
+				bad.append("%s %s: нажатие кнопки звука не переключило звук" % ["телефон" if ph else "ПК", st_name])
+			if scr.has_method("close_notes"):
+				scr.close_notes()
+				scr.close_mini()
+			_stager.unstage(st_name)
 	Engine.time_scale = 1.0
 	if Share.dlg != null:                          # окна от состояний — закрыть (дальше идут проверки фокуса)
 		Share._close_dlg()
@@ -509,6 +556,23 @@ func mute_check(runner: Node) -> Array:
 	UI._phone = p0
 	Settings.changed.emit("phone")
 	return [n, bad]
+
+
+## Настоящий щелчок мышью: движение, нажатие и отпускание — каждое в своём кадре (кнопка сначала узнаёт наведение).
+func _click_slow(pos: Vector2) -> void:
+	var m := InputEventMouseMotion.new()
+	m.position = pos
+	m.global_position = pos
+	get_viewport().push_input(m)
+	await R._frames(2)
+	for pressed: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = pressed
+		e.position = pos
+		e.global_position = pos
+		get_viewport().push_input(e)
+		await R._frames(2)
 
 
 ## Плашка сообщений (28.11, владелец: «по размеру текста, а не во всю длину»; закрывала кнопку звука): на ключевых
@@ -585,6 +649,22 @@ func toast_check(runner: Node) -> Array:
 						if r.size.y > 50.5:                 # 29.11: высота плашки (поля 8, если не влезает — 4)
 							tall.append("%s: %d строк кеглем %d" % [tag, lines.size(), lay[1]])
 					_stager.unstage(sname)
+	# 30.11 (аудит, Б9): недогоревшее сообщение при переходе на экран с теми же bounds — раскладка (кнопки шапки)
+	# пересчитывается: подпись перерисовки плашки меняется со сменой экрана
+	_settings(false, 0, false, "ru")
+	Nav.go("hub")
+	await R._frames(2)
+	Nav.flash("Звук включён", UI.GHOST, 30.0)
+	await R._frames(45)                            # въезд закончился (0,35 с) — подпись больше не меняется от времени
+	var sig0: Variant = Nav.toast.get_meta("redraw_sig", [])
+	Nav.go("garage")
+	Nav.toast.timer = 30.0                         # переход гасит итог хода; здесь — как недогоревшее обычное сообщение
+	await R._frames(3)
+	n += 1
+	if Nav.toast.get_meta("redraw_sig", []) == sig0:
+		bad.append("плашка не пересчитана при смене экрана (подпись перерисовки та же)")
+	Nav.go("hub")
+	await R._frames(2)
 	Nav.toast.text = ""
 	Engine.time_scale = 1.0
 	if Share.dlg != null:
@@ -1047,6 +1127,42 @@ func jobhead_check(runner: Node) -> Dictionary:
 						_toast_one(scr, tag, key, toast, unfit, bad)
 						if ph:
 							_notes_one(scr, key, notes)
+	# 30.11 (аудит, Б3): смена размера текста, языка и шрифта через окно настроек (там потолок 125 %) — после закрытия
+	# блок названия, сдвиг портрета и пузыря — под действующий размер
+	for ph: bool in [false, true]:
+		_settings(ph, 3, false, "ru")
+		var scr2: Node = await _open_repair(["f5_charge", 0])
+		for act: String in ["text", "lang", "font"]:
+			Nav.open_settings()
+			await R._frames(3)
+			match act:
+				"text":
+					Nav.settings._access_toggle("text")      # 150 % → 100 %
+					await R._frames(2)
+					Nav.settings._access_toggle("text")      # → 112 %
+					await R._frames(2)
+					Nav.settings._access_toggle("text")      # → 125 %
+					await R._frames(2)
+					Nav.settings._access_toggle("text")      # → 150 %
+				"lang":
+					Loc.toggle()
+				"font":
+					Nav.settings._access_toggle("font")
+			await R._frames(3)
+			Nav.close_settings()
+			await R._frames(4)
+			scr2 = Nav.current
+			var hl: Dictionary = scr2.head_layout()
+			var want: Dictionary = scr2.head_layout_for(Loc.t(scr2.job["title"]), Loc.t(scr2.job.get("chair_name", "")))
+			var mp: MagicPortrait = scr2.portrait
+			var tag2 := "%s, окно настроек → %s (текст ×%.2f, %s)" % ["телефон" if ph else "ПК", act, Settings.text_k(), Loc.code]
+			if hl.is_empty() or hl["rect"] != want["rect"] or int(hl["ts"]) != int(want["ts"]):
+				bad.append("%s: блок названия из прошлой раскладки (%s, кегль %s; ждали %s, %s)" % [tag2,
+					_fmt_r(hl.get("rect", Rect2())), hl.get("ts"), _fmt_r(want["rect"]), want["ts"]])
+			elif absf(mp.box.position.y - (70 + scr2.head_dy())) > 0.5:
+				bad.append("%s: портрет %s не под блоком (сдвиг %d)" % [tag2, _fmt_r(mp.box), scr2.head_dy()])
+		if Loc.code != "ru":
+			Loc.toggle()
 	_restore(t0, p0, lang0, text0, font0)
 	Nav.toast.text = ""
 	Nav.toast.timer = 0.0

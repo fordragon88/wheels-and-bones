@@ -225,8 +225,22 @@ func apply_volume() -> void:
 			Web.music_volume(lvl)
 		_set_db(_music, linear_to_db(maxf(0.0001, lvl)))
 		_music.stream_paused = lvl <= 0.0001      # без «and playing»: пауза снимала playing — дёргалось каждый кадр (E16)
-		_set_db(_amb, linear_to_db(maxf(0.0001, amb_level() * _amb_k)))
-		_set_db(_amb_old, linear_to_db(maxf(0.0001, amb_level() * _amb_old_k)))
+		# 30.11 (аудит, Б8): в браузере новая громкость перезапускает фоновую петлю (_set_db) — при перетаскивании
+		# ползунка она заикалась каждый кадр; там громкость петли меняем не чаще раза в 0,3 с (последнее значение
+		# доходит в течение 0,3 с после отпускания: apply_volume зовётся каждый кадр)
+		var now := Time.get_ticks_msec() / 1000.0
+		if not Web.on or now - _amb_apply_t >= AMB_APPLY_GAP:
+			var a0 := _amb.volume_db
+			_set_db(_amb, linear_to_db(maxf(0.0001, amb_level() * _amb_k)))
+			_set_db(_amb_old, linear_to_db(maxf(0.0001, amb_level() * _amb_old_k)))
+			if _amb.volume_db != a0:
+				_amb_apply_t = now
+				amb_applies += 1
+
+
+const AMB_APPLY_GAP := 0.3
+var _amb_apply_t := -9.0
+var amb_applies: int = 0                      # сколько раз менялась громкость фоновой петли (проверки)
 
 
 ## Громкость плеера — только если она изменилась (28.11): в браузере (режим Sample, Godot 4.7.2) каждая установка

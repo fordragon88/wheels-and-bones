@@ -66,7 +66,9 @@ func _process(dt: float) -> void:
 	if timer > 0.0 and not sticky:
 		timer -= dt
 	# въезжает 0,3 с, потом стоит до конца — перерисовка только при изменении
-	Screen.redraw_on(self, [in_header(), text, color, bounds, minf(t - t0, 0.35) if active() else 0.0, Loc.code])   # RU/EN — заново
+	# RU/EN — заново; Nav.current (30.11, аудит, Б9): кнопки шапки — нового экрана, даже если bounds те же
+	Screen.redraw_on(self, [in_header(), text, color, bounds, minf(t - t0, 0.35) if active() else 0.0, Loc.code,
+		Nav.current.get_instance_id() if Nav.current != null else 0])
 
 
 const PAD := 15.0                          # поля плашки слева и справа (28.11: ширина — по тексту)

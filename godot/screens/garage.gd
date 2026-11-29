@@ -121,7 +121,7 @@ func modal() -> Control:
 func apply_focus() -> void:
 	super.apply_focus()
 	if modal() != null:
-		for n: String in ["Gear", "Flag", "Lang"]:
+		for n: String in ["Gear", "Flag", "Lang", "Sound"]:
 			var ic := get_node_or_null(n) as Control
 			if ic != null and ic.has_meta("_focus_mode"):
 				ic.focus_mode = ic.get_meta("_focus_mode")

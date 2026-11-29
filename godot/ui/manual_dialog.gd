@@ -50,7 +50,7 @@ func _ready() -> void:
 		add_child(b)
 		_btns.append(b)
 	_close = GameButton.make(Rect2(P.end.x - 200, P.end.y - 72, 180, 56) if UI.phone() else Rect2(P.end.x - 200, P.end.y - 64, 180, 46),
-		"ЗАКРЫТЬ [Esc]", UI.AMBER)
+		"ЗАКРЫТЬ" if UI.touch() else "ЗАКРЫТЬ [Esc]", UI.AMBER)
 	_close.name = "Close"
 	_close.pressed.connect(close)
 	add_child(_close)

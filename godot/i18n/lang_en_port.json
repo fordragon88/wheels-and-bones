@@ -23,5 +23,6 @@
   "Включить звук": "Turn sound on",
   "Выключить звук": "Turn sound off",
   "Включить звук (M)": "Turn sound on (M)",
-  "Выключить звук (M)": "Turn sound off (M)"
+  "Выключить звук (M)": "Turn sound off (M)",
+  "Ещё раз «назад» — покинуть ремонт (прогресс задания сбросится).": "Tap back again — leave the repair (job progress will be reset)."
 }

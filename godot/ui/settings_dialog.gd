@@ -291,6 +291,11 @@ func _access_value(k: String) -> String:
 
 
 ## Подпись пункта для чтеца экрана (_access_label).
+## Подпись пункта доступности: на сенсорном — без «(F2)» (30.11, аудит, Б5).
+static func _access_name(k: String) -> String:
+	return "Озвучка" if k == "on" and UI.touch() else str(ACCESS_NAMES[k])
+
+
 func _access_label(k: String) -> String:
 	var on := Loc.t("включено") if _access_on(k) else Loc.t("выключено")
 	match k:
@@ -456,7 +461,8 @@ func _draw() -> void:
 				UI.draw_text(self, "%d%%" % vol_pct(float(Settings.vol[keys[i]])),
 					Vector2(P.position.x + 225 + (PH_VOL_W + 64 if ph else 230 + 56), y - 8), 16, UI.GREY if muted else UI.WHITE, false, 2)
 			var ny := P.position.y + (PH_VOL_Y + 3 * 72 + 48 if ph else 374)
-			UI.draw_text(self, Loc.t("M — быстро выключить / включить звук"), Vector2(x, ny), 13, UI.GREY)
+			if not UI.touch():                     # 30.11 (аудит, Б5): на сенсорном клавиш нет
+				UI.draw_text(self, Loc.t("M — быстро выключить / включить звук"), Vector2(x, ny), 13, UI.GREY)
 			UI.draw_text(self, Loc.t("За работой мелодия через минуту стихает до фона"), Vector2(x, ny + 18), 13, UI.GREY)
 		"graphics":
 			var ph := UI.phone()
@@ -464,8 +470,9 @@ func _draw() -> void:
 				UI.draw_text(self, Loc.t("Полный экран"), Vector2(x, P.position.y + (167 if ph else 205)), 17, UI.WHITE)
 			else:
 				UI.draw_text(self, Loc.t("Режим экрана"), Vector2(x, P.position.y + (167 if ph else 137)), 17, UI.WHITE)
-				UI.draw_text(self, Loc.t("F11 или Alt+Enter — переключить"), Vector2(P.position.x + 230,
-					P.position.y + (214 if ph else 172)), 12, UI.GREY)
+				if not UI.touch():                 # Б5
+					UI.draw_text(self, Loc.t("F11 или Alt+Enter — переключить"), Vector2(P.position.x + 230,
+						P.position.y + (214 if ph else 172)), 12, UI.GREY)
 			UI.draw_text(self, Loc.t("Свечение и частицы"), Vector2(x, P.position.y + (287 if ph else 329)), 17, UI.WHITE)
 		"access":
 			var last := 0.0
@@ -473,10 +480,10 @@ func _draw() -> void:
 				var r := _acc_rect(i)
 				if UI.phone():                    # телефон: подпись — до кнопки своего столбца
 					var lx := _acc_label_x(i)
-					UI.draw_text_w(self, Loc.t(ACCESS_NAMES[ACCESS_ROWS[i]]), Vector2(lx,
+					UI.draw_text_w(self, Loc.t(_access_name(ACCESS_ROWS[i])), Vector2(lx,
 						r.get_center().y - floorf(UI.line_height(16) / 2)), r.position.x - 10 - lx, 16, UI.WHITE)
 				else:
-					UI.draw_text(self, Loc.t(ACCESS_NAMES[ACCESS_ROWS[i]]), Vector2(x, r.get_center().y - floorf(UI.line_height(16) / 2)),
+					UI.draw_text(self, Loc.t(_access_name(ACCESS_ROWS[i])), Vector2(x, r.get_center().y - floorf(UI.line_height(16) / 2)),
 						16, UI.WHITE)
 				last = maxf(last, r.end.y)
 			var y0 := last + 6
