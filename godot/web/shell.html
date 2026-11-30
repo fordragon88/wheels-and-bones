@@ -316,13 +316,38 @@ html, body, #canvas { overscroll-behavior: none; }
     var a = new Uint8Array(b, 0, 12);
     return a[0] === 82 && a[1] === 73 && a[2] === 70 && a[3] === 70 && a[8] === 87 && a[9] === 69 && a[10] === 66 && a[11] === 80;
   }
+  // 30.11 (store_nols, WebKit): страница уходит (перезагрузка, переход) — загрузки кадров прерываем сами и новых не
+  // начинаем. Иначе WebKit обрывает их при уходе и пишет в консоль «Fetch API cannot load … due to access control
+  // checks» (pageerror), даже когда отказ обработан. Вернулись (bfcache, pageshow persisted) — качаем дальше.
+  net.acs = [];
+  net.leaving = false;
+  function leave(e) {
+    net.leaving = e && e.type === 'beforeunload' ? 'bu' : true;
+    net.acs.forEach(function (a) { try { a.abort(); } catch (x) {} });
+    // уход отменили (beforeunload без перехода) — через 3 с качаем дальше (прерванные — сбой файла, игра повторит)
+    if (net.leaving === 'bu') setTimeout(function () { if (net.leaving === 'bu') { net.leaving = false; pump(); } }, 3000);
+  }
+  window.addEventListener('pagehide', leave);
+  window.addEventListener('beforeunload', leave);
+  window.addEventListener('pageshow', function (e) { if (e.persisted && net.leaving) { net.leaving = false; pump(); } });
   function pump() {
-    while (net.active < net.max && net.want.length) {
+    while (!net.leaving && net.active < net.max && net.want.length) {
       var u = net.want.shift();
       net.active++;
-      var ac = window.AbortController ? new AbortController() : null;
-      var tm = setTimeout(function () { if (this) { net.timeouts++; this.abort(); } }.bind(ac), NET_TIMEOUT);
-      fetch(u, ac ? { signal: ac.signal } : undefined).then(function (r) {
+      // 30.11: у каждого запроса — свои контроллер и таймер (st). Раньше var tm был общим на вызов pump(): после
+      // возобновления (6 запросов за раз) завершившийся снимал таймер самого нового, а таймеры готовых срабатывали
+      // через 18 с (timeouts рос, зависший не прерывался)
+      var st = { ac: window.AbortController ? new AbortController() : null, tm: 0, end: false };
+      if (st.ac) net.acs.push(st.ac);
+      st.tm = setTimeout(function () { if (this.ac && !this.end) { net.timeouts++; this.ac.abort(); } }.bind(st), NET_TIMEOUT);
+      // 30.11 (store_nols, WebKit/Firefox): fetch может бросить СРАЗУ (страница уходит/перезагружается — «Fetch API
+      // cannot load … due to access control checks»). Раньше это вылетало из pump(), вызванного в последнем .then
+      // предыдущего запроса, — необработанный отказ промиса, ошибка в консоли. Теперь это обычный сбой файла (игра
+      // повторит его, если страница ещё жива), а цепочка кончается .catch — ни один отказ не остаётся без обработчика.
+      var req;
+      try { req = fetch(u, st.ac ? { signal: st.ac.signal } : undefined); }
+      catch (e) { req = Promise.reject(e); }
+      req.then(function (r) {
         if (!r.ok) { var e = new Error('HTTP ' + r.status); e.missing = r.status === 404 || r.status === 410; throw e; }
         return r.arrayBuffer();
       }).then(function (b) {
@@ -339,7 +364,11 @@ html, body, #canvas { overscroll-behavior: none; }
         // why: missing — 404/410 (файла нет, повторять незачем), bad — не WebP, net — сеть/обрыв/тайм-аут
         net.bufs[this] = null; net.fail++; net.why[this] = e && e.missing ? 'missing' : (e && e.bad ? 'bad' : 'net');
         net.done.push(this);
-      }.bind(u)).then(function () { clearTimeout(tm); net.active--; pump(); });
+      }.bind(u)).then(function () {
+        this.end = true; clearTimeout(this.tm); net.active--;
+        var i = this.ac ? net.acs.indexOf(this.ac) : -1; if (i >= 0) net.acs.splice(i, 1);
+        pump();
+      }.bind(st)).catch(function () {});
     }
   }
   window.wnbNet = {

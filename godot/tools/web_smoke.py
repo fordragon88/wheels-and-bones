@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 """Проверка браузерной Godot-версии в настоящем браузере (Playwright, Chromium) — по образцу art_tests/web_smoke.py.
+ЗВУК ГЛУШИТСЯ ДВУМЯ НЕЗАВИСИМЫМИ СЛОЯМИ (владелец в наушниках): в странице — MUTE_JS (элементы muted и громкость 0,
+WebAudio через усиление 0), в системе — сторож godot/tools/audio_guard.ps1 (глушит сессии браузеров Playwright в
+Windows). Сторож обязателен: запускать проверки только через этот файл, WNB_NO_AUDIO_GUARD=1 — не ставить.
 
   python godot/tools/web_smoke.py              — собрать (build_web.py), проверить, всё закрыть
   python godot/tools/web_smoke.py --no-build   — проверить готовую godot/build/web/
@@ -79,11 +82,25 @@ INIT_JS = """
 # WebAudio (Godot: эффекты, фоновые петли) — всё, что подключается к выходу контекста, идёт через усиление 0.
 MUTE_JS = """
 (() => {
+  // 30.11: элемент — muted И громкость 0 (WebKit для Windows звучал при muted). Странице громкость видна такой, какую она
+  // поставила (тень), на деле — 0; play/load/конструктор Audio — сразу muted и 0; MediaController (WebKit) — тоже.
   try {
-    const mp = HTMLMediaElement.prototype, md = Object.getOwnPropertyDescriptor(mp, 'muted'), play = mp.play;
-    mp.play = function () { try { md.set.call(this, true); } catch (e) {} return play.apply(this, arguments); };
+    const mp = HTMLMediaElement.prototype, md = Object.getOwnPropertyDescriptor(mp, 'muted'),
+          vd = Object.getOwnPropertyDescriptor(mp, 'volume'), play = mp.play, load = mp.load, shadow = new WeakMap();
+    const hush = (el) => { try { md.set.call(el, true); } catch (e) {} try { vd.set.call(el, 0); } catch (e) {} };
+    mp.play = function () { hush(this); return play.apply(this, arguments); };
+    mp.load = function () { hush(this); return load.apply(this, arguments); };
     Object.defineProperty(mp, 'muted', { configurable: true, get() { return md.get.call(this); },
                                          set(v) { md.set.call(this, true); } });
+    Object.defineProperty(mp, 'volume', { configurable: true,
+      get() { return shadow.has(this) ? shadow.get(this) : vd.get.call(this); },
+      set(v) { shadow.set(this, Math.max(0, Math.min(1, +v || 0))); vd.set.call(this, 0); } });
+    const A = window.Audio;
+    if (A) { const W = function (...a) { const el = new A(...a); hush(el); return el; }; W.prototype = A.prototype; window.Audio = W; }
+    document.addEventListener('play', (e) => { if (e.target instanceof HTMLMediaElement) hush(e.target); }, true);
+    if (window.MediaController) { const cp = MediaController.prototype, cm = Object.getOwnPropertyDescriptor(cp, 'muted');
+      if (cm && cm.set) Object.defineProperty(cp, 'muted', { configurable: true, get() { return cm.get.call(this); },
+                                                             set(v) { cm.set.call(this, true); } }); }
   } catch (e) {}
   try {
     const conn = AudioNode.prototype.connect, gains = new WeakMap();
@@ -2337,6 +2354,61 @@ async def sc_netfail(b):
                       "кадры коляски при 6 зависших запросах", 45)
     check(bool(st), f"net: 6 зависших запросов не мешают кадрам коляски ({frames_of(st, 'tt:chair_basic.png')}, "
                     f"тайм-аутов страницы {st.get('net', {}).get('timeouts')})")
+    await p.ctx.close()
+
+    # 30.11: зависает ОДИН запрос (первый 00.webp Барти), остальные отвечают. Раньше таймер у всех запросов был общий
+    # (var tm в цикле pump): завершившийся запрос снимал таймер самого нового, зависший не прерывался до конца сеанса, а
+    # таймеры готовых запросов через 18 с всё равно срабатывали — timeouts в статистике рос от каждого из них
+    hang1 = {"n": 0, "req": 0}
+
+    async def hang_one(r, path):
+        if "hang6b=" in r.request.url:                 # второй случай (ниже): зависает только последний из шести
+            if "hang6b=5" not in r.request.url:
+                return False
+            await asyncio.sleep(60)
+            try:
+                await r.abort()
+            except Exception:
+                pass
+            return True
+        if path.endswith("/frames/anim/barty_wave/00.webp"):
+            hang1["req"] += 1
+            if hang1["n"] == 0:
+                hang1["n"] += 1
+                await asyncio.sleep(60)
+                try:
+                    await r.abort()
+                except Exception:
+                    pass
+                return True
+        return False
+    p = await new_page(b, "net_hang1", legacy=SKIP_SEED, hook=hang_one)
+    p.allow += ["Frames: кадры", "at: push_warning", "net::"]
+    await p.boot()
+    # тайм-аут страницы 18 с (NET_TIMEOUT) + повтор файла игрой; 45 с — с запасом, но меньше 60 с «висения»
+    st = await p.wait(lambda s: (frames_of(s, "loop:barty_wave") or [0, 1])[0] == 36,
+                      "Барти при одном зависшем запросе", 45, quiet=True)
+    await p.pg.wait_for_timeout(2000)
+    st = await p.state()
+    net = st.get("net", {})
+    check(hang1["n"] == 1 and hang1["req"] >= 2 and (frames_of(st, "loop:barty_wave") or [0, 1])[0] == 36
+          and net.get("timeouts") == 1 and net.get("active") == 0,
+          f"net: один зависший запрос прерван своим таймером и повторён, тайм-аутов страницы ровно 1 "
+          f"(timeouts={net.get('timeouts')}, active={net.get('active')}, запросов 00.webp {hang1['req']}, "
+          f"Барти {frames_of(st, 'loop:barty_wave')})")
+
+    # Шесть запросов, начатых ОДНИМ вызовом pump(): так бывает после отменённого ухода (beforeunload без перехода —
+    # через 3 с качаем всё накопленное) или возврата из bfcache. Раньше у них был общий таймер (var tm в цикле): каждый
+    # завершившийся снимал таймер последнего — последний, зависший, не прерывался (место загрузки занято до конца
+    # сеанса), а таймеры пяти готовых через 18 с срабатывали впустую (timeouts += 5)
+    t_before = json.loads(await p.pg.evaluate("wnbNet.stats()")).get("timeouts")
+    await p.pg.evaluate("(()=>{window.dispatchEvent(new Event('beforeunload')); for (let k = 0; k < 6; k++) "
+                        "wnbNet.get('frames/anim/barty_wave/0' + k + '.webp?hang6b=' + k);})()")
+    await p.pg.wait_for_timeout(3000 + 18000 + 4000)   # возобновление через 3 с + NET_TIMEOUT + запас
+    ns = json.loads(await p.pg.evaluate("wnbNet.stats()"))
+    check(t_before == 1 and ns.get("timeouts") == 2 and ns.get("active") == 0,
+          f"net: шесть запросов одного вызова pump, один завис — прерван своим таймером, готовые не считаются "
+          f"тайм-аутами (тайм-аутов было {t_before}, стало {ns.get('timeouts')}, ждём 2; в пути {ns.get('active')}, ждём 0)")
     await p.ctx.close()
 
     async def garbage(r, path):
@@ -4768,6 +4840,9 @@ SCENARIOS = {"boot": sc_boot, "play": sc_play, "links": sc_links, "migrate": sc_
              "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "headmsg": sc_headmsg, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
              "embed": sc_embed}
 TIMEOUT = {"screens": 5400, "phonetext": 7200, "embed": 1800,            # все экраны × 4 прохода — долго
+           # a11y — 7 загрузок игры подряд (calm, kb_order, 4 × calm_*, перезагрузка): под нагрузкой (Firefox, 29.11)
+           # не уложились в 600 с (TimeoutError на calm_unset); проверки те же, ждём дольше
+           "a11y": 1200,
            "bg": 2 * float(os.environ.get("WNB_BG_SECS", "70")) + 480}   # два раза «в фоне» + задание
 
 
