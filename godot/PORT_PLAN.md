@@ -699,6 +699,10 @@ Playwright 1.61: Firefox 151 (`firefox-1532`), WebKit 26.5 (`webkit-2311`). **We
 - **Без звука:** у Firefox и WebKit нет `--mute-audio`. Firefox — `firefox_user_prefs` `media.volume_scale: "0.0"`; в обоих —
   init-скрипт `MUTE_JS` до скриптов страницы: `<audio>` — muted при каждом `play()` и при попытке снять, всё WebAudio,
   что подключается к выходу контекста, — через усиление 0.
+  **С 30.11 — второй слой, системный:** `MUTE_JS` в WebKit оказался обходимым (владелец услышал музыку в наушниках),
+  поэтому `web_smoke.py` сам запускает `godot/tools/audio_guard.ps1` — сторож глушит в Windows звуковые сессии
+  процессов Playwright и в конце прогона пишет «Сторож звука: заглушено сессий … — N». Браузеры проверок запускать
+  только через `web_smoke.py`; `WNB_NO_AUDIO_GUARD` не ставить; mute с тестового WebKit в Windows не снимать.
 - **Пропускается («пропущено: только Chromium»):** `perf`, `prof`, `screens`, `bg` — нужен CDP (замедление процессора,
   `Page.setWebLifecycleState`).
 - **Замены без CDP:** экран телефона (`screen.width/height`, `screen.orientation.type`) — подменой (`SCREEN_JS`, `orient`);
