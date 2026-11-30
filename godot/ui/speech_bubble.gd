@@ -16,6 +16,9 @@ var bottom: float = 572.0                 # CLIENT: нижняя граница 
 var top_y: float = 584.0                  # MENTOR: верх пузыря
 var job: Dictionary = {}                  # MENTOR: чей портрет у реплики клиента
 var col: Rect2 = Rect2()                  # MENTOR: узкий пузырь в правой колонке (ремонт); пусто — внизу
+# MENTOR, телефон (1.12, R2): место рамки между «+ / −» и списком деталей (x, верх, ширина, наибольшая
+# высота) — туда переезжает реплика, которая не помещается в колонку целиком; пусто — не переезжает
+var alt: Rect2 = Rect2()
 # MENTOR, телефон, про-задание 13–16 шагов: пузырь в левой колонке под большим портретом (x, y, ширина, наибольшая
 # высота), без своего портрета; высота — по реплике
 var side: Rect2 = Rect2()
@@ -69,7 +72,7 @@ func _process(dt: float) -> void:
 	var typed_all: bool = Settings.a11y.get("instant", false) or (typing != "" and tl.contains(typing)
 		and (t - float(_typing[1])) * cps >= typing.length() + 1)
 	var anim := on and (t - t0 < 0.4 or not typed_all)
-	var sig := [line, on, bottom, top_y, col, t if anim else 0.0]
+	var sig := [line, on, bottom, top_y, col, alt, t if anim else 0.0]
 	if sig != _sig:
 		_sig = sig
 		queue_redraw()
@@ -255,7 +258,10 @@ func _draw_spk() -> void:
 	if kind != Kind.MENTOR or not shown() or side.size != Vector2.ZERO:   # side: без портрета (имя — в начале реплики)
 		return
 	if col.size != Vector2.ZERO:
-		if col_portrait():
+		var lay := col_layout()
+		if bool(lay[5]):                       # 1.12 (R2): переехал к «+ / −» — портрет в рамке слева вверху
+			_draw_speaker(speaker_img(line), Rect2(alt.position + Vector2(6, 6), Vector2(46, 56)))
+		elif bool(lay[4]):
 			_draw_speaker(speaker_img(line), Rect2(col.position + Vector2(6, 6), Vector2(46, 56)))
 	else:
 		_draw_speaker(speaker_img(line), Rect2(24, top_y, 90, 110))
@@ -270,9 +276,9 @@ func col_portrait() -> bool:
 	return col.size.y >= COL_PORTRAIT_H
 
 
-## Раскладка узкого пузыря: [x текста, ширина, кегль, строк не больше (0 — без ограничения)]. Без портрета —
-## текст во всю ширину, кегль 15 → 10, строки — сколько входит по высоте (последняя с «…»; целиком — озвучка).
-func col_layout() -> Array:
+## Раскладка узкого пузыря (как до 1.12): [x текста, ширина, кегль, строк не больше (0 — без ограничения)]. Без
+## портрета — текст во всю ширину, кегль 15 → 10, строки — сколько входит по высоте.
+func _col_base() -> Array:
 	var text := Loc.t(line)
 	var por := col_portrait()
 	var x := 60.0 if por else 10.0
@@ -285,24 +291,161 @@ func col_layout() -> Array:
 			break
 	var cap := 0 if por else maxi(1, int((col.size.y - 8 + 2) / (UI.line_height(sz) + 2)))
 	# 30.11: с портретом не помещается и кеглем 12 (телефон, 150 %, длинная реплика) — строки сверх высоты не рисуем
-	# (раньше последняя строка выходила за рамку; целиком реплику читает озвучка)
 	if por and UI.wrap_lines(text, tw, sz).size() * (UI.line_height(sz) + 2) > col.size.y - 16:
 		cap = maxi(1, int((col.size.y - 16 + 2) / (UI.line_height(sz) + 2)))
 	return [x, tw, sz, cap]
+
+
+## Раскладка узкого пузыря: [x текста, ширина, кегль (дробный: px / множитель), строк не больше (0 — все), с портретом,
+## переехал к «+ / −» (телефон)].
+## 1.12 (внешняя проверка R2; владелец утвердил по эскизам tools/barty_bubble_mock/): реплика наставника — ВСЯ.
+##   Помещается целиком по прежней раскладке (_col_base) — всё как было.
+##   Телефон, не помещается — пузырь в колонке не рисуется, Барти «переезжает» в рамку между кнопками «+ / −» и
+##   списком деталей (alt ставит job.gd mentor_alt; раскладка — alt_layout).
+##   Компьютер — тот же вид, кегль мельче в настоящих px экрана до дна плашки шапки (Toast.ZONE_FLOOR_PX, 11 px;
+##   множитель Toast._k(), как Toast.zone_layout). Не вошло и на дне — как было (строки сверх высоты не рисуются;
+##   озвучка — целиком), такие случаи перечисляет selftest barty.
+func col_layout() -> Array:
+	var key := [line, col, alt, Loc.code, Settings.text_k(), Settings.easy_font(), UI.phone()]
+	if key == _col_key:
+		return _col_lay
+	_col_key = key
+	_col_lay = _col_fit()
+	return _col_lay
+
+
+var _col_key: Array = []
+var _col_lay: Array = []
+
+
+func _col_fit() -> Array:
+	var b := _col_base()
+	var text := Loc.t(line)
+	var por := col_portrait()
+	var n := UI.wrap_lines(text, b[1], b[2]).size()
+	if int(b[3]) == 0 or n <= int(b[3]):
+		return b + [por, false]
+	if UI.phone():
+		return b + [por, alt.size.x > 0.0]
+	var k := Toast._k()
+	for p in range(UI.fs(b[2]) - 1, Toast.ZONE_FLOOR_PX - 1, -1):
+		var sz := p / k
+		if UI.wrap_lines(text, b[1], sz).size() * (UI.line_height(sz) + 2) <= col.size.y - (16 if por else 8):
+			return [b[0], b[1], sz, 0, por, false]
+	return b + [por, false]
+
+
+## Реплика обрезана (строки сверх высоты не рисуются) — для проверок.
+func col_cut() -> bool:
+	if col.size == Vector2.ZERO or not shown():
+		return false
+	var lay := col_layout()
+	if bool(lay[5]):
+		return not bool(alt_layout()[3])
+	return int(lay[3]) > 0 and UI.wrap_lines(Loc.t(line), lay[1], lay[2]).size() > int(lay[3])
+
+
+## Реплика переехала к «+ / −» (телефон).
+func moved() -> bool:
+	return col.size != Vector2.ZERO and shown() and bool(col_layout()[5])
+
+
+## Рамка у «+ / −» (телефон, 1.12): [прямоугольник рамки, кегль, строки, вошло ли целиком]. Портрет 46×56 слева вверху
+## (как в колонке), строки рядом с ним — уже, ниже портрета — во всю ширину; кегль наставника 15 (с размером текста
+## игрока), не входит по высоте alt — мельче в настоящих px до Toast.ZONE_FLOOR_PX (11). Высота — по тексту.
+const ALT_POR_BOTTOM := 62.0              # низ портрета от верха рамки (6 + 56)
+
+
+func alt_layout() -> Array:
+	var key := [line, alt, Loc.code, Settings.text_k(), Settings.easy_font()]
+	if key == _alt_key:
+		return _alt_lay
+	_alt_key = key
+	var text := Loc.t(line)
+	var w := alt.size.x
+	var k := Toast._k()
+	var sizes: Array = [15.0]
+	for p in range(UI.fs(15) - 1, Toast.ZONE_FLOOR_PX - 1, -1):
+		sizes.append(p / k)
+	var ls: PackedStringArray = []
+	var sz: float = sizes[-1]
+	for s: float in sizes:
+		sz = s
+		ls = alt_lines(text, s, w)
+		if alt_h(ls, s) <= alt.size.y + 0.01:
+			_alt_lay = [Rect2(alt.position, Vector2(w, alt_h(ls, s))), s, ls, true]
+			return _alt_lay
+	_alt_lay = [Rect2(alt.position, Vector2(w, alt.size.y)), sz, ls, false]
+	return _alt_lay
+
+
+var _alt_key: Array = []
+var _alt_lay: Array = []
+
+
+static func alt_h(ls: PackedStringArray, sz: float) -> float:
+	return maxf(ALT_POR_BOTTOM + 6.0, ls.size() * (UI.line_height(sz) + 2) - 2 + 16.0)
+
+
+## Строки рамки: те, что начинаются выше низа портрета, — шириной w − 70 (правее портрета), остальные — w − 20.
+static func alt_lines(text: String, sz: float, w: float) -> PackedStringArray:
+	var lh := UI.line_height(sz) + 2
+	var nar := UI.wrap_lines(text, w - 70.0, sz)
+	var kk := 0
+	while 8.0 + kk * lh < ALT_POR_BOTTOM:
+		kk += 1
+	if nar.size() <= kk:
+		return nar
+	var at := 0
+	for i in kk:
+		var f := text.find(nar[i], at)
+		if f < 0:
+			return nar
+		at = f + nar[i].length()
+	var out := nar.slice(0, kk)
+	out.append_array(UI.wrap_lines(text.substr(at).strip_edges(), w - 20.0, sz))
+	return out
+
+
+func _draw_mentor_alt() -> void:
+	var lay := alt_layout()
+	var box: Rect2 = lay[0]
+	var sz: float = lay[1]
+	var ls: PackedStringArray = lay[2]
+	draw_rect(box, Color8(24, 30, 36, 220))
+	UI.draw_round_rect(self, box, Color(0, 0, 0, 0), UI.CYAN, 2, 8)
+	var text := Loc.t(line)
+	var left := typed(text, 90)
+	var lh := UI.line_height(sz) + 2
+	var y := box.position.y + 8.0
+	for i in ls.size():
+		if left <= 0 or y + lh - 2 > box.end.y - 4:
+			break
+		var ln := ls[i]
+		var x := box.position.x + (60.0 if 8.0 + i * lh < ALT_POR_BOTTOM else 10.0)
+		UI.draw_text(self, ln.left(left), Vector2(x, y), sz, UI.GHOST)
+		left -= ln.length() + 1
+		y += lh
 
 
 ## Узкий пузырь наставника в правой колонке (ремонт): портрет 46×56 и текст рядом.
 func _draw_mentor_col() -> void:
 	var text := Loc.t(line)
 	var lay := col_layout()
+	if bool(lay[5]):                         # телефон, не помещается — рамка у «+ / −», колонка пуста
+		_draw_mentor_alt()
+		return
 	var tw: float = lay[1]
-	var sz: int = lay[2]
+	var sz: float = lay[2]
+	var por: bool = lay[4]
 	var box := col
-	if UI.phone() and col_portrait():        # телефон (21.11): поле по высоте реплики (не меньше портрета), остаток пуст
-		var th := UI.wrap_lines(text, tw, sz).size() * (UI.line_height(sz) + 2) + 16
+	var n := UI.wrap_lines(text, tw, sz).size()
+	if int(lay[3]) > 0:
+		n = mini(n, int(lay[3]))
+	if UI.phone() and por:                   # телефон (21.11): поле по высоте реплики (не меньше портрета), остаток пуст
+		var th := n * (UI.line_height(sz) + 2) + 16
 		box.size.y = clampf(th, minf(72.0, col.size.y), col.size.y)
 	draw_rect(box, Color8(24, 30, 36, 220))
 	UI.draw_round_rect(self, box, Color(0, 0, 0, 0), UI.CYAN, 2, 8)
-	var top := 8.0 if col_portrait() else maxf(1.0, (col.size.y - mini(int(lay[3]), UI.wrap_lines(text, tw, sz).size())
-		* (UI.line_height(sz) + 2) + 2) / 2.0)
+	var top := 8.0 if por else maxf(1.0, (col.size.y - n * (UI.line_height(sz) + 2) + 2) / 2.0)
 	UI.draw_wrapped(self, text, col.position + Vector2(lay[0], top), tw, sz, UI.GHOST, false, 2, typed(text, 90), lay[3])

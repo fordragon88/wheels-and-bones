@@ -11,7 +11,8 @@
                                                  подпапка rehearsal/: commit, push, ждать Pages, живые проверки
   python godot/tools/release_web.py deploy --dry-run         — что изменится на основном сайте (файлы, размер)
   python godot/tools/release_web.py deploy --owner-approved  — ВЫКЛАДКА на основной сайт (только по команде владельца)
-  python godot/tools/release_web.py rollback --dry-run        — к какому коммиту сайта вернёмся
+  python godot/tools/release_web.py rollback --dry-run        — к какому коммиту сайта вернёмся (без сети и без
+                                                                записи в .git; --fetch — сначала git fetch)
   python godot/tools/release_web.py rollback --owner-approved — ОТКАТ основного сайта к состоянию до выпуска
 
 Дерево сайта (site_main):
@@ -89,8 +90,9 @@ def main_url():
 
 
 def git(repo, *args, check=True, capture=True):
+    # GIT_OPTIONAL_LOCKS=0: чтение (status) не переписывает .git/index — планы и --dry-run в клонах ничего не меняют
     r = subprocess.run(["git", "-C", repo] + GIT_ID + list(args), capture_output=capture, text=True,
-                       encoding="utf-8", errors="replace")
+                       encoding="utf-8", errors="replace", env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
     if check and r.returncode != 0:
         raise SystemExit(f"git {' '.join(args)}: {(r.stderr or r.stdout or '').strip()[:500]}")
     return (r.stdout or "").strip()
@@ -241,16 +243,28 @@ def embed_claim():
     return int(m.group(1)) if m else None
 
 
+# Всё, из чего собирается Godot-сборка (пути от корня worktree):
+#   godot/                   — код, сцены, i18n, web/shell.html, export_presets.cfg, инструменты сборки;
+#   assets/                  — sync_content.py → godot/content: data/*.json, lang_en.json, картинки, музыка, шрифты,
+#                              turntable/, anim/ (кадры);
+#   game.py                  — sync_content.py: проезд героев (ride.json), звуки, game_consts.json, talk.json;
+#   build_web.py             — тег счётчика посещений (build_web.counter_tag);
+#   art_tests/web_splash.jpg — заставка загрузки.
+BUILD_INPUTS = ["godot", "assets", "game.py", "build_web.py", "art_tests/web_splash.jpg"]
+
+
 def code_dirty():
-    """Незакоммиченные правки в godot/ (кроме заметок .md) — сборка была бы не из того, что в истории."""
-    out = git(ROOT, "status", "--porcelain", "--", "godot")
-    return [ln[3:] for ln in out.splitlines() if not ln.rstrip().endswith(".md")]
+    """Незакоммиченные правки во входах сборки (кроме заметок .md) — сборка была бы не из того, что в истории."""
+    # имена без префикса статуса (git() обрезает пробелы вывода — «status --porcelain» терял бы первую букву)
+    out = git(ROOT, "diff", "--name-only", "HEAD", "--", *BUILD_INPUTS) + "\n" + \
+        git(ROOT, "ls-files", "--others", "--exclude-standard", "--", *BUILD_INPUTS)
+    return sorted(set(ln for ln in out.splitlines() if ln and not ln.rstrip('"').endswith(".md")))
 
 
 def code_changed_since(commit):
-    """Файлы godot/ (кроме .md), изменённые после сборки site_main: коммиты после commit и незакоммиченное."""
-    out = git(ROOT, "diff", "--name-only", commit, "HEAD", "--", "godot")
-    return sorted(set([ln for ln in out.splitlines() if ln and not ln.endswith(".md")] + code_dirty()))
+    """Входы сборки (кроме .md), изменённые после сборки site_main: коммиты после commit и незакоммиченное."""
+    out = git(ROOT, "diff", "--name-only", commit, "HEAD", "--", *BUILD_INPUTS)
+    return sorted(set([ln for ln in out.splitlines() if ln and not ln.rstrip('"').endswith(".md")] + code_dirty()))
 
 
 def cmd_stage(a):
@@ -587,17 +601,19 @@ def plan_deploy():
 
 
 def deploy_blockers(man):
-    """Почему выкладывать нельзя: проверка check не пройдена для этого дерева, или код изменился после stage."""
+    """Почему выкладывать нельзя: проверка check не пройдена для этого дерева, или входы сборки (код godot/, данные
+    assets/, game.py …: BUILD_INPUTS) изменились после stage."""
     out = []
     ck = man.get("check") or {}
     if not ck.get("ok"):
         out.append("нет пройденной проверки этого дерева (python godot/tools/release_web.py check): "
                    + ck.get("line", "check не запускался") + (" — только Godot, без classic/" if ck.get("godot_only") else ""))
     if man.get("dirty"):
-        out.append(f"site_main собран с незакоммиченными правками в godot/: {man['dirty'][:5]}")
+        out.append(f"site_main собран с незакоммиченными правками: {man['dirty'][:5]}")
     ch = code_changed_since(man["godot_commit"])
     if ch:
-        out.append(f"код в godot/ изменился после stage ({man['godot_commit']}): {ch[:5]}{' …' if len(ch) > 5 else ''}")
+        out.append(f"входы сборки (код, данные игры) изменились после stage ({man['godot_commit']}): "
+                   f"{ch[:5]}{' …' if len(ch) > 5 else ''}")
     return out
 
 
@@ -650,14 +666,16 @@ def cmd_deploy(a):
     git(MAIN_DIR, "commit", "-q", "-m", f"Godot-версия в корне, pygame — в {CLASSIC}/ (release_web.py; godot-port "
                                        f"{man['godot_commit']}, {man['pack']})")
     new = git(MAIN_DIR, "rev-parse", "HEAD")
-    entries = json.load(open(RELEASE_LOG, encoding="utf-8")) if os.path.exists(RELEASE_LOG) else []
-    entries.append({"time": time.strftime("%Y-%m-%d %H:%M"), "before": head, "after": new, "pack": man["pack"]})
-    json.dump(entries, open(RELEASE_LOG, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    entry = {"time": time.strftime("%Y-%m-%d %H:%M"), "before": head, "after": new, "pack": man["pack"]}
     try:
         git(MAIN_DIR, "push", "-q", capture=False)
     except SystemExit:
-        raise SystemExit(f"push не прошёл: сайт НЕ изменён, коммит {new[:8]} остался только в {MAIN_DIR}. Повторить "
-                         f"отправку: git -C {MAIN_DIR} push ; отменить: git -C {MAIN_DIR} reset --hard {head[:8]}")
+        # запись — с отметкой «не отправлен»: rollback по ней (и по git) уберёт коммит из клона, ничего не отправляя
+        release_log_add(dict(entry, pushed=False))
+        raise SystemExit(f"push не прошёл: сайт НЕ изменён, коммит {new[:8]} остался только в {MAIN_DIR} (в журнале "
+                         f"выпусков — «не отправлен»). Повторить отправку: git -C {MAIN_DIR} push ; убрать его из клона, "
+                         f"ничего не отправляя на GitHub: python godot/tools/release_web.py rollback --owner-approved")
+    release_log_add(dict(entry, pushed=True))
     log(f"   push {new[:8]} (до выпуска было {head[:8]})")
     t = Tally()
     url = main_url()
@@ -673,28 +691,75 @@ def cmd_deploy(a):
     return 1 if t.fail else 0
 
 
+RELEASE_SUBJ = "Godot-версия в корне"        # начало сообщения коммита выпуска (cmd_deploy)
+ROLLBACK_SUBJ = "Откат сайта к"              # начало сообщения коммита отката (cmd_rollback)
+
+
+def release_log_load():
+    return json.load(open(RELEASE_LOG, encoding="utf-8")) if os.path.exists(RELEASE_LOG) else []
+
+
+def release_log_save(entries):
+    json.dump(entries, open(RELEASE_LOG, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+def release_log_add(entry):
+    """Журнал выпусков: запись — только после попытки push, с отметкой pushed (True — ушёл на GitHub)."""
+    release_log_save(release_log_load() + [entry])
+
+
 def rollback_target(a):
     if a.to:
         return git(MAIN_DIR, "rev-parse", a.to)
-    if os.path.exists(RELEASE_LOG):
-        entries = json.load(open(RELEASE_LOG, encoding="utf-8"))
-        if entries:
-            return entries[-1]["before"]
+    # выпуски, убранные из клона откатом до отправки (dropped), — не выпуски: сайт ими не менялся
+    entries = [e for e in release_log_load() if not e.get("dropped")]
+    if entries:
+        return entries[-1]["before"]
     # журнала нет (выкладка с другой машины) — коммит перед последним выпуском release_web.py
     out = git(MAIN_DIR, "log", "--format=%H %s", "-200")
     for ln in out.splitlines():
         h, s = ln.split(" ", 1)
-        if s.startswith("Godot-версия в корне"):
+        if s.startswith(RELEASE_SUBJ):
             return git(MAIN_DIR, "rev-parse", h + "^")
     raise SystemExit("не нашёл выпуск Godot в истории web_deploy — укажи --to <коммит>")
 
 
-def ahead_of_origin(repo):
-    """Сколько локальных коммитов ещё не на GitHub (остаются после неудачного push)."""
-    git(repo, "fetch", "-q", "origin", check=False)
+def origin_state(repo):
+    """Клон против GitHub ПО ПОСЛЕДНИМ СВЕДЕНИЯМ клона (origin/<ветка>; сам ничего не скачивает — git fetch делает
+    вызывающий, когда нужно): (origin/<ветка> или None, неотправленные коммиты [(хэш, сообщение)] от старых к новым,
+    сколько коммитов GitHub впереди клона)."""
     br = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
-    out = git(repo, "rev-list", "--count", f"origin/{br}..HEAD", check=False)
-    return int(out) if out.isdigit() else 0
+    up = f"origin/{br}"
+    if not git(repo, "rev-parse", "-q", "--verify", up + "^{commit}", check=False):
+        return None, [], 0
+    out = git(repo, "log", "--reverse", "--format=%H %s", f"{up}..HEAD")
+    ahead = [tuple((ln + " ").split(" ", 1)) for ln in out.splitlines() if ln]
+    ahead = [(h, s.strip()) for h, s in ahead]
+    behind = git(repo, "rev-list", "--count", f"HEAD..{up}", check=False)
+    return up, ahead, int(behind) if behind.isdigit() else 0
+
+
+def ahead_of_origin(repo, fetch=True):
+    """Сколько локальных коммитов ещё не на GitHub (остаются после неудачного push). fetch=True — сначала git fetch."""
+    if fetch:
+        git(repo, "fetch", "-q", "origin", check=False)
+    return len(origin_state(repo)[1])
+
+
+def godot_page_files(html):
+    """Файлы движка и пакета, которые качает Godot-страница (из GODOT_CONFIG): [.js, .wasm, .pck]; [] — не нашёл."""
+    m = re.search(r"const GODOT_CONFIG = (\{.*?\});", html)
+    try:
+        cfg = json.loads(m.group(1)) if m else {}
+    except ValueError:
+        cfg = {}
+    exe, pack = cfg.get("executable"), cfg.get("mainPack")
+    return [exe + ".js", exe + ".wasm", pack] if exe and pack else []
+
+
+def tree_has(repo, rev, path):
+    return subprocess.run(["git", "-C", repo, "cat-file", "-e", f"{rev}:{path}"], capture_output=True,
+                          env=dict(os.environ, GIT_OPTIONAL_LOCKS="0")).returncode == 0
 
 
 def page_kind(html):
@@ -723,32 +788,79 @@ def wait_live_page(url, want_html, timeout=900):
 
 def cmd_rollback(a):
     head = main_head_clean()
+    real = a.owner_approved and not a.dry_run
     try:
         target = rollback_target(a)
     except SystemExit as e:
-        if a.owner_approved and not a.dry_run:
+        if real:
             raise
         log(f"{e}\nВыпуска Godot на основном сайте ещё не было. Если выложить сейчас (deploy --owner-approved), откат "
             f"вернёт сайт к нынешнему коммиту web_deploy: "
             f"{git(MAIN_DIR, 'log', '-1', '--format=%h %ad %s', '--date=format:%Y-%m-%d %H:%M', head)}")
         return 0
+    # сеть и .git: настоящий откат сверяется с GitHub (git fetch); план (--dry-run, без флага) — только по сведениям
+    # клона, без сети и без записи в .git; --fetch — явно обновить их и для плана
+    if real or getattr(a, "fetch", False):
+        r = subprocess.run(["git", "-C", MAIN_DIR, "fetch", "-q", "origin"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        if r.returncode:
+            log(f"   ! git fetch не прошёл ({(r.stderr or '').strip()[:200]}) — ниже по последним сведениям клона")
+    up, ahead, behind = origin_state(MAIN_DIR)
+    unsent_release = [h for h, s in ahead if s.startswith(RELEASE_SUBJ)]
+    foreign = [f"{h[:8]} {s}" for h, s in ahead if not (s.startswith(RELEASE_SUBJ) or s.startswith(ROLLBACK_SUBJ))]
+    # неотправленный выпуск сайт не менял: откат считается от того, что на GitHub, а сам выпуск убирается из клона
+    base = git(MAIN_DIR, "rev-parse", up) if unsent_release else head
     tlog = git(MAIN_DIR, "log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M", target)
-    stat = git(MAIN_DIR, "diff", "--shortstat", "HEAD", target)
-    kind = page_kind(git(MAIN_DIR, "show", f"{target}:index.html", check=False))
-    ahead = ahead_of_origin(MAIN_DIR)
+    stat = git(MAIN_DIR, "diff", "--shortstat", base, target)
+    target_html = git(MAIN_DIR, "show", f"{target}:index.html", check=False)
+    kind = page_kind(target_html)
+    missing = []
+    if kind == "Godot":                                   # Godot-сборка без своих .wasm/.pck — откат к битому сайту
+        files = godot_page_files(target_html)
+        missing = [n for n in files if not tree_has(MAIN_DIR, target, n)] if files else ["GODOT_CONFIG в index.html"]
     log(f"ОТКАТ основного сайта {main_url()}: сейчас {head[:8]}, вернём дерево коммита {tlog}")
     log(f"   в этом коммите в корне сайта — {kind}-версия" + ("" if kind == "pygame" else
         " (это НЕ pygame: откат идёт к состоянию перед ПОСЛЕДНИМ выпуском; к pygame — rollback --to <коммит pygame>)"))
     log(f"   изменения: {stat or 'нет — дерево уже такое'}; история не переписывается (новый коммит «Откат…», push в "
         f"{MAIN_REPO})")
-    if ahead:
-        log(f"   в клоне {ahead} коммит(ов), которых ещё нет на GitHub (прошлый push не прошёл) — они будут отправлены")
+    if not (real or getattr(a, "fetch", False)):
+        log("   сведения о GitHub — из клона, без git fetch (сеть и .git не трогаются; обновить: --fetch)")
+    if up is None:
+        log("   ! в клоне нет origin/<ветка> — не с чем сверить, что уже на GitHub")
+    if unsent_release:
+        log(f"   выпуск {unsent_release[-1][:8]} так и не ушёл на GitHub (push не прошёл) — сайт им не изменён: откат "
+            f"уберёт его из клона (git reset --hard {up}: только локально, на GitHub ничего не уйдёт)")
+    elif ahead:
+        log(f"   в клоне {len(ahead)} коммит(ов) отката, которых ещё нет на GitHub (прошлый push не прошёл) — "
+            f"они будут отправлены")
+    if foreign:
+        log(f"   ! в клоне неотправленные коммиты не от release_web.py: {foreign[:3]} — откат их не тронет и не "
+            f"отправит; сначала разобраться вручную")
+    if behind:
+        log(f"   ! на GitHub {behind} коммит(ов), которых нет в клоне — сначала git -C {MAIN_DIR} pull --ff-only")
+    if missing:
+        log(f"   ! в коммите {target[:8]} нет файлов, которые качает его страница: {missing} — откат к нему сломал бы "
+            f"сайт; укажи другой: rollback --to <коммит>")
     if not (a.dry_run or a.owner_approved):
         log("rollback меняет ОСНОВНОЙ сайт. Только по команде владельца: --owner-approved; посмотреть: --dry-run.")
         return 2
     if a.dry_run:
         log("--dry-run: ничего не изменено.")
         return 0
+    if foreign or behind or missing:
+        raise SystemExit("откат остановлен, основной сайт и клон не тронуты (причины — выше)")
+    if unsent_release:
+        git(MAIN_DIR, "reset", "-q", "--hard", up)
+        dropped = {h for h, _ in ahead}
+        entries = release_log_load()
+        for e in entries:
+            if e.get("after") in dropped:
+                e.update(pushed=False, dropped=time.strftime("%Y-%m-%d %H:%M"))
+        if entries:
+            release_log_save(entries)
+        log(f"   неотправленный выпуск убран из клона: {head[:8]} → {git(MAIN_DIR, 'rev-parse', '--short', 'HEAD')} "
+            f"(= GitHub)")
+        head, ahead = git(MAIN_DIR, "rev-parse", "HEAD"), []
     if not stat and not ahead:
         log("Дерево уже такое, и на GitHub всё отправлено — делать нечего.")
         return 0
@@ -768,9 +880,13 @@ def cmd_rollback(a):
     url = main_url()
     page = open(os.path.join(MAIN_DIR, "index.html"), encoding="utf-8").read()
     t.check(wait_live_page(url, page), f"основной сайт отдаёт страницу отката ({page_kind(page)}-версия)")
-    names = re.findall(r'fopen\("([^"?]+)\?v=', page)
+    names = re.findall(r'fopen\("([^"?]+)\?v=', page)          # pygame-страница: её .apk
+    if page_kind(page) == "Godot":                              # Godot-страница: движок (.js, .wasm) и пакет (.pck)
+        names = godot_page_files(page)
+        t.check(bool(names), f"в странице отката найдены файлы движка и пакета: {names}")
     for rel in names:
-        t.check(http_status(url + rel) == 200, f"после отката {url}{rel}: 200")
+        st = http_status(url + rel)
+        t.check(st == 200, f"после отката {url}{rel}: {st}")
     log(f"\nROLLBACK: {len(t.ok)} ok, {len(t.fail)} FAIL — сайт снова как в {target[:8]} ({page_kind(page)}-версия). "
         f"Блок WordPress вернуть прежний, если он был заменён.")
     for f in t.fail:
@@ -795,6 +911,8 @@ def main():
         x.add_argument("--owner-approved", action="store_true", help="команда владельца — менять основной сайт")
         if name == "rollback":
             x.add_argument("--to", help="коммит web_deploy (по умолчанию — до последнего выпуска)")
+            x.add_argument("--fetch", action="store_true",
+                           help="и для плана (--dry-run) сначала git fetch: сеть, меняет .git/FETCH_HEAD и origin/*")
     a = ap.parse_args()
     fn = {"stage": cmd_stage, "check": cmd_check, "rehearse": cmd_rehearse, "deploy": cmd_deploy,
           "rollback": cmd_rollback}[a.cmd]

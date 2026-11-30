@@ -583,6 +583,39 @@ func build() -> void:
 	UI.touch_skip(_dispute_btn)
 	add_child(_dispute_btn)
 	Chrome.add(self, true, true, false)
+	_mentor_alt_tick()
+
+
+## 1.12 (внешняя проверка R2; владелец утвердил по эскизам tools/barty_bubble_mock/): телефон — реплика наставника,
+## которая не помещается целиком в узкий пузырь колонки под деталями, «переезжает» в рамку между кнопками «+ / −» и
+## списком деталей (SpeechBubble.alt): левый край — за «+ / −» (зазор 8), правый — перед списком деталей (980 − 8),
+## верх — по верху «+» (не выше низа текста шага и «◂ ШАГ ▸» + 8), низ — не ниже полосы «В РУКЕ» / итога шага (− 8;
+## при осмотре — карточек диагноза). Высота рамки — по тексту (SpeechBubble.alt_layout). Рамка не нажимается.
+const MENTOR_GAP := 8.0
+
+
+func mentor_alt() -> Rect2:
+	if not UI.phone() or phase not in ["diagnose", "repair"]:
+		return Rect2()
+	var cr := chair_rect()
+	var x0 := cr.end.x - 60.0 + 56.0 + MENTOR_GAP      # правый край «+ / −» (job.gd build) + зазор
+	var top := maxf(cr.position.y + 4.0, PH_PREV.end.y + MENTOR_GAP)
+	var bottom := 712.0
+	if phase == "repair":
+		bottom = (tools.info_rect().position.y if tools != null else ToolPanel.ph_strip_top()) - MENTOR_GAP
+	else:
+		var dr := diag_rects()
+		if not dr.is_empty():
+			bottom = dr[0].position.y - MENTOR_GAP
+	var right := 980.0 - MENTOR_GAP
+	return Rect2(x0, top, maxf(0.0, right - x0), maxf(0.0, bottom - top))
+
+
+func _mentor_alt_tick() -> void:
+	if _mentor != null and UI.phone():
+		var r := mentor_alt()
+		if r != _mentor.alt:
+			_mentor.alt = r
 
 
 func _part_row(i: int, pid: String) -> GameButton:
@@ -904,10 +937,9 @@ func step_back() -> void:
 		Loc.t(Content.part_name(prev["part"]))]
 	if prev.get("note", "") != "":
 		msg += " ✔ " + Loc.t(prev["note"])
-	if not UI.phone():                        # компьютер (29.11): на экране коротко — текст шага и так виден ниже;
-		Nav.flash(step_back_short(prev), UI.CYAN, 7.0, true, msg)   # чтец — прежняя полная фраза (= game.py)
-	else:
-		Nav.flash(msg, UI.CYAN, 7.0, true)
+	# на экране коротко — текст шага и так виден ниже; чтец — прежняя полная фраза (= game.py). Компьютер — с 29.11,
+	# телефон — с 30.11 (внешняя проверка R3: полная строка до 382 знаков в шапке падала до 11 px и обрезалась «…»)
+	Nav.flash(step_back_short(prev), UI.CYAN, 7.0, true, msg)
 	_update_a11y()
 
 
@@ -1296,6 +1328,7 @@ func _talk_tick() -> void:
 # ---------------- кадр ----------------
 
 func tick(dt: float) -> void:
+	_mentor_alt_tick()
 	if absf(Settings.text_k() - _built_k) > 0.001:
 		# 30.11 (аудит, Б3): потолок текста (окно настроек, мини-игра, справка) меняет действующий размер без пересборки —
 		# раскладка (блок названия и сдвиг портрета, диагнозы, коляска) — заново под действующий размер

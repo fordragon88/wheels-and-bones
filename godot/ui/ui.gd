@@ -42,6 +42,10 @@ static var _tl: Dictionary = {}           # "b|px" → {текст: TextLine}
 static var _tl_n: int = 0
 static var _tw_n: int = 0
 static var _sb: Dictionary = {}           # [заливка, рамка, толщина, радиус] → StyleBoxFlat
+# Проверка (web_smoke jobhead, 30.11, внешняя проверка R6): какие строки нарисованы с момента «set:texts=1» —
+# ищем подсказки клавиш на сенсорном экране. Выключено — ничего не запоминается.
+static var seen_on := false
+static var seen: Dictionary = {}
 
 
 # ---------------- шрифты и размеры ----------------
@@ -288,6 +292,8 @@ static func text_line(text: String, px: int, bold: bool) -> TextLine:
 
 ## Строка от базовой линии (как CanvasItem.draw_string с выравниванием влево и без ширины).
 static func put_string(ci: CanvasItem, baseline: Vector2, text: String, px: int, color: Color, bold: bool) -> void:
+	if seen_on:
+		seen[text] = true
 	var tl := text_line(text, px, bold)
 	tl.draw(ci.get_canvas_item(), Vector2(baseline.x, baseline.y - tl.get_line_ascent()), color)
 

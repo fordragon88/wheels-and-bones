@@ -634,7 +634,16 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Звук вкл/выкл: клавиша M и кнопка звука (IconButton.toggle_sound) — одна функция (30.11, внешняя проверка R5).
+## Выключено общей громкостью 0 — включить и «on», и громкость 0,8 (как в новых настройках); раньше M писала
+## «Звук включён» при тишине и перечёркнутом значке.
 func _toggle_sound_key() -> void:
+	if IconButton.muted() and float(Settings.vol.get("master", 1.0)) <= 0.001:
+		if not Settings.vol.get("on", true):
+			Settings.set_vol("on", true)
+		Settings.set_vol("master", 0.8)
+		flash("Звук включён", UI.GHOST, 1.8)
+		return
 	var on := Audio.toggle_sound()
 	flash("Звук включён" if on else ("Звук выключен" if UI.touch() else "Звук выключен (M — включить)"), UI.GHOST, 1.8)   # Б5: без «M» на сенсорном
 

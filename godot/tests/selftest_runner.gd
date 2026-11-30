@@ -189,21 +189,6 @@ func _run() -> void:
 	ride_line += "; " + await _flow_brenna()
 	ride_line += "; " + await _flow_martin()
 	ride_line += "; " + await _flow_martin_live()
-	Loc.audit = false
-	var n_audit: int = Loc.audited.size()
-	var dump := OS.get_cmdline_user_args().find("--dump-tr")
-	if dump >= 0:                             # сверка с tr() pygame-версии (tools/check_tr.py)
-		var out: Dictionary = {}
-		Loc.code = "en"
-		for s: String in Loc.audited:
-			out[s] = Loc.t(s)
-		Loc.code = "ru"
-		var f := FileAccess.open(OS.get_cmdline_user_args()[dump + 1], FileAccess.WRITE)
-		f.store_string(JSON.stringify(out, " "))
-		f.close()
-	var misses: Dictionary = Loc.misses
-	for s: String in misses:
-		err("нет английского: «%s» → «%s»" % [s, misses[s]])
 	# --- кружки деталей: как _m3d_spots в pygame (flat, вариант 0, исходный ракурс; числа — из game.py) ---
 	Nav.go("job", {"job": "flat", "variant": 0})
 	await _frames(2)
@@ -224,9 +209,29 @@ func _run() -> void:
 	fx_line += "; " + await _toast_check()
 	fx_line += "; " + await _stepnote_check()
 	fx_line += "; " + await _jobhead_check()
+	fx_line += "; " + await _barty_check()
 	fx_line += "; " + await _review_kb()
 	fx_line += "; " + await _review_web()
 	fx_line += "; " + await _review_port()
+	# 30.11 (внешняя проверка R18.1): перевод проверяется и на телефонных/сенсорных проверках выше (раньше Loc.audit
+	# выключался до них — строки только телефонного режима мимо словаря EN)
+	Loc.audit = false
+	var n_audit: int = Loc.audited.size()
+	var dump := OS.get_cmdline_user_args().find("--dump-tr")
+	if dump >= 0:                             # сверка с tr() pygame-версии (tools/check_tr.py)
+		var out: Dictionary = {}
+		Loc.code = "en"
+		for s: String in Loc.audited:
+			out[s] = Loc.t(s)
+		Loc.code = "ru"
+		var f := FileAccess.open(OS.get_cmdline_user_args()[dump + 1], FileAccess.WRITE)
+		f.store_string(JSON.stringify(out, " "))
+		f.close()
+	var misses: Dictionary = Loc.misses
+	for s: String in misses:
+		if AUDIT_SKIP.any(func(x: String) -> bool: return s.begins_with(x)):
+			continue
+		err("нет английского: «%s» → «%s»" % [s, misses[s]])
 	# --- сценарий мышью: титул → мастерская → flat → осмотр → неверный → верный диагноз ---
 	SaveGame.reset()
 	await _flow_mouse()
@@ -353,6 +358,28 @@ func _jobhead_check() -> String:
 		print("ШАПКА шаг д (самые мелкие первыми): " + u.substr(5))
 	return "ШАПКА ЭКРАНА ЗАДАНИЯ (название в шапке, сообщения — от конца названия до кнопок): нарушений %d (кнопки, обрубки названия); RU 125 %% — поверх названия %d из %d; шаг д (2 строки мельче P_MIN, не ниже 11 px) — %d" % [
 		r["bad"].size(), over_ru125, int(tt.get("ru 125% обычный", {}).get("n", 0)), r["unfit"].size()]
+
+
+## Узкий пузырь наставника: реплика целиком; телефон — переезд к «+ / −» ни на что не ложится (phone_check.barty_check).
+func _barty_check() -> String:
+	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
+	add_child(pc)
+	var r: Dictionary = await pc.barty_check(self)
+	pc.queue_free()
+	for b: String in r["bad"]:
+		err(b)
+	for k: String in r["known"]:
+		print("ПУЗЫРЬ БАРТИ — известное (решает владелец): " + k)
+	var zm: Dictionary = r["zoom"]
+	for k: String in zm:
+		print("ПУЗЫРЬ БАРТИ у «+ / −» — увеличенная коляска под рамкой (решает владелец): %s — %s" % [k, "; ".join(zm[k])])
+	var mv: Dictionary = r["moved"]
+	var ms: PackedStringArray = []
+	for k: String in mv:
+		ms.append("%s %d" % [k, mv[k]])
+	return "ПУЗЫРЬ БАРТИ: реплик × сочетаний %d, обрезано/на чём-то %d, известных %d; в колонке самый мелкий %d px — %s; переехало к «+ / −» (телефон): %s; там самый мелкий %d px — %s; увеличенная коляска под рамкой — %d сочетаний (список выше)" % [
+		r["n"], r["bad"].size(), r["known"].size(), r["min_px"], r["min_at"], ", ".join(ms) if ms.size() else "0",
+		r["alt_min_px"], r["alt_min_at"], zm.size()]
 
 
 ## Плашка сообщений по размеру текста, не на кнопках шапки (phone_check.toast_check).
@@ -2730,6 +2757,8 @@ func _only(what: String) -> void:
 			line = await _stepnote_check()
 		"jobhead":
 			line = await _jobhead_check()
+		"barty":                             # узкий пузырь наставника: реплика целиком (R2, 1.12)
+			line = await _barty_check()
 		"phone-measure":
 			line = await _phone_measure(false)
 		"phone-ref":
@@ -3543,7 +3572,12 @@ func _kb_cmp(want: Array, got: Array) -> Array:
 # ======================= прохождение одними клавишами (art_tests/keyboard_playthrough.py) =======================
 
 var kb_presses: int = 0
-var speech_sound_known: int = 0          # озвучка фокуса: состояний с кнопкой звука в «Меню» (известное, 28.11)
+## Перевод (R18.1, аудит идёт и через телефонные проверки): строки, которые придумали сами проверки (их нет в игре), и
+## фраза чтеца «Шаг назад: …» — её собирают из уже переведённых кусков (job.gd step_back; Loc.t по-русски — как есть,
+## по-английски кириллицы в ней нет), целиком в словаре её быть не может.
+const AUDIT_SKIP: Array[String] = ["прошлый итог", "Улика", "Подсказка игры: проверка",
+	"Инструмент верный, но не та деталь. Цель: Подъёмник сиденья. Сначала осмотри", "Шаг назад: "]
+var speech_sound_known: int = 0         # озвучка фокуса: состояний с кнопкой звука в «Меню» (известное, 28.11)
 var speech_tools_known: int = 0          # озвучка фокуса: состояний, где инструменты в порядке кучек (известное, 28.11)
 
 

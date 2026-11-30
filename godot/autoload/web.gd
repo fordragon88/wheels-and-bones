@@ -123,6 +123,11 @@ func _on_stage(args: Array) -> void:
 				Settings.set_vol(kv[0].substr(4), float(kv[1]))
 			elif kv[0] == "sfx":              # web_smoke sfxout (28.11): «set:sfx=ping» — запустить эффект (замер на выходе)
 				Audio.sfx(kv[1])
+			elif kv[0] == "texts":            # web_smoke jobhead (30.11, R6): запоминать нарисованные строки (state texts)
+				UI.seen_on = kv[1] == "1"
+				UI.seen.clear()
+				for ci: Node in get_tree().root.find_children("*", "CanvasItem", true, false):
+					(ci as CanvasItem).queue_redraw()  # неподвижное само не перерисовывается — нарисовать всё заново
 			else:
 				Settings.set_a11y(kv[0], int(kv[1]) if kv[0] == "text" else kv[1] == "1")
 		JavaScriptBridge.eval("window.wnbStaged = %s" % JSON.stringify(name), true)
@@ -229,6 +234,12 @@ func music_play(theme: String) -> void:
 		return
 	_music_url = u
 	JavaScriptBridge.eval("wnbMusic.play(%s)" % JSON.stringify(u), true)
+
+
+## Вход на экран с той же темой (Audio.scene): дорожка буфера не скачалась — страница качает её заново (R9, 30.11).
+func music_retry() -> void:
+	if _music_url != "":
+		JavaScriptBridge.eval("wnbMusic.retry && wnbMusic.retry()", true)
 
 
 func music_stop() -> void:
@@ -377,6 +388,9 @@ func state() -> Dictionary:
 	d["game"] = [snappedf(gr.position.x, 0.1), snappedf(gr.position.y, 0.1), snappedf(gr.size.x, 0.1), snappedf(gr.size.y, 0.1)]
 	if prof_on:
 		d["prof"] = Prof.summary
+	if UI.seen_on:                           # web_smoke jobhead (R6): нарисованные строки, подсказки и имена для чтеца
+		d["texts"] = UI.seen.keys()
+		d["tips"] = _tips()
 	if flag("compat"):                       # web_smoke migrate: прогресс и настройки — сверка с эталоном game.py
 		d["compat"] = SaveGame.compat_dump(Settings)
 	if scr != null:
@@ -489,6 +503,25 @@ func _buttons() -> Array:
 	for r: Node in roots:
 		if r != null:
 			_collect(r, out)
+	return out
+
+
+## Подсказки (значки шапки: «Назад (Esc)», «Выключить звук (M)»), tooltip_text и имена для чтеца видимых элементов.
+func _tips() -> Array:
+	var out: Array = []
+	for r: Node in [Nav.host, Nav.overlay]:
+		if r == null:
+			continue
+		for c: Node in [r] + r.find_children("*", "Control", true, false):
+			var ctl := c as Control
+			if ctl == null or not ctl.is_visible_in_tree():
+				continue
+			if ctl is IconButton and (ctl as IconButton).tip != "":
+				out.append(Loc.t((ctl as IconButton).tip))
+			if ctl.tooltip_text != "":
+				out.append(ctl.tooltip_text)
+			if str(ctl.accessibility_name) != "":
+				out.append(str(ctl.accessibility_name))
 	return out
 
 

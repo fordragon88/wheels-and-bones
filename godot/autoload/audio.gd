@@ -172,6 +172,9 @@ func scene(name: String, theme: String) -> void:
 	if name != _scene:
 		_scene = name
 		_scene_t = 0.0
+		# 30.11 (внешняя проверка R9): браузер — та же тема, а дорожка не скачалась (сбой/тайм-аут): страница качает заново
+		if Web.on and theme != "" and theme == _cur_theme:
+			Web.music_retry()
 	_want_theme = theme
 
 

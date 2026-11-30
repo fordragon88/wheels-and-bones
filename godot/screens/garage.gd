@@ -102,6 +102,9 @@ func build() -> void:
 	_close.name = "Close"
 	_close.pressed.connect(close_card)
 	_popup.add_child(_close)
+	# 30.11 (внешняя проверка R4): значки шапки (◂, ⚑, RU/EN, звук, ⚙) — поверх окна урока и нажимаются (game.py
+	# проверяет их щелчки раньше click_garage и рисует после затемнения); раньше щелчок по «звуку» закрывал карточку
+	raise_header()
 	_popup.visible = open_idx >= 0
 	_popup_a11y()                            # пересборка (RU/EN) при открытой карточке — подписи окна на новом языке
 

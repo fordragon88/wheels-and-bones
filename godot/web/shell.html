@@ -319,17 +319,37 @@ html, body, #canvas { overscroll-behavior: none; }
   // 30.11 (store_nols, WebKit): страница уходит (перезагрузка, переход) — загрузки кадров прерываем сами и новых не
   // начинаем. Иначе WebKit обрывает их при уходе и пишет в консоль «Fetch API cannot load … due to access control
   // checks» (pageerror), даже когда отказ обработан. Вернулись (bfcache, pageshow persisted) — качаем дальше.
-  net.acs = [];
+  // 30.11 (внешняя проверка R1): pagehide без bfcache (iPhone: блокировка экрана, другое приложение) — страница жива и
+  // возвращается без pageshow persisted; раньше net.leaving оставался true навсегда и кадры больше не качались. Теперь
+  // качаем дальше при visibilitychange (страница видна), при ЛЮБОМ pageshow и по таймеру-страховке (страница после
+  // pagehide жива и видна). Прерванные самим уходом запросы — не сбой файла: адрес снова в начало очереди (повтор игры
+  // не тратится); тайм-аут и настоящие сбои сети — как раньше.
+  net.acs = [];                     // запросы в пути: {ac, u, end, left}
   net.leaving = false;
+  net.leftAt = 0;
+  function resume() {
+    if (!net.leaving) return;
+    net.leaving = false;
+    pump();
+  }
   function leave(e) {
-    net.leaving = e && e.type === 'beforeunload' ? 'bu' : true;
-    net.acs.forEach(function (a) { try { a.abort(); } catch (x) {} });
-    // уход отменили (beforeunload без перехода) — через 3 с качаем дальше (прерванные — сбой файла, игра повторит)
-    if (net.leaving === 'bu') setTimeout(function () { if (net.leaving === 'bu') { net.leaving = false; pump(); } }, 3000);
+    net.leaving = e && e.type === 'beforeunload' && net.leaving !== true ? 'bu' : true;
+    net.leftAt = Date.now();
+    net.acs.forEach(function (s) { s.left = true; try { s.ac.abort(); } catch (x) {} });
+    // уход отменили (beforeunload без перехода) — через 3 с качаем дальше
+    if (net.leaving === 'bu') setTimeout(function () { if (net.leaving === 'bu') resume(); }, 3000);
+    else setTimeout(leftAlive, 4000);
+  }
+  // страховка после pagehide: страница всё ещё жива (её не выгрузили) и видна — качаем дальше; скрыта — ждём ещё
+  function leftAlive() {
+    if (net.leaving !== true) return;
+    if (document.visibilityState === 'visible' && Date.now() - net.leftAt >= 3500) resume();
+    else setTimeout(leftAlive, 2000);
   }
   window.addEventListener('pagehide', leave);
   window.addEventListener('beforeunload', leave);
-  window.addEventListener('pageshow', function (e) { if (e.persisted && net.leaving) { net.leaving = false; pump(); } });
+  window.addEventListener('pageshow', resume);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) resume(); });
   function pump() {
     while (!net.leaving && net.active < net.max && net.want.length) {
       var u = net.want.shift();
@@ -337,9 +357,9 @@ html, body, #canvas { overscroll-behavior: none; }
       // 30.11: у каждого запроса — свои контроллер и таймер (st). Раньше var tm был общим на вызов pump(): после
       // возобновления (6 запросов за раз) завершившийся снимал таймер самого нового, а таймеры готовых срабатывали
       // через 18 с (timeouts рос, зависший не прерывался)
-      var st = { ac: window.AbortController ? new AbortController() : null, tm: 0, end: false };
-      if (st.ac) net.acs.push(st.ac);
-      st.tm = setTimeout(function () { if (this.ac && !this.end) { net.timeouts++; this.ac.abort(); } }.bind(st), NET_TIMEOUT);
+      var st = { ac: window.AbortController ? new AbortController() : null, tm: 0, end: false, left: false, u: u };
+      if (st.ac) net.acs.push(st);
+      st.tm = setTimeout(function () { if (this.ac && !this.end && !this.left) { net.timeouts++; this.ac.abort(); } }.bind(st), NET_TIMEOUT);
       // 30.11 (store_nols, WebKit/Firefox): fetch может бросить СРАЗУ (страница уходит/перезагружается — «Fetch API
       // cannot load … due to access control checks»). Раньше это вылетало из pump(), вызванного в последнем .then
       // предыдущего запроса, — необработанный отказ промиса, ошибка в консоли. Теперь это обычный сбой файла (игра
@@ -361,12 +381,15 @@ html, body, #canvas { overscroll-behavior: none; }
           net.bufs[this] = b; net.done.push(this);
         }
       }.bind(u)).catch(function (e) {
+        // прервал уход со страницы (leave), а не сеть: адрес — снова первым в очередь, без сбоя и без траты повтора
+        if (this.left) { net.want.unshift(this.u); return; }
         // why: missing — 404/410 (файла нет, повторять незачем), bad — не WebP, net — сеть/обрыв/тайм-аут
-        net.bufs[this] = null; net.fail++; net.why[this] = e && e.missing ? 'missing' : (e && e.bad ? 'bad' : 'net');
-        net.done.push(this);
-      }.bind(u)).then(function () {
+        var u2 = this.u;
+        net.bufs[u2] = null; net.fail++; net.why[u2] = e && e.missing ? 'missing' : (e && e.bad ? 'bad' : 'net');
+        net.done.push(u2);
+      }.bind(st)).then(function () {
         this.end = true; clearTimeout(this.tm); net.active--;
-        var i = this.ac ? net.acs.indexOf(this.ac) : -1; if (i >= 0) net.acs.splice(i, 1);
+        var i = net.acs.indexOf(this); if (i >= 0) net.acs.splice(i, 1);
         pump();
       }.bind(st)).catch(function () {});
     }
@@ -427,7 +450,8 @@ html, body, #canvas { overscroll-behavior: none; }
   // Audio() на iOS 26 врёт: «задаётся»), а буфер на iPhone собирался и играл; ?musgain=0|1|2 главнее.
   if (!qg && IOS) GAIN = '2';
   var BUF = GAIN === '2' && !!(window.AudioContext || window.webkitAudioContext);   // без Web Audio — элемент
-  var bf = { ctx: null, gain: null, node: null, url: '', buffer: null, token: 0, state: 'none', dur: 0 };
+  var bf = { ctx: null, gain: null, node: null, url: '', buffer: null, token: 0, state: 'none', dur: 0, ac: null, left: false };
+  var MUS_TIMEOUT = /[?&]mustmo=(\d+)/.test(location.search) ? +/[?&]mustmo=(\d+)/.exec(location.search)[1] : 45000;
   function bufCtx() {
     if (bf.ctx) return bf.ctx;
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -459,9 +483,16 @@ html, body, #canvas { overscroll-behavior: none; }
     if (bf.url === u && bf.state !== 'error') { bufStart(); return; }
     if (bf.url !== u) bf.retry = 0;
     bufStop();
-    bf.buffer = null; bf.url = u; bf.dur = 0; bf.state = 'loading';
+    bf.buffer = null; bf.url = u; bf.dur = 0; bf.state = 'loading'; bf.left = false;
     var tk = ++bf.token;
-    fetch(u).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+    // 30.11 (внешняя проверка R9): у загрузки дорожки — тайм-аут с отменой (раньше голый fetch: «повис» — тема в
+    // 'loading' навсегда) и отмена при уходе со страницы (bufLeave); сбой — 'error', заново при следующем play()/retry()
+    var ac = window.AbortController ? new AbortController() : null;
+    bf.ac = ac;
+    var tmo = setTimeout(function () { if (ac && tk === bf.token && bf.state === 'loading') ac.abort(); }, MUS_TIMEOUT);
+    var req;
+    try { req = fetch(u, ac ? { signal: ac.signal } : undefined); } catch (e) { req = Promise.reject(e); }
+    req.then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
       .then(function (ab) {
         if (tk !== bf.token) return null;
         return new Promise(function (res, rej) {            // Safari: decodeAudioData — и с обратным вызовом
@@ -470,19 +501,30 @@ html, body, #canvas { overscroll-behavior: none; }
         });
       })
       .then(function (b) {
+        clearTimeout(tmo);
         if (!b || tk !== bf.token) return;
         bf.buffer = b; bf.dur = b.duration; bf.state = 'decoded';
         bufStart();
       })
       .catch(function (e) {
+        clearTimeout(tmo);
         if (tk !== bf.token) return;
         bf.state = 'error'; mus.err = String((e && (e.message || e.name)) || e);
+        if (bf.left) return;                            // ушли со страницы — заново при возврате (bufRetry)
         if (!bf.retry) {                                // и одна попытка сама через 4 с (сеть могла вернуться)
           bf.retry = 1;
           setTimeout(function () { if (bf.url === u && bf.state === 'error' && mus.want) bufPlay(u); }, 4000);
         }
       });
   }
+  // дорожка не скачалась (сбой, тайм-аут, уход со страницы) — ещё раз: при входе на экран с той же темой (игра зовёт
+  // wnbMusic.retry, Audio.scene) и при возврате на страницу
+  function bufRetry() {
+    if (BUF && mus.want && bf.url && bf.state === 'error') bufPlay(bf.url);
+  }
+  window.addEventListener('pagehide', function () {
+    if (bf.ac && bf.state === 'loading') { bf.left = true; try { bf.ac.abort(); } catch (e) {} }
+  });
   // «громкость элемента задаётся»: iOS — нет, какой бы ни была проба; иначе — проба на новом Audio() и проверка у
   // настоящего элемента после каждой установки (applyVol: расхождение > 0,01 → нет, дальше — через GainNode)
   try { var probeA = new Audio(); probeA.volume = 0.5; mus.settable = Math.abs(probeA.volume - 0.5) < 0.01; }
@@ -614,11 +656,11 @@ html, body, #canvas { overscroll-behavior: none; }
   }
   ['pointerdown', 'keydown', 'touchend', 'mousedown'].forEach(function (e) { document.addEventListener(e, gesture, true); });
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) away(); else { wake(); wakeAll(); if (sil.want) silPlay(); tryPlay(); }
+    if (document.hidden) away(); else { wake(); wakeAll(); if (sil.want) silPlay(); tryPlay(); bufRetry(); }
   });
   // iOS: при уходе со страницы и блокировке экрана visibilitychange приходит не всегда — пауза и на pagehide
   window.addEventListener('pagehide', away);
-  window.addEventListener('pageshow', function () { if (!document.hidden) { wake(); wakeAll(); if (sil.want) silPlay(); tryPlay(); } });
+  window.addEventListener('pageshow', function () { if (!document.hidden) { wake(); wakeAll(); if (sil.want) silPlay(); tryPlay(); bufRetry(); } });
   window.wnbSilent = function () { return SIL_NEED ? (sil.a ? (sil.a.paused ? 'пауза' : 'играет') + (sil.err ? ' ' + sil.err : '') : 'ждёт жеста') : 'не нужен'; };
   // какой путь держит Web Audio при беззвучном режиме iPhone (28.11: у коллеги он включён): для плашки ?diag=1
   window.wnbSessionPath = function () {
@@ -635,6 +677,8 @@ html, body, #canvas { overscroll-behavior: none; }
       var a = el(); if (mus.src !== u) { mus.src = u; a.src = u; } tryPlay();
     },
     stop: function () { mus.want = false; if (mus.a) mus.a.pause(); if (bf.node) { bufStop(); bf.state = 'stopped'; } },
+    // вход на экран с той же темой (Audio.scene): дорожка буфера не скачалась — качать заново (R9)
+    retry: function () { bufRetry(); },
     volume: function (v) { mus.vol = Math.max(0, Math.min(1, +v || 0)); if (!BUF) el(); applyVol(); },
     state: function () {
       if (BUF) return (bf.node ? 'playing' : 'paused') + ' ' + mus.src;

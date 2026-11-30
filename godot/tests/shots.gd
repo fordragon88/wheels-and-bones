@@ -661,8 +661,10 @@ func stage(name: String) -> void:
 		Frames.want_loop("barty_wave")
 		Frames.flush()
 		await _wait(3.0)
-	elif name.begins_with("step_"):          # step_<задание>_<вариант>_<шаг с 0>: шаг ремонта, его инструмент в руке —
-		var sp := name.trim_prefix("step_").rsplit("_", true, 2)   # остаётся нажать деталь (web_smoke stepnote, 28.11)
+	elif name.begins_with("step_") or name.begins_with("stepn_"):   # step_<задание>_<вариант>_<шаг с 0>: шаг ремонта,
+		# его инструмент в руке — остаётся нажать деталь (web_smoke stepnote, 28.11); stepn_ — рука пуста, как в начале
+		# шага после прошлого (web_smoke barty, 1.12: на компьютере выросшая карточка инструмента прячет Барти)
+		var sp := name.trim_prefix("stepn_" if name.begins_with("stepn_") else "step_").rsplit("_", true, 2)
 		var jid := sp[0]
 		SaveGame.done[jid] = true            # без обучения (рамок и подсказки обучения)
 		Nav.go("job", {"job": jid, "variant": int(sp[1])})
@@ -678,7 +680,8 @@ func stage(name: String) -> void:
 		scr = Nav.current
 		scr.step_idx = int(sp[2])
 		scr._set_step_ghost()
-		scr.select_tool(scr.cur_step()["tool"])
+		if name.begins_with("step_"):
+			scr.select_tool(scr.cur_step()["tool"])
 		scr._update_a11y()
 		Nav.toast.timer = 0.0
 		await _wait(1.0)

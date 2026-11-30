@@ -361,13 +361,13 @@ func _barty_col() -> void:
 			if int(lay[3]) > 0:
 				lines = mini(lines, int(lay[3]))
 			var lh: float = UI.line_height(lay[2]) + 2
-			var text_end: float = m.col.position.y + (8.0 if m.col_portrait() else maxf(1.0, (m.col.size.y - lines * lh + 2)
+			var text_end: float = m.col.position.y + (8.0 if bool(lay[4]) else maxf(1.0, (m.col.size.y - lines * lh + 2)
 				/ 2.0)) + lines * lh - 2
-			var por_end: float = m.col.position.y + 62.0 if m.col_portrait() else m.col.position.y
+			var por_end: float = m.col.position.y + 62.0 if bool(lay[4]) else m.col.position.y
 			if m.col.end.y > nt + 0.5 or por_end > nt + 0.5 or text_end > m.col.end.y + 0.5:
 				_fail("E22: %s %s %d%%: пузырь Барти %s (портрет %s, текст до %.0f) заходит на «СНОСКИ» (y %.0f)"
-					% [jid, cb[0], [100, 112, 125, 150][cb[1]], m.col, m.col_portrait(), text_end, nt])
-			if jid == "flat" and not m.col_portrait():
+					% [jid, cb[0], [100, 112, 125, 150][cb[1]], m.col, bool(lay[4]), text_end, nt])
+			if jid == "flat" and not bool(lay[4]):
 				_fail("E22: flat %s: в высокой колонке пропал портрет Барти" % cb[0])
 	_set_text("ru", 0, false)
 	UI.set_phone(false)

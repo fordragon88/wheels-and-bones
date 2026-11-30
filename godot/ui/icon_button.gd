@@ -18,7 +18,7 @@ static func make_icon(k: Kind) -> IconButton:
 		Kind.BACK:
 			b.position = Vector2(8, 8)
 			b.size = Vector2(38, 38)
-			b.tip = "Назад (Esc)"
+			b.tip = "Назад" if UI.touch() else "Назад (Esc)"     # 30.11 (R6): на сенсорном клавиш нет
 			b.label = "Назад"
 			b.name = "Back"
 		Kind.FLAG:
@@ -73,15 +73,9 @@ static func sound_place(lang: bool, flag: bool) -> Rect2:
 	return Rect2(anchor - 8.0 - sz.x, y, sz.x, sz.y)
 
 
-## Нажатие кнопки звука = M (Nav._toggle_sound_key: то же сообщение и голос). Выключено общей громкостью 0 (M тут
-## выключил бы ещё и «on») — включить: «on» и общую громкость 0,8 (как в новых настройках).
+## Нажатие кнопки звука = M: одна функция Nav._toggle_sound_key (то же сообщение и голос; при «общая 0» включает
+## «on» и громкость 0,8 — с 30.11 и для клавиши M, внешняя проверка R5).
 static func toggle_sound() -> void:
-	if muted() and float(Settings.vol.get("master", 1.0)) <= 0.001:   # 30.11 (аудит): и «общая 0», и M — оба сразу
-		if not Settings.vol.get("on", true):
-			Settings.set_vol("on", true)
-		Settings.set_vol("master", 0.8)
-		Nav.flash("Звук включён", UI.GHOST, 1.8)
-		return
 	Nav._toggle_sound_key()
 
 

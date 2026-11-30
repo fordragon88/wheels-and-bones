@@ -148,7 +148,8 @@ func _build() -> void:
 			var fs := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 			if OS.has_feature("web"):
 				_btn("Fullscreen", Rect2(P.position.x + 230, P.position.y + 150, 230, 56) if UI.phone()
-					else Rect2(P.position.x + 230, P.position.y + 196, 230, 38), "ВКЛ / ВЫКЛ  (F11)", UI.AMBER,
+					else Rect2(P.position.x + 230, P.position.y + 196, 230, 38),
+					"ВКЛ / ВЫКЛ" if UI.touch() else "ВКЛ / ВЫКЛ  (F11)", UI.AMBER,   # 30.11 (R6): на сенсорном без F11
 					func() -> void: Nav._toggle_fullscreen(), false, "web_fs")
 			else:
 				for i in 2:
@@ -296,16 +297,20 @@ static func _access_name(k: String) -> String:
 	return "Озвучка" if k == "on" and UI.touch() else str(ACCESS_NAMES[k])
 
 
+## Имя пункта для чтеца экрана (_access_label в game.py). Намеренные отличия от game.py (30.11, внешняя проверка R6),
+## как у _access_name: на сенсорном — без клавиш («. F2», «Enter — быстрее…»); в браузере голос не Windows, а
+## браузера — «Скорость голоса». На компьютере вне браузера — как game.py (сверка озвучки с speech_ref.json).
 func _access_label(k: String) -> String:
 	var on := Loc.t("включено") if _access_on(k) else Loc.t("выключено")
 	match k:
 		"on":
-			return "%s: %s. F2" % [Loc.t("Озвучка"), Loc.t("включена") if Settings.a11y.get("on", false) else Loc.t("выключена")]
+			return "%s: %s%s" % [Loc.t("Озвучка"), Loc.t("включена") if Settings.a11y.get("on", false) else Loc.t("выключена"),
+				"" if UI.touch() else ". F2"]
 		"voices":
 			return "%s: %s" % [Loc.t("Реплики персонажей вслух"), on]
 		"rate":
-			return "%s: %s. %s" % [Loc.t("Скорость голоса Windows"), Settings.a11y.get("rate", 0),
-				Loc.t("Enter — быстрее, после 10 — снова медленно")]
+			return "%s: %s" % [Loc.t("Скорость голоса" if OS.has_feature("web") else "Скорость голоса Windows"),
+				Settings.a11y.get("rate", 0)] + ("" if UI.touch() else ". " + Loc.t("Enter — быстрее, после 10 — снова медленно"))
 		"contrast":
 			return "%s: %s" % [Loc.t("Тёмный контрастный фон"), on]
 		"text":
@@ -461,9 +466,15 @@ func _draw() -> void:
 				UI.draw_text(self, "%d%%" % vol_pct(float(Settings.vol[keys[i]])),
 					Vector2(P.position.x + 225 + (PH_VOL_W + 64 if ph else 230 + 56), y - 8), 16, UI.GREY if muted else UI.WHITE, false, 2)
 			var ny := P.position.y + (PH_VOL_Y + 3 * 72 + 48 if ph else 374)
+			# 30.11 (внешняя проверка R10): «За работой мелодия…» — переносом по ширине окна (EN 125 % вылезала за рамку);
+			# не помещается над «БЕЗ ЗВУКА» — обе строки выше (при 100 % — на прежних местах)
+			var tune := Loc.t("За работой мелодия через минуту стихает до фона")
+			var lh := maxf(18.0, UI.line_height(13) + 2)
+			var n_tune := UI.wrap_lines(tune, P.size.x - 64, 13).size()
+			var y0 := minf(ny, P.end.y - (72 if ph else 70) - 4 - lh * (n_tune + 1))
 			if not UI.touch():                     # 30.11 (аудит, Б5): на сенсорном клавиш нет
-				UI.draw_text(self, Loc.t("M — быстро выключить / включить звук"), Vector2(x, ny), 13, UI.GREY)
-			UI.draw_text(self, Loc.t("За работой мелодия через минуту стихает до фона"), Vector2(x, ny + 18), 13, UI.GREY)
+				UI.draw_text(self, Loc.t("M — быстро выключить / включить звук"), Vector2(x, y0), 13, UI.GREY)
+			UI.draw_wrapped(self, tune, Vector2(x, y0 + lh), P.size.x - 64, 13, UI.GREY, false, lh - UI.line_height(13))
 		"graphics":
 			var ph := UI.phone()
 			if OS.has_feature("web"):
@@ -514,8 +525,10 @@ func _draw() -> void:
 				UI.draw_text_w(self, line, Vector2(x, y), P.size.x - 64, sz, UI.GREY)
 				y += step
 			if reset_ask:
-				UI.draw_text(self, Loc.t("Сбросить весь прогресс? Это нельзя отменить."), Vector2(x, P.position.y + (418 if ph else 318)),
-					16, UI.BAD, true)
+				# 1.12 (R10, обход вкладок): RU 125 % — до края рамки оставалось 6 px из 32 слева; не шире окна (иначе мельче —
+				# переносить некуда: ниже сразу «ДА, СБРОСИТЬ» / «НЕТ»)
+				UI.draw_text_w(self, Loc.t("Сбросить весь прогресс? Это нельзя отменить."), Vector2(x, P.position.y + (418 if ph else 318)),
+					P.size.x - 64, 16, UI.BAD, true)
 			UI.draw_wrapped(self, Loc.t("Сотрёт починенные коляски, гараж, Гильдию и Кабинет посадки. Звук, графика, язык и доступность останутся."),
 				Vector2(x, P.position.y + (520 if ph else 402)), P.size.x - 64 - 210, 12, UI.GREY, false, 2, -1, 4)
 

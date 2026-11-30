@@ -2332,6 +2332,115 @@ def frames_of(st, key):
     return (st.get("frames", {}).get("sets", {}) or {}).get(key)
 
 
+# Событие ухода/возврата страницы, как его шлёт браузер (persisted — из bfcache или нет)
+PT_JS = """([t, per]) => { let e; try { e = new PageTransitionEvent(t, {persisted: per}); }
+  catch (x) { e = new Event(t); Object.defineProperty(e, 'persisted', {value: per}); } window.dispatchEvent(e); }"""
+
+
+async def net_stats(p):
+    return json.loads(await p.pg.evaluate("wnbNet.stats()"))
+
+
+async def net_leave(b):
+    """30.11 (внешняя проверка R1, R14): уход со страницы без bfcache (iPhone: блокировка экрана, другое приложение —
+    pagehide с persisted=false) и возврат (visibilitychange / pageshow с persisted=false / страница просто жива и видна):
+    кадры коляски нового задания докачиваются. beforeunload во время настоящих загрузок кадров (отменённый уход) —
+    прерванные запросы не сбой файла: не тратят единственный повтор игры, кадры все приходят, сбоев 0.
+    (Раньше net.leaving после pagehide без bfcache оставался true навсегда, а прерванное считалось сбоем.)"""
+    slow = {"on": True}
+
+    async def slow_tt(r, path):                        # кадры коляски — по 1,2 с: загрузки «в пути» при уходе
+        if slow["on"] and "/frames/turntable/" in path:
+            await asyncio.sleep(1.2)
+            try:
+                await r.continue_()
+            except Exception:
+                pass
+            return True
+        return False
+
+    async def active_tt(p, jid):
+        """Войти в задание и дождаться, пока кадры коляски качаются (в пути у страницы). → ключ набора."""
+        await p.press("Card_" + jid, wait=300)
+        st = await p.wait(lambda s: s.get("screen") == "job" and (s.get("net") or {}).get("active", 0) > 0,
+                          f"задание {jid}: кадры коляски в пути", 20)
+        st = st or await p.state()
+        sets = st.get("frames", {}).get("sets") or {}
+        key = next((k for k in sets if k.startswith("tt:") and sets[k][0] < sets[k][1]), "")
+        return key
+
+    async def full(p, key, secs):
+        st = await p.wait(lambda s: key and (frames_of(s, key) or [0, 1])[0] == (frames_of(s, key) or [0, 1])[1],
+                          f"кадры {key}", secs, quiet=True)
+        return st or await p.state()
+
+    async def hub(p):
+        await p.key("Escape", 150)
+        await p.key("Escape", 400)
+        await p.wait(lambda s: s.get("screen") == "hub", "в мастерскую", 10)
+
+    p = await new_page(b, "net_leave", legacy=SKIP_SEED, hook=slow_tt)
+    p.allow += ["Frames: кадры", "at: push_warning", "net::"]
+    await p.boot()
+    await to_hub(p)
+    await p.pg.wait_for_timeout(1500)
+    # возврат: visibilitychange (страница видна) — качаем сразу (раньше таймера-страховки)
+    for jid, how in (("flat", "visibilitychange"), ("caster", "pageshow"), ("brake", "таймер")):
+        key = await active_tt(p, jid)
+        f0 = (await net_stats(p)).get("fail")
+        await p.pg.evaluate(PT_JS, ["pagehide", False])
+        await p.pg.wait_for_timeout(300)
+        s1 = await net_stats(p)
+        if how == "visibilitychange":
+            await p.pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        elif how == "pageshow":
+            await p.pg.evaluate(PT_JS, ["pageshow", False])
+        await p.pg.wait_for_timeout(900)
+        s2 = await net_stats(p)
+        st = await full(p, key, 40)
+        s3 = await net_stats(p)
+        ok = bool(key) and (frames_of(st, key) or [0, 1])[0] == (frames_of(st, key) or [0, 1])[1] \
+            and s1.get("active") == 0 and s3.get("fail") == f0
+        if how != "таймер":                              # возврат событием — загрузки снова идут сразу (< 1 с)
+            ok = ok and s2.get("active", 0) > 0
+        check(ok, f"net: pagehide (persisted=false) → {how}: кадры нового задания докачались ({key} "
+                  f"{frames_of(st, key)}); после ухода в пути {s1.get('active')} (в очереди {s1.get('queued')}), "
+                  f"через 0,9 с после возврата в пути {s2.get('active')}; сбоев было {f0}, стало {s3.get('fail')}")
+        await hub(p)
+    p.check_console()
+    await p.ctx.close()
+
+    # beforeunload (уход отменили: mailto:, загрузка файла, «остаться на странице») во время НАСТОЯЩИХ загрузок кадров,
+    # дважды: прерванные запросы возвращаются в очередь страницы — повтор игры не тратится, сбоев нет, кадры все
+    p = await new_page(b, "net_bu", legacy=SKIP_SEED, hook=slow_tt)
+    p.allow += ["Frames: кадры", "at: push_warning", "net::"]
+    await p.boot()
+    await to_hub(p)
+    await p.pg.wait_for_timeout(1500)
+    key = await active_tt(p, "flat")
+    f0 = (await net_stats(p)).get("fail")
+    cut = []
+    for k in range(2):
+        s = await net_stats(p)
+        if s.get("active", 0) == 0:                    # между волнами — дождаться, пока снова качается
+            for _ in range(40):
+                await p.pg.wait_for_timeout(100)
+                s = await net_stats(p)
+                if s.get("active", 0) > 0:
+                    break
+        cut.append(s.get("active"))
+        await p.pg.evaluate("window.dispatchEvent(new Event('beforeunload'))")
+        await p.pg.wait_for_timeout(3600)                # возобновление через 3 с
+    st = await full(p, key, 60)
+    s3 = await net_stats(p)
+    check(bool(key) and (frames_of(st, key) or [0, 1])[0] == (frames_of(st, key) or [0, 1])[1] and s3.get("fail") == f0
+          and min(cut) > 0,
+          f"net: beforeunload ×2 во время загрузок кадров (в пути было {cut}) — все кадры пришли ({key} "
+          f"{frames_of(st, key)}), сбоев было {f0}, стало {s3.get('fail')} (прерванное уходом — не сбой файла)")
+    p.check_console()
+    await p.ctx.close()
+
+
 async def sc_netfail(b):
     """Сбои сети при подгрузке кадров: зависшие запросы (тайм-аут страницы), «200 + HTML» вместо WebP, сеть пропала
     и вернулась (петли догружаются при следующем входе в задание)."""
@@ -2410,6 +2519,8 @@ async def sc_netfail(b):
           f"net: шесть запросов одного вызова pump, один завис — прерван своим таймером, готовые не считаются "
           f"тайм-аутами (тайм-аутов было {t_before}, стало {ns.get('timeouts')}, ждём 2; в пути {ns.get('active')}, ждём 0)")
     await p.ctx.close()
+
+    await net_leave(b)
 
     async def garbage(r, path):
         if path.endswith("/frames/anim/barty_wave/03.webp"):
@@ -3718,12 +3829,24 @@ async def sc_jobhead(b):
         await p.boot("&phone=1")
         await title_ready(p)
         await set_stage(p, f"set:lang={lang}")
-        for st_name in ("hub", "settings_sound", "settings_access", "step_f5_charge_0_2"):
+        # 30.11 (внешняя проверка R6, R17.3): не только снимки — программно: в нарисованных строках, подсказках значков и
+        # именах для чтеца нет клавиш (на сенсорном их нет). Настройки «Графика» — кнопка полного экрана была «(F11)»
+        keys_re = re.compile(r"\((?:F11|Esc|M)\)|\.\s*F2\b|Enter —|Windows")
+        for st_name in ("hub", "settings_sound", "settings_graphics", "settings_access", "step_f5_charge_0_2"):
+            await set_stage(p, "set:texts=1")
             if not await stage(p, st_name):
                 continue
             if st_name == "step_f5_charge_0_2":
                 await p.press("Notes", wait=600)
             await p.pg.wait_for_timeout(600)
+            await set_stage(p, "set:texts=1")              # заново: только то, что нарисовано на этом экране
+            await p.pg.wait_for_timeout(700)
+            stt = await p.state()
+            seen = (stt.get("texts") or []) + (stt.get("tips") or [])
+            hits = sorted({x for x in seen if keys_re.search(x)})
+            check(bool(stt.get("texts")) and not hits, f"{p.name} {st_name}: на сенсорном экране без клавиш в подписях, "
+                                                       f"подсказках и именах для чтеца (строк {len(seen)}): {hits[:6]}")
+            await set_stage(p, "set:texts=0")
             g, c, _ = await game_rect(p)
             path = os.path.join(out, f"phone_b5_{lang}_{st_name}.png")
             await p.pg.screenshot(path=path, timeout=20000)
@@ -3733,6 +3856,96 @@ async def sc_jobhead(b):
         await p.ctx.close()
     # телефон — название в шапке (30.11, владелец: перенос на телефоне не делаем) — блока там нет, снимков phone_… нет
     check(n > 0, f"jobhead: снимков {n} → jobhead/")
+
+
+BARTY_SHOTS = (("phone", "aeroz_lock", 8, "ru", 2, 0, 0), ("phone", "aeroz_lock", 8, "en", 2, 0, 0),
+               ("phone", "aeroz_lock", 8, "ru", 3, 0, 0), ("phone", "aeroz_lock", 8, "en", 3, 1, 0),
+               ("phone", "aeroz_lock", 2, "ru", 2, 0, 0), ("phone", "aeroz_lock", 2, "en", 2, 0, 0),
+               ("phone", "aeroz_lock", 2, "ru", 3, 0, 0), ("phone", "aeroz_lock", 2, "en", 3, 1, 0),
+               ("phone", "f5_charge", 3, "ru", 2, 0, 0), ("phone", "f5_charge", 3, "ru", 3, 0, 0),
+               ("phone", "f5_charge", 3, "en", 3, 1, 0), ("phone", "lift", 4, "en", 2, 0, 0),
+               ("phone", "aeroz_lock", 8, "ru", 2, 0, 5),
+               ("pc", "aeroz_lock", 8, "ru", 2, 0, 0), ("pc", "aeroz_lock", 8, "en", 3, 1, 0))
+
+
+async def sc_barty(b):
+    """1.12 (внешняя проверка R2, правило владельца по эскизам tools/barty_bubble_mock/): снимки пузыря наставника на
+    шагах с ловушками Барти (телефон: не помещается в колонку — рамка у «+ / −»; компьютер — мельче кегль) →
+    web_shots/barty/<вид>_<задание>_s<шаг>_<язык><размер>[f][_zoom].png (шаг — с 1, f — «лёгкий» шрифт, _zoom —
+    коляска увеличена «+» до предела). Проверка «реплика целиком, рамка ни на чём» — selftest --only barty."""
+    from PIL import Image
+    out = os.path.join(SHOTS, "barty")
+    os.makedirs(out, exist_ok=True)
+    n = 0
+    for view, jid, si, lang, text, font, zoom in BARTY_SHOTS:
+        kw = dict(touch=True, mobile=True, w=780, h=360, dpr=3) if view == "phone" else dict(w=1280, h=720)
+        p = await new_page(b, f"barty_{view}_{jid}{si}_{lang}{text}{font}{zoom}", legacy=SKIP_SEED, **kw)
+        p.allow.append("ERR_NO_BUFFER_SPACE")
+        if kw.get("mobile") and CHROMIUM:
+            await orient(p, kw["w"], kw["h"], True, kw["dpr"])
+        await p.boot(f"&phone={1 if view == 'phone' else 0}")
+        await title_ready(p)
+        for x in (f"set:lang={lang}", f"set:text={text}", f"set:font={font}", "hub"):
+            await set_stage(p, x)
+        if not await set_stage(p, f"stepn_{jid}_0_{si}"):       # рука пуста (ПК: выросшая карточка прячет Барти)
+            check(False, f"{p.name}: состояние stepn_{jid}_0_{si} не встало")
+            await p.ctx.close()
+            continue
+        await p.wait(lambda q: q["frames"]["queue"] == 0 and q["frames"]["inflight"] == 0, "кадры", 10, quiet=True)
+        for _ in range(zoom):                              # «+» до наибольшего увеличения коляски
+            await p.press("ZoomIn", wait=300)
+        if not kw.get("touch"):
+            await p.pg.mouse.move(2, 400)
+        await p.pg.wait_for_timeout(2500)                  # реплика допечаталась
+        g, c, _ = await game_rect(p)
+        path = os.path.join(out, f"{view}_{jid}_s{si + 1}_{lang}{(100, 112, 125, 150)[text]}{'f' if font else ''}{'_zoom' if zoom else ''}.png")
+        await p.pg.screenshot(path=path, timeout=20000)
+        Image.open(path).crop([round(v * kw.get("dpr", 1)) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
+        n += 1
+        p.check_console()
+        await p.ctx.close()
+    check(n == len(BARTY_SHOTS), f"barty: снимков {n} из {len(BARTY_SHOTS)} → barty/")
+
+
+async def sc_fixshots(b):
+    """1.12 (внешняя проверка R3, R4, R6, R10): снимки для проверки глазами → web_shots/fixshots/: гараж с открытой
+    карточкой (значки шапки поверх), телефон «Шаг назад» RU/EN 125 %, Настройки → Звук EN 125 %, Настройки → Графика
+    на телефоне."""
+    from PIL import Image
+    out = os.path.join(SHOTS, "fixshots")
+    os.makedirs(out, exist_ok=True)
+    n = 0
+    cases = (("pc", "en", 2, "garage_open", None), ("phone", "ru", 2, "step_f5_charge_0_3", "StepBack"),
+             ("phone", "en", 2, "step_f5_charge_0_3", "StepBack"), ("pc", "en", 2, "settings_sound", None),
+             ("phone", "ru", 2, "settings_graphics", None), ("phone", "en", 2, "settings_graphics", None))
+    for view, lang, text, st_name, press in cases:
+        kw = dict(touch=True, mobile=True, w=780, h=360, dpr=3) if view == "phone" else dict(w=1280, h=720)
+        p = await new_page(b, f"fx_{view}_{lang}_{st_name}", legacy=SKIP_SEED, **kw)
+        p.allow.append("ERR_NO_BUFFER_SPACE")
+        if kw.get("mobile") and CHROMIUM:
+            await orient(p, kw["w"], kw["h"], True, kw["dpr"])
+        await p.boot(f"&phone={1 if view == 'phone' else 0}")
+        await title_ready(p)
+        for x in (f"set:lang={lang}", f"set:text={text}", "hub"):
+            await set_stage(p, x)
+        if not await set_stage(p, st_name):
+            check(False, f"{p.name}: состояние {st_name} не встало")
+            await p.ctx.close()
+            continue
+        await p.pg.wait_for_timeout(1200)
+        if press:
+            await p.press(press, wait=900)
+        if not kw.get("touch"):
+            await p.pg.mouse.move(2, 400)
+        await p.pg.wait_for_timeout(500)
+        g, c, _ = await game_rect(p)
+        path = os.path.join(out, f"{view}_{lang}{(100, 112, 125, 150)[text]}_{st_name}{'_' + press if press else ''}.png")
+        await p.pg.screenshot(path=path, timeout=20000)
+        Image.open(path).crop([round(v * kw.get("dpr", 1)) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
+        n += 1
+        p.check_console()
+        await p.ctx.close()
+    check(n == len(cases), f"fixshots: снимков {n} из {len(cases)} → fixshots/")
 
 
 HEADMSG_JOBS = (("brake", "brake"), ("iris_tilt", "longest_title"), ("cross6_back", "shortest_title"))
@@ -3939,8 +4152,11 @@ async def sc_sfxout(b):
     await p.pg.wait_for_timeout(300)
     pk_hid, _ = await peak("ok", 2000)
     st_hid = await p.pg.evaluate(states)
-    check(pk_hid < 0.001 or all(x == "suspended" for x in st_hid.split(",") if x),
-          f"{p.name}: вкладка скрыта — пик за 2 с {pk_hid:.4f}, контексты {st_hid} (видна было {pk_vis:.3f})")
+    # 30.11 (внешняя проверка R17.1): контекстов нет — проверять нечего (all([]) был истиной), это отказ, а не «тишина»
+    ctx_hid = [x for x in st_hid.split(",") if x]
+    check(bool(ctx_hid) and (pk_hid < 0.001 or all(x == "suspended" for x in ctx_hid)),
+          f"{p.name}: вкладка скрыта — пик за 2 с {pk_hid:.4f}, контексты {st_hid or 'нет ни одного'} "
+          f"(видна было {pk_vis:.3f})")
     await p.pg.evaluate(vis, False)
     await p.pg.mouse.click(5, 5)
     await p.pg.wait_for_timeout(500)
@@ -3995,13 +4211,12 @@ async def sc_volslide(b):
             info(f"{p.name}: пик эффекта «ok»: при {v1} — {pk_hi:.4f}, при {v2} — {pk_lo:.4f}, отношение {ratio}")
             an = await p.pg.evaluate("window.__anInfo ? __anInfo() : '-'")
             info(f"{p.name}: {an}")
-            if pk_hi > 0.001:                               # сигнал движка виден — громкость должна дойти
-                check(ratio is not None and abs(ratio - v2 / v1) < 0.12,
-                      f"{p.name}: громкость эффекта дошла до звука: пик {pk_hi:.4f} → {pk_lo:.4f} (отношение "
-                      f"{(ratio or 0):.2f}, по ползунку {v2 / v1:.2f})")
-            else:                                           # 28.11: в Chromium без окна сигнал движка на выходе — нули
-                info(f"{p.name}: сигнал движка Godot на выходе не виден (нули при идущих часах контекста) — громкость "
-                     f"эффектов здесь по звуку не измерить")
+            # 30.11 (внешняя проверка R17.2): сигнала движка на выходе нет — отказ, а не молчаливый «ok» (с 28.11, после
+            # починки эффектов, сигнал в Chromium без окна виден: пик ≈ 0,28)
+            check(pk_hi > 0.001 and ratio is not None and bool(v1) and v2 is not None and abs(ratio - v2 / v1) < 0.12,
+                  f"{p.name}: громкость эффекта дошла до звука: пик {pk_hi:.4f} → {pk_lo:.4f} (отношение "
+                  f"{(ratio or 0):.2f}, по ползунку {(v2 / v1) if v1 and v2 is not None else '?'}; пик ≤ 0,001 — "
+                  f"сигнала движка на выходе нет)")
         p.check_console()
         await p.ctx.close()
 
@@ -4101,6 +4316,43 @@ async def music_buf_run(b):
     await p.pg.evaluate("window.dispatchEvent(new Event('pageshow'))")
     s = await mus_playing(p, 5)
     check(sh.startswith("paused") and s.startswith("playing"), f"{p.name}: pagehide — {sh[:6]}, pageshow — {s[:7]}")
+    p.check_console()
+    await p.ctx.close()
+    await music_buf_hang(b)
+
+
+async def music_buf_hang(b):
+    """30.11 (внешняя проверка R9): ?musgain=2, дорожка «висит» (сеть не отвечает) — у загрузки тайм-аут (здесь
+    ?mustmo=2000), тема не остаётся в 'loading' навсегда; сеть вернулась — при входе на другой экран с той же темой
+    (мастерская → гараж, обе workshop) дорожка качается заново и играет. Раньше — голый fetch без тайм-аута."""
+    hang = {"on": True, "n": 0}
+
+    async def hang_mus(r, path):
+        if hang["on"] and "/music/" in path:
+            hang["n"] += 1
+            await asyncio.sleep(30)
+            try:
+                await r.abort()
+            except Exception:
+                pass
+            return True
+        return False
+    p = await new_page(b, "music_buffer_hang", legacy=SKIP_SEED, hook=hang_mus)
+    p.allow += ["net::", "Failed to load"]
+    await p.boot("&musgain=2&mustmo=2000")
+    if not await p.pg.evaluate("!!(window.AudioContext || window.webkitAudioContext)"):
+        info(f"{p.name}: нет AudioContext ({BROWSER}) — способ buffer не проверить")
+        await p.ctx.close()
+        return
+    await to_hub(p)
+    m = await mus_wait(p, lambda m: m.get("state") == "error" and hang["n"] >= 2, 15)   # тайм-аут + сам повтор через 4 с
+    st1 = m.get("state")
+    hang["on"] = False
+    await set_stage(p, "garage")                             # та же тема workshop — игра просит страницу повторить
+    m = await mus_wait(p, lambda m: m.get("playing") and m.get("state") == "playing", 15)
+    check(st1 == "error" and m.get("playing") and m.get("state") == "playing",
+          f"{p.name}: дорожка зависла — тайм-аут ('{st1}', запросов {hang['n']}), та же тема на другом экране — скачана и "
+          f"играет ({m.get('state')}, {m.get('dur')} с)")
     p.check_console()
     await p.ctx.close()
 
@@ -4837,7 +5089,7 @@ SCENARIOS = {"boot": sc_boot, "play": sc_play, "links": sc_links, "migrate": sc_
              "guild": sc_guild, "phone": sc_phone, "stale": sc_stale, "a11y": sc_a11y, "fps": sc_fpshud, "plates": sc_plates, "feedback": sc_feedback, "perf": sc_perf,
              "prof": sc_prof, "screens": sc_screens, "tabs": sc_tabs, "store": sc_store, "loader": sc_loader,
              "netfail": sc_netfail, "fsexit": sc_fsexit, "res": sc_resparam, "zoom": sc_zoom, "assign": sc_assign,
-             "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "headmsg": sc_headmsg, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
+             "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "headmsg": sc_headmsg, "barty": sc_barty, "fixshots": sc_fixshots, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
              "embed": sc_embed}
 TIMEOUT = {"screens": 5400, "phonetext": 7200, "embed": 1800,            # все экраны × 4 прохода — долго
            # a11y — 7 загрузок игры подряд (calm, kb_order, 4 × calm_*, перезагрузка): под нагрузкой (Firefox, 29.11)
