@@ -4810,9 +4810,30 @@ if __name__ == "__main__":
     srv = None
     if "WNB_URL" not in os.environ:
         srv, _ = build_web.make_server(build_web.OUT, PORT)
+    # Сторож звука (godot/tools/audio_guard.ps1): глушит в Windows звуковые сессии тестовых браузеров Playwright.
+    # 30.11: тестовый WebKit играл музыку игры в наушники владельца — глушение внутри страницы (MUTE_JS) обходится.
+    import subprocess
+    guard = None
+    if sys.platform == "win32" and os.environ.get("WNB_NO_AUDIO_GUARD") != "1":
+        try:
+            guard = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                      os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio_guard.ps1"),
+                                      "-Seconds", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                     encoding="utf-8", errors="replace")
+            time.sleep(1.5)                                   # сторож успевает собрать типы до запуска браузера
+        except Exception as e:
+            print(f"сторож звука не запустился: {e!r}", flush=True)
     try:
         asyncio.run(main(only))
     finally:
+        if guard:
+            guard.terminate()
+            try:
+                heard = [ln.strip() for ln in (guard.communicate(timeout=10)[0] or "").splitlines() if "MUTED" in ln]
+            except Exception:
+                heard = []
+            print(f"Сторож звука: заглушено сессий тестовых браузеров в системе — {len(heard)}" +
+                  ("" if not heard else " (" + "; ".join(heard)[:300] + ")"), flush=True)
         if srv:
             srv.shutdown()
             srv.server_close()
