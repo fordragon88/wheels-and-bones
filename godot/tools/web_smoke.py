@@ -2337,6 +2337,14 @@ PT_JS = """([t, per]) => { let e; try { e = new PageTransitionEvent(t, {persiste
   catch (x) { e = new Event(t); Object.defineProperty(e, 'persisted', {value: per}); } window.dispatchEvent(e); }"""
 
 
+# скрыть / показать страницу: [скрыта (None — вернуть настоящие свойства), послать visibilitychange]
+HIDDEN_JS = """([h, fire]) => {
+  if (h === null) { delete document.hidden; delete document.visibilityState; return; }
+  Object.defineProperty(document, 'hidden', {configurable: true, get: () => h});
+  Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => (h ? 'hidden' : 'visible')});
+  if (fire) document.dispatchEvent(new Event('visibilitychange')); }"""
+
+
 async def net_stats(p):
     return json.loads(await p.pg.evaluate("wnbNet.stats()"))
 
@@ -2406,6 +2414,40 @@ async def net_leave(b):
         check(ok, f"net: pagehide (persisted=false) → {how}: кадры нового задания докачались ({key} "
                   f"{frames_of(st, key)}); после ухода в пути {s1.get('active')} (в очереди {s1.get('queued')}), "
                   f"через 0,9 с после возврата в пути {s2.get('active')}; сбоев было {f0}, стало {s3.get('fail')}")
+        await hub(p)
+    p.check_console()
+    await p.ctx.close()
+
+    # 1.12 (вторая внешняя проверка, Q10): настоящий цикл iPhone — страница скрыта (document.hidden = true,
+    # visibilitychange) → pagehide (persisted=false) → долго скрыта → снова видна. Пока скрыта, таймер-страховка ждёт
+    # (кадры не качаются); стала видна — событием visibilitychange сразу, без события — таймером (leftAlive)
+    p = await new_page(b, "net_hidden", legacy=SKIP_SEED, hook=slow_tt)
+    p.allow += ["Frames: кадры", "at: push_warning", "net::"]
+    await p.boot()
+    await to_hub(p)
+    await p.pg.wait_for_timeout(1500)
+    for jid, how in (("flat", "visibilitychange"), ("spokes", "таймер")):
+        key = await active_tt(p, jid)
+        f0 = (await net_stats(p)).get("fail")
+        await p.pg.evaluate(HIDDEN_JS, [True, True])         # скрыта (событие — как у браузера, до pagehide)
+        await p.pg.evaluate(PT_JS, ["pagehide", False])
+        await p.pg.wait_for_timeout(300)
+        s1 = await net_stats(p)
+        await p.pg.wait_for_timeout(6500)                     # таймер-страховка (4 с, потом каждые 2 с) видит «скрыта»
+        sh = await net_stats(p)
+        await p.pg.evaluate(HIDDEN_JS, [False, how == "visibilitychange"])
+        await p.pg.wait_for_timeout(900 if how == "visibilitychange" else 2600)
+        s2 = await net_stats(p)
+        st = await full(p, key, 40)
+        s3 = await net_stats(p)
+        await p.pg.evaluate(HIDDEN_JS, [None, False])         # свойства документа — снова настоящие
+        ok = bool(key) and (frames_of(st, key) or [0, 1])[0] == (frames_of(st, key) or [0, 1])[1] \
+            and s1.get("active") == 0 and sh.get("active") == 0 and sh.get("ok") == s1.get("ok") \
+            and (s2.get("active", 0) > 0 or s2.get("ok", 0) > sh.get("ok", 0)) and s3.get("fail") == f0
+        check(ok, f"net: скрыта → pagehide → 6,8 с скрыта → видна ({how}): пока скрыта — в пути {sh.get('active')}, "
+                  f"пришло {sh.get('ok', 0) - s1.get('ok', 0)}; после возврата в пути {s2.get('active')}, пришло "
+                  f"{s2.get('ok', 0) - sh.get('ok', 0)}; кадры докачались ({key} {frames_of(st, key)}); сбоев было {f0}, "
+                  f"стало {s3.get('fail')}")
         await hub(p)
     p.check_console()
     await p.ctx.close()
@@ -3486,6 +3528,43 @@ async def sc_toolpc(b):
     p.check_console()
     await p.ctx.close()
     check(n > 0, f"toolpc: снимков {n} → toolpc/ ({tag}); сверено состояний ремонта {n_lay}")
+    await r7_head_shots(b)
+
+
+async def r7_head_shots(b):
+    """1.12 (R7, владелец 01.12, вариант Б): заголовки кучек с тёмной плашкой — снимки ремонта flat (оба ряда кучек):
+    ПК RU/EN 125 %, телефон RU 125 % и EN 150 % → web_shots/toolpc/r7_<вид>_<язык><размер>.png. Геометрию и контраст
+    проверяет selftest --only heads."""
+    from PIL import Image
+    out = os.path.join(SHOTS, "toolpc")
+    m = 0
+    cases = (("pc", "ru", 2), ("pc", "en", 2), ("phone", "ru", 2), ("phone", "en", 3))
+    for view, lang, text in cases:
+        kw = dict(touch=True, mobile=True, w=780, h=360, dpr=3) if view == "phone" else dict(w=1280, h=720)
+        p = await new_page(b, f"r7_{view}_{lang}{text}", legacy=SKIP_SEED, **kw)
+        p.allow.append("ERR_NO_BUFFER_SPACE")
+        if kw.get("mobile") and CHROMIUM:
+            await orient(p, kw["w"], kw["h"], True, kw["dpr"])
+        await p.boot(f"&phone={1 if view == 'phone' else 0}")
+        await title_ready(p)
+        for x in (f"set:lang={lang}", f"set:text={text}", "hub"):
+            await set_stage(p, x)
+        if not await set_stage(p, "stepn_flat_0_1"):
+            check(False, f"{p.name}: состояние stepn_flat_0_1 не встало")
+            await p.ctx.close()
+            continue
+        await p.wait(lambda q: q["frames"]["queue"] == 0 and q["frames"]["inflight"] == 0, "кадры", 10, quiet=True)
+        if not kw.get("touch"):
+            await p.pg.mouse.move(2, 2)
+        await p.pg.wait_for_timeout(1500)
+        g, c, _ = await game_rect(p)
+        path = os.path.join(out, f"r7_{view}_{lang}{(100, 112, 125, 150)[text]}.png")
+        await p.pg.screenshot(path=path, timeout=20000)
+        Image.open(path).crop([round(v * kw.get("dpr", 1)) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
+        m += 1
+        p.check_console()
+        await p.ctx.close()
+    check(m == len(cases), f"toolpc: снимков заголовков кучек (R7) {m} из {len(cases)} → toolpc/r7_*.png")
 
 
 # ---------------- отзыв с iPhone (28.11): плашка ?diag=1, правило телефона, значок «без звука», громкость ----------------
@@ -3787,9 +3866,47 @@ async def sc_stepnote(b):
     check(n > 0, f"stepnote: снимков {n} → stepnote/")
 
 
+# 1.12 (вторая внешняя проверка, Q9): упоминания клавиш, которых на сенсорном экране нет
+# («Tab: sound» — имя ВКЛАДКИ окна настроек для чтеца, не клавиша)
+KEYS_TOUCH_RE = re.compile(r"\bF(?:1|2|11)\b|\bTab\b(?!:)|\bEnter\b|\bEsc\b|Alt\+Enter|\(M\)|клавиш\w* M\b|\bM key\b|"
+                           r"Windows")
+# сводки экрана для чтеца (job.gd summary_full, tech.gd, hub.gd, a11y.gd — окна): клавиши в них оставлены (к телефону
+# может быть подключена клавиатура; фразы = game.py, сверка озвучки); на экране они не рисуются
+READER_KEY_RU = ("Осмотри детали, минимум две, потом выбери диагноз. Tab — переход между группами.",
+                 "Проверка пройдена. Enter на кнопке ГОТОВО — к итогу.", "Enter на кнопке — прокатить и проверить.",
+                 "Стрелки — выбрать клиента, Enter — взять заказ, Tab — другие разделы.",
+                 "Tab — к вкладкам и пунктам, Esc — закрыть.")
+# видимый текст страницы вокруг холста, title, aria-label и placeholder видимых элементов
+PAGE_TEXTS_JS = """(() => { const out = [];
+  for (const e of document.querySelectorAll('body *')) {
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    if (!r.width || !r.height || cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) continue;
+    for (const n of e.childNodes) if (n.nodeType === 3 && n.textContent.trim()) out.push(n.textContent.trim());
+    for (const a of ['title', 'aria-label', 'placeholder']) if (e.getAttribute(a)) out.push(e.getAttribute(a));
+  }
+  return out; })()"""
+
+
+def reader_key_ok():
+    """Фразы сводок для чтеца с клавишами — RU и EN (перевод из godot/content/data/lang_en.json)."""
+    try:
+        en = json.load(open(os.path.join(GODOT, "content", "data", "lang_en.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        en = {}
+    out = [x for ru in READER_KEY_RU for x in (ru, en.get(ru, "")) if x]
+    return out + [x.replace(" — ", ", ") for x in out]     # Speech.clean: « — » → «, »
+
+
+def reader_strip(text, ok):
+    for x in ok:
+        text = text.replace(x, "")
+    return text
+
+
 async def sc_jobhead(b):
     """Проверки аудита 30.11 на экране задания: Б1 — кнопка звука настоящим щелчком мыши при открытой мини-игре и при
-    открытых сносках; Б5 — снимки телефона без упоминаний клавиш (мастерская, настройки, сноски) → web_shots/jobhead/.
+    открытых сносках; Б5 — снимки телефона без упоминаний клавиш (мастерская, настройки с карточками справки и
+    вкладкой «Игра», сноски, текст страницы) → web_shots/jobhead/.
     (Блок названия над портретом — пробовали и убрали 29–30.11; шапку с зоной сообщений проверяет headmsg.)"""
     from PIL import Image
     out = os.path.join(SHOTS, "jobhead")
@@ -3831,8 +3948,14 @@ async def sc_jobhead(b):
         await set_stage(p, f"set:lang={lang}")
         # 30.11 (внешняя проверка R6, R17.3): не только снимки — программно: в нарисованных строках, подсказках значков и
         # именах для чтеца нет клавиш (на сенсорном их нет). Настройки «Графика» — кнопка полного экрана была «(F11)»
-        keys_re = re.compile(r"\((?:F11|Esc|M)\)|\.\s*F2\b|Enter —|Windows")
-        for st_name in ("hub", "settings_sound", "settings_graphics", "settings_access", "step_f5_charge_0_2"):
+        # 1.12 (вторая внешняя проверка, Q9): шаблон шире (KEYS_TOUCH_RE: F1, F2, F11, Tab, Enter, Esc, Alt+Enter, M,
+        # Windows); ещё вкладка «Игра», карточки справки настроек (наведением на каждый пункт окна) и текст самой
+        # страницы (shell.html: видимые надписи, title, aria-label). Исключение — сводки для чтеца job.gd/tech.gd
+        # (READER_KEY_RU): к телефону может быть подключена клавиатура, сверка с game.py.
+        keys_re = KEYS_TOUCH_RE
+        reader_ok = reader_key_ok()
+        for st_name in ("hub", "settings_sound", "settings_graphics", "settings_access", "settings_game",
+                        "step_f5_charge_0_2"):
             await set_stage(p, "set:texts=1")
             if not await stage(p, st_name):
                 continue
@@ -3840,12 +3963,23 @@ async def sc_jobhead(b):
                 await p.press("Notes", wait=600)
             await p.pg.wait_for_timeout(600)
             await set_stage(p, "set:texts=1")              # заново: только то, что нарисовано на этом экране
+            hovered = 0
+            if st_name.startswith("settings_"):            # карточка справки — у пункта под указателем
+                for bt in (await p.state()).get("buttons", []):
+                    x, y = await p.at(bt[1] + bt[3] / 2, bt[2] + bt[4] / 2)
+                    await p.pg.mouse.move(x, y)
+                    await p.pg.wait_for_timeout(120)
+                    hovered += 1
+                await p.pg.mouse.move(1, 1)
             await p.pg.wait_for_timeout(700)
             stt = await p.state()
-            seen = (stt.get("texts") or []) + (stt.get("tips") or [])
+            page_txt = [reader_strip(x, reader_ok) for x in await p.pg.evaluate(PAGE_TEXTS_JS)]   # и дерево доступности движка
+            tips = [reader_strip(x, reader_ok) for x in (stt.get("tips") or [])]
+            seen = (stt.get("texts") or []) + tips + page_txt
             hits = sorted({x for x in seen if keys_re.search(x)})
             check(bool(stt.get("texts")) and not hits, f"{p.name} {st_name}: на сенсорном экране без клавиш в подписях, "
-                                                       f"подсказках и именах для чтеца (строк {len(seen)}): {hits[:6]}")
+                                                       f"подсказках, именах для чтеца и на странице (строк {len(seen)}"
+                                                       f"{f', наведено на {hovered} пунктов' if hovered else ''}): {hits[:6]}")
             await set_stage(p, "set:texts=0")
             g, c, _ = await game_rect(p)
             path = os.path.join(out, f"phone_b5_{lang}_{st_name}.png")
@@ -3866,6 +4000,18 @@ BARTY_SHOTS = (("phone", "aeroz_lock", 8, "ru", 2, 0, 0), ("phone", "aeroz_lock"
                ("phone", "f5_charge", 3, "en", 3, 1, 0), ("phone", "lift", 4, "en", 2, 0, 0),
                ("phone", "aeroz_lock", 8, "ru", 2, 0, 5),
                ("pc", "aeroz_lock", 8, "ru", 2, 0, 0), ("pc", "aeroz_lock", 8, "en", 3, 1, 0))
+
+
+# (вид, состояние, кусок шутки Барти или "", язык, размер текста, лёгкий, нажатий «+», имя снимка)
+BARTY_SHOTS_Q = (("phone", "job_aeroz_lock_diagnose", "", "ru", 2, 0, 0, "phone_aeroz_lock_diagnose_ru125"),
+                 ("phone", "job_aeroz_lock_diagnose", "", "en", 2, 0, 0, "phone_aeroz_lock_diagnose_en125"),
+                 ("phone", "stepn_aeroz_lock_0_2", "Антиопрокидыватели", "ru", 2, 0, 0, "phone_aeroz_lock_s3_antitip_ru125"),
+                 ("phone", "stepn_aeroz_lock_0_2", "Антиопрокидыватели", "ru", 3, 0, 0, "phone_aeroz_lock_s3_antitip_ru150"),
+                 ("phone", "testn_aeroz_lock_0", "", "ru", 2, 0, 0, "phone_aeroz_lock_test_ru125"),
+                 ("phone", "testn_aeroz_lock_0", "", "en", 2, 0, 0, "phone_aeroz_lock_test_en125"),
+                 ("phone", "stepn_focuscr_cable_0_0", "Электроколяску", "ru", 3, 0, 5, "phone_focuscr_cable_s1_ru150_zoom"),
+                 ("phone", "job_dracul_speed_diagnose", "Мастер проверял давление", "ru", 3, 0, 0,
+                  "phone_dracul_speed_diagnose_ru150"))
 
 
 async def sc_barty(b):
@@ -3905,6 +4051,41 @@ async def sc_barty(b):
         p.check_console()
         await p.ctx.close()
     check(n == len(BARTY_SHOTS), f"barty: снимков {n} из {len(BARTY_SHOTS)} → barty/")
+    # 1.12 (вторая внешняя проверка Q1–Q4; снимки для владельца): осмотр при входе в задание, реплика с длинным словом
+    # (ghost:<кусок> — шутка Барти на экране), экран проезда, «+» до предела → web_shots/barty/<имя>.png
+    m = 0
+    for view, st_name, ghost, lang, text, font, zoom, fname in BARTY_SHOTS_Q:
+        kw = dict(touch=True, mobile=True, w=780, h=360, dpr=3) if view == "phone" else dict(w=1280, h=720)
+        p = await new_page(b, f"bq_{fname}", legacy=SKIP_SEED, **kw)
+        p.allow.append("ERR_NO_BUFFER_SPACE")
+        if kw.get("mobile") and CHROMIUM:
+            await orient(p, kw["w"], kw["h"], True, kw["dpr"])
+        await p.boot(f"&phone={1 if view == 'phone' else 0}")
+        await title_ready(p)
+        for x in (f"set:lang={lang}", f"set:text={text}", f"set:font={font}", "hub"):
+            await set_stage(p, x)
+        if not await set_stage(p, st_name):
+            check(False, f"{p.name}: состояние {st_name} не встало")
+            await p.ctx.close()
+            continue
+        await p.wait(lambda q: q["frames"]["queue"] == 0 and q["frames"]["inflight"] == 0, "кадры", 10, quiet=True)
+        if ghost:
+            await set_stage(p, "ghost:" + ghost)
+        for _ in range(zoom):
+            await p.press("ZoomIn", wait=300)
+        if not kw.get("touch"):
+            await p.pg.mouse.move(2, 400)
+        await p.pg.wait_for_timeout(3000)                  # реплика допечаталась
+        st = await p.state()
+        g, c, _ = await game_rect(p)
+        path = os.path.join(out, f"{fname}.png")
+        await p.pg.screenshot(path=path, timeout=20000)
+        Image.open(path).crop([round(v * kw.get("dpr", 1)) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
+        info(f"{p.name}: {st.get('screen')} → barty/{fname}.png")
+        m += 1
+        p.check_console()
+        await p.ctx.close()
+    check(m == len(BARTY_SHOTS_Q), f"barty: снимков для владельца {m} из {len(BARTY_SHOTS_Q)} → barty/")
 
 
 async def sc_fixshots(b):
@@ -4324,7 +4505,8 @@ async def music_buf_run(b):
 async def music_buf_hang(b):
     """30.11 (внешняя проверка R9): ?musgain=2, дорожка «висит» (сеть не отвечает) — у загрузки тайм-аут (здесь
     ?mustmo=2000), тема не остаётся в 'loading' навсегда; сеть вернулась — при входе на другой экран с той же темой
-    (мастерская → гараж, обе workshop) дорожка качается заново и играет. Раньше — голый fetch без тайм-аута."""
+    (мастерская → гараж, обе workshop) дорожка качается заново и играет. Раньше — голый fetch без тайм-аута.
+    1.12 (Q10): ещё pagehide посреди скачивания и выключенный звук при долгом обрыве (без цикла повторов)."""
     hang = {"on": True, "n": 0}
 
     async def hang_mus(r, path):
@@ -4353,6 +4535,59 @@ async def music_buf_hang(b):
     check(st1 == "error" and m.get("playing") and m.get("state") == "playing",
           f"{p.name}: дорожка зависла — тайм-аут ('{st1}', запросов {hang['n']}), та же тема на другом экране — скачана и "
           f"играет ({m.get('state')}, {m.get('dur')} с)")
+    p.check_console()
+    await p.ctx.close()
+
+    # 1.12 (вторая внешняя проверка, Q10): pagehide посреди скачивания дорожки — загрузка отменена (не 'loading'
+    # навсегда), пока страница скрыта, сама не повторяется; вернулись (видна, pageshow) — качается заново и играет
+    hang.update(on=True, n=0)
+    p = await new_page(b, "music_buffer_leave", legacy=SKIP_SEED, hook=hang_mus)
+    p.allow += ["net::", "Failed to load"]
+    await p.boot("&musgain=2&mustmo=20000")
+    await to_hub(p)
+    m = await mus_wait(p, lambda m: m.get("state") == "loading" and hang["n"] >= 1, 10)
+    st0 = m.get("state")
+    await p.pg.evaluate(HIDDEN_JS, [True, True])
+    await p.pg.evaluate(PT_JS, ["pagehide", False])
+    m = await mus_wait(p, lambda m: m.get("state") == "error", 3)
+    st1, n1 = m.get("state"), hang["n"]
+    await p.pg.wait_for_timeout(5500)                         # сам повтор (через 4 с) — только если страница не ушла
+    n2 = hang["n"]
+    hang["on"] = False
+    await p.pg.evaluate(HIDDEN_JS, [False, True])
+    await p.pg.evaluate(PT_JS, ["pageshow", False])
+    m = await mus_wait(p, lambda m: m.get("playing") and m.get("state") == "playing", 15)
+    await p.pg.evaluate(HIDDEN_JS, [None, False])
+    check(st0 == "loading" and st1 == "error" and n2 == n1 and m.get("playing"),
+          f"{p.name}: pagehide посреди скачивания ({st0}) — отменено ('{st1}'), пока скрыта, запросов {n1} → {n2}; "
+          f"вернулись — скачана и играет ({m.get('state')}, {m.get('dur')} с)")
+    p.check_console()
+    await p.ctx.close()
+
+    # звук выключен (M) и сеть долго не отвечает: повторов не больше двух (тайм-аут + один сам), без цикла; звук
+    # включили, сеть вернулась, та же тема на другом экране — играет, gain по ползунку (выключен — 0)
+    hang.update(on=True, n=0)
+    p = await new_page(b, "music_buffer_mute", legacy=SKIP_SEED, hook=hang_mus)
+    p.allow += ["net::", "Failed to load"]
+    await p.boot("&musgain=2&mustmo=2000")
+    await to_hub(p)
+    await p.pg.mouse.move(5, 5)
+    await p.key("m", 500)
+    st = await p.state()
+    snd0 = st.get("sound")
+    await p.pg.wait_for_timeout(14000)                        # тайм-аут 2 с + повтор через 4 с + запас: цикла нет
+    n_long = hang["n"]
+    m_err = await mus_info(p)
+    hang["on"] = False
+    await set_stage(p, "garage")
+    m_mute = await mus_wait(p, lambda m: m.get("state") in ("playing", "decoded", "pending") or not m.get("want", True), 10)
+    await p.key("m", 500)
+    m_on = await mus_wait(p, lambda m: m.get("playing") and (m.get("gain") or 0) > 0.01, 15)
+    check(n_long <= 2 and m_err.get("state") != "loading" and (m_mute.get("gain") or 0) < 0.01
+          and m_on.get("playing") and (m_on.get("gain") or 0) > 0.01,
+          f"{p.name}: звук выключен ({snd0}), сеть 14 с не отвечает — запросов {n_long} (не больше 2), дорожка "
+          f"'{m_err.get('state')}'; при выключенном звуке gain {m_mute.get('gain')} ({m_mute.get('state')}); включили — "
+          f"играет ({m_on.get('state')}), gain {m_on.get('gain')}")
     p.check_console()
     await p.ctx.close()
 

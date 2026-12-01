@@ -227,6 +227,7 @@ static func repair_layout(scr: Node) -> PackedStringArray:
 		mine.append(["Head_" + str(g[0]), hr])
 		if str(g[1]) != "" and not bool(ToolPanel.ph_head_fit(str(g[1]), gr.size.x)[1]):
 			bad.append("заголовок кучки %s шире кучки" % g[0])
+		_head_plate_check(tp, g, o, trs, bad)
 		for x: String in g[3]:
 			gid[x] = g[0]
 			if trs.has(x) and trs[x].grow_individual(0, 6, 0, 0).intersection(hr).has_area():
@@ -349,6 +350,7 @@ static func pc_repair_layout(scr: Node) -> PackedStringArray:
 		mine.append(["Head_" + str(g[0]), hr])
 		if str(g[1]) != "" and not bool(ToolPanel.ph_head_fit(str(g[1]), gr.size.x)[1]):
 			bad.append("заголовок кучки %s не помещается" % g[0])
+		_head_plate_check(tp, g, o, trs, bad)
 		for x: String in g[3]:
 			gid[x] = g[0]
 	var ks: Array = trs.keys()
@@ -425,7 +427,18 @@ static func pc_repair_layout(scr: Node) -> PackedStringArray:
 ## Кнопка звука (28.11: значок «без звука» лежал на флажке; теперь выключатель, как M, всегда в шапке): при включённом
 ## и выключенном звуке её прямоугольник не пересекает ни одну кнопку шапки (верх 56; телефон — и зазор ≥ 8) и текст
 ## названия/бренда шапки (TopBar.text_rects), на телефоне цель ≥ 56 — на всех ключевых экранах, RU/EN, ПК и телефон.
-## На первом экране каждого прохода — нажатие (сигнал pressed) выключает и включает звук. Возврат: [проверено, нарушения].
+## На первом экране каждого прохода — нажатие выключает и включает звук.
+## 1.12 (вторая внешняя проверка, Q8): ещё 125 % (браузер по умолчанию), 150 % и «лёгкий» шрифт (EN 125 %); нажатия —
+## настоящим щелчком мыши (_click_slow), не сигналом pressed; окна Гильдии (мануал, спека) — тоже.
+## Возврат: [проверено, нарушения].
+## Перебор сокращён (самопроверка — не дольше ~2 мин сверх прежнего): 100 % — все ключевые экраны, как было; 125 %,
+## 150 % и «лёгкий» — экраны с самой плотной шапкой (MUTE_SAMPLE).
+const MUTE_COMBOS := [[0, false, "ru"], [0, false, "en"], [2, false, "ru"], [2, false, "en"], [3, false, "ru"],
+	[3, false, "en"], [2, true, "en"]]
+const MUTE_SAMPLE := ["title", "hub", "job_flat_diagnose", "job_flat_repair", "mini_pump", "garage_open", "result_lift",
+	"guild_open", "tech_ops", "tech_manual", "exam_ticket", "seat_fit_troll", "seat_quiz_q1", "settings_access"]
+
+
 func mute_check(runner: Node) -> Array:
 	R = runner
 	_ensure_stager()
@@ -433,16 +446,23 @@ func mute_check(runner: Node) -> Array:
 	var p0: int = UI._phone
 	var vol0: Dictionary = Settings.vol.duplicate()
 	var lang0 := Loc.code
+	var text0: int = Settings.a11y.get("text", 0)
+	var font0: bool = Settings.a11y.get("font", false)
 	var n := 0
 	var bad: PackedStringArray = []
 	Engine.time_scale = 25.0
 	for ph: bool in [false, true]:
 		UI._touch = 1 if ph else 0
 		UI.set_phone(ph)
-		for lang: String in ["ru", "en"]:
+		for cb: Array in MUTE_COMBOS:
+			var lang: String = cb[2]
+			Settings.a11y["text"] = cb[0]
+			Settings.a11y["font"] = cb[1]
+			UI.clear_font_cache()
 			SaveGame.reset()
 			var pressed_ok := false
-			for name: String in ["title"] + KEY_STATES:
+			_close_overlays()                          # окна прошлых состояний ловили бы настоящий щелчок
+			for name: String in (["title"] + KEY_STATES) if cb[0] == 0 and not cb[1] else MUTE_SAMPLE:
 				SaveGame.tutorial_skipped = true
 				Settings.lang = lang
 				Loc.code = lang
@@ -462,7 +482,8 @@ func mute_check(runner: Node) -> Array:
 					if so == null or not so.is_visible_in_tree():
 						continue
 					n += 1
-					var tag := "%s %s %s (%s)" % ["телефон" if ph else "ПК", lang, name, "выкл" if off else "вкл"]
+					var tag := "%s %s %d%%%s %s (%s)" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][cb[0]],
+						" лёгкий" if cb[1] else "", name, "выкл" if off else "вкл"]
 					var mr: Rect2 = so.get_global_rect()
 					if ph and minf(mr.size.x, mr.size.y) < UI.PHONE_MIN - 0.01:
 						bad.append("%s: кнопка звука мельче 56: %s" % [tag, _fmt_r(mr)])
@@ -479,14 +500,15 @@ func mute_check(runner: Node) -> Array:
 							var g := Rect2(tr.position + tb.get_global_transform().origin, tr.size)
 							if g.intersects(mr):
 								bad.append("%s: кнопка звука %s на тексте шапки %s" % [tag, _fmt_r(mr), _fmt_r(g)])
-					if not pressed_ok and not off:                 # нажатие = M: выключить и включить
-						so.pressed.emit()
+					if not pressed_ok and not off:                 # нажатие = M: выключить и включить (настоящий щелчок)
+						var sc := so.get_global_rect().get_center()
+						await _click_slow(sc)
 						var m1 := IconButton.muted()
-						so.pressed.emit()
+						await _click_slow(sc)
 						var m2 := IconButton.muted()
 						Settings.vol["master"] = 0.0             # выключено общей громкостью — нажатие включает
 						Settings.changed.emit("vol")
-						so.pressed.emit()
+						await _click_slow(sc)
 						var m3 := IconButton.muted()
 						if not (m1 and not m2 and not m3):
 							bad.append("%s: нажатие кнопки звука: выкл %s, вкл %s, из «общая 0» %s" % [tag, m1, not m2, not m3])
@@ -499,7 +521,7 @@ func mute_check(runner: Node) -> Array:
 							if how == "M":
 								Nav._toggle_sound_key()
 							else:
-								so.pressed.emit()
+								await _click_slow(sc)
 							if IconButton.muted() or Nav.toast.text != "Звук включён":
 								bad.append("%s: «общая 0» → %s: без звука %s, сообщение «%s»" % [tag, how, IconButton.muted(),
 									Nav.toast.text])
@@ -509,7 +531,8 @@ func mute_check(runner: Node) -> Array:
 	for ph: bool in [false, true]:
 		UI._touch = 1 if ph else 0
 		UI.set_phone(ph)
-		for st_name: String in ["mini_pump", "job_flat_repair", "garage_open"]:   # garage_open — внешняя проверка R4
+		# garage_open — внешняя проверка R4; tech_manual, tech_spec — окна Гильдии (вторая внешняя проверка, Q8)
+		for st_name: String in ["mini_pump", "job_flat_repair", "garage_open", "tech_manual", "tech_spec"]:
 			if Share.dlg != null:                  # окна от прошлых состояний (share_*) — иначе ловят настоящий щелчок
 				Share._close_dlg()
 			if Nav.settings != null:
@@ -575,9 +598,12 @@ func mute_check(runner: Node) -> Array:
 						not IconButton.muted(), "открыта" if int(scr.open_idx) >= 0 else "ЗАКРЫЛАСЬ"])
 				_stager.unstage(st_name)
 				continue
-			so.pressed.emit()
+			await _click_slow(so.get_global_rect().get_center())   # 1.12 (Q8): настоящий щелчок, не сигнал pressed
 			if IconButton.muted() == was:
-				bad.append("%s %s: нажатие кнопки звука не переключило звук" % ["телефон" if ph else "ПК", st_name])
+				bad.append("%s %s (окно %s): щелчок по кнопке звука не переключил звук" % ["телефон" if ph else "ПК",
+					st_name, scr.modal() if scr.has_method("modal") else "?"])
+			if scr.has_method("modal") and scr.modal() == null and st_name.begins_with("tech_"):
+				bad.append("%s %s: окно Гильдии закрылось от щелчка по кнопке звука" % ["телефон" if ph else "ПК", st_name])
 			if scr.has_method("close_notes"):
 				scr.close_notes()
 				scr.close_mini()
@@ -593,12 +619,134 @@ func mute_check(runner: Node) -> Array:
 		Nav.toggle_help()
 	Settings.vol = vol0
 	Settings.changed.emit("vol")
+	Settings.a11y["text"] = text0
+	Settings.a11y["font"] = font0
+	UI.clear_font_cache()
 	Loc.code = lang0
 	Settings.lang = lang0
 	UI._touch = t0
 	UI._phone = p0
 	Settings.changed.emit("phone")
 	return [n, bad]
+
+
+## 1.12 (R7, владелец 01.12, вариант Б): плашка под заголовком кучки — в полосе заголовка, на экране, не на плитках
+## (и поднятой выбранной, +6) и кнопке рук; контраст букв к плашке над белым (худший фон под альфой) ≥ 4,5 (WCAG AA).
+static var elec_px: Dictionary = {}                  # R12: кегль заголовка ELECTRICAL по видам
+static var head_plate_info: Dictionary = {}           # «вид»: [мин. контраст, кучка, левое поле урезано у…]
+
+
+static func _head_plate_check(_tp: ToolPanel, g: Array, o: Vector2, trs: Dictionary, bad: PackedStringArray) -> void:
+	if str(g[1]) == "":
+		return
+	var gr: Rect2 = g[2]
+	var hh: float = ToolPanel.geo()["head_h"]
+	var pl := ToolPanel.head_plate(g)
+	var plg := Rect2(pl.position + o, pl.size)
+	var strip := Rect2(Vector2(0, gr.position.y) + o, Vector2(UI.W, hh))
+	if plg.position.y < strip.position.y - 0.01 or plg.end.y > strip.end.y + 0.01 or plg.position.x < -0.01 			or plg.end.x > UI.W + 0.01:
+		bad.append("плашка заголовка %s %s вне полосы заголовка/экрана" % [g[0], _fmt_r(plg)])
+	for x: String in trs:
+		if (trs[x] as Rect2).grow_individual(0, 6, 0, 0).intersection(plg).has_area():
+			bad.append("плашка заголовка %s %s на плитке %s" % [g[0], _fmt_r(plg), x])
+	var hr: Rect2 = ToolPanel.geo()["hands"]
+	if Rect2(hr.position + o, hr.size).intersection(plg).has_area():
+		bad.append("плашка заголовка %s на кнопке «Руки и глаза»" % g[0])
+	var a := ToolPanel.HEAD_PLATE.a
+	var bg := Color(ToolPanel.HEAD_PLATE.r * a + (1.0 - a), ToolPanel.HEAD_PLATE.g * a + (1.0 - a),
+		ToolPanel.HEAD_PLATE.b * a + (1.0 - a))
+	var cr := contrast(ToolPanel.head_color(g), bg)
+	if cr < 4.5:
+		bad.append("заголовок кучки %s: контраст к плашке над белым %.2f < 4,5" % [g[0], cr])
+	var key := "%s %s" % ["телефон" if UI.phone() else "ПК", Loc.code]
+	var inf: Array = head_plate_info.get(key, [99.0, "", []])
+	if cr < float(inf[0]):
+		inf[0] = cr
+		inf[1] = str(g[0])
+	if pl.position.x > gr.position.x + 1 - ToolPanel.HEAD_PLATE_PAD + 0.01 and not (inf[2] as Array).has(g[0]):
+		(inf[2] as Array).append(g[0])
+	head_plate_info[key] = inf
+
+
+## Плашки заголовков кучек на настоящем экране ремонта: компьютер/телефон × RU/EN × 100/125/150 % × «лёгкий» ×
+## «Контрастный фон» (_head_plate_check). Возврат: [проверено кучек, нарушения].
+func head_plate_sweep(runner: Node) -> Array:
+	R = runner
+	var t0: int = UI._touch
+	var p0: int = UI._phone
+	var lang0 := Loc.code
+	var text0: int = Settings.a11y.get("text", 0)
+	var font0: bool = Settings.a11y.get("font", false)
+	var con0: bool = Settings.a11y.get("contrast", false)
+	var bad: PackedStringArray = []
+	var n := 0
+	head_plate_info = {}
+	Engine.time_scale = 25.0
+	SaveGame.reset()
+	SaveGame.tutorial_skipped = true
+	for ph: bool in [false, true]:
+		_settings(ph, 0, false, "ru")
+		var scr: Node = await _open_repair(["flat", 0])
+		for tx: int in [0, 2, 3]:
+			for ef: bool in [false, true]:
+				for lang: String in ["ru", "en"]:
+					for con: bool in [false, true]:
+						_settings(ph, tx, ef, lang)
+						Settings.a11y["contrast"] = con
+						scr.rebuild()
+						await R._frames(1)
+						var tp: ToolPanel = scr.tools
+						var o: Vector2 = scr.get_global_transform().origin
+						var trs: Dictionary = {}
+						for tid: String in tp.tiles:
+							trs[tid] = (tp.tiles[tid] as Control).get_global_rect()
+						var b0 := bad.size()
+						for g: Array in tp.ph_groups():
+							n += 1
+							_head_plate_check(tp, g, o, trs, bad)
+							if g[0] == "elec" and lang == "en":   # R12 (01.12): ELECTRICS → ELECTRICAL — кегль не мельче прежнего
+								var w: float = (g[2] as Rect2).size.x
+								var nf: Array = ToolPanel.ph_head_fit(str(g[1]), w)
+								var of: Array = ToolPanel.ph_head_fit("ELECTRICS", w)
+								var ek := "%s%s" % ["телефон" if ph else "ПК", " лёгкий" if ef else ""]
+								elec_px[ek] = "%s %d px (было ELECTRICS %d px), ширина %d из %d" % [str(g[1]), nf[0], of[0],
+									roundi(UI.px_width(str(g[1]), nf[0], true)), roundi(w)]
+								# ph_head_fit[1] учитывает и высоту строки: у «лёгкого» шрифта она выше полосы при любом слове (так
+								# было и с ELECTRICS) — здесь сверяем кегль и ширину
+								if int(nf[0]) < int(of[0]) or UI.px_width(str(g[1]), nf[0], true) > w:
+									bad.append("заголовок %s: %d px (было %d), шире кучки" % [g[1], nf[0], of[0]])
+						for i in range(b0, bad.size()):
+							bad[i] = "%s %s %d%%%s%s: %s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
+								" лёгкий" if ef else "", " контраст" if con else "", bad[i]]
+	Settings.a11y["contrast"] = con0
+	_restore(t0, p0, lang0, text0, font0)
+	Nav.go("hub")
+	await R._frames(2)
+	return [n, bad]
+
+
+## Контраст WCAG двух цветов (sRGB).
+static func contrast(c1: Color, c2: Color) -> float:
+	var l1 := _lum(c1)
+	var l2 := _lum(c2)
+	return (maxf(l1, l2) + 0.05) / (minf(l1, l2) + 0.05)
+
+
+static func _lum(c: Color) -> float:
+	var ch := func(v: float) -> float: return v / 12.92 if v <= 0.04045 else pow((v + 0.055) / 1.055, 2.4)
+	return 0.2126 * float(ch.call(c.r)) + 0.7152 * float(ch.call(c.g)) + 0.0722 * float(ch.call(c.b))
+
+
+## Окна поверх экрана от прошлых состояний (коды, настройки, замечание, справка) — закрыть.
+func _close_overlays() -> void:
+	if Share.dlg != null:
+		Share._close_dlg()
+	if Nav.settings != null:
+		Nav.close_settings()
+	if Nav.feedback != null:
+		Nav.feedback.close()
+	if Nav.help != null:
+		Nav.toggle_help()
 
 
 ## Настоящий щелчок мышью: движение, нажатие и отпускание — каждое в своём кадре (кнопка сначала узнаёт наведение).
@@ -624,6 +772,8 @@ func _click_slow(pos: Vector2) -> void:
 ## (Toast.layout) не пересекает ни одну кнопку шапки (верх 56), не выходит за экран, ширина = текст + поля (короче
 ## полосы, если текст короче), текст влезает в высоту (≤ 50), название игры не закрыто (кроме случаев, когда текст
 ## левее него не помещается — их список). Возврат: [проверено, нарушения, не влезло, поверх названия].
+## 1.12 (вторая внешняя проверка, Q8): ещё 125 % (браузер по умолчанию) и «лёгкий» шрифт (EN 125 %); экран задания
+## flat — и с кнопкой «ПРОПУСТИТЬ ОБУЧЕНИЕ ▸» в шапке (обучение не пройдено).
 const TOAST_MSGS := ["Звук включён", "Звук выключен (M — включить)",
 	"Инструмент верный, но не та деталь. Цель: Подъёмник сиденья. Сначала осмотри детали справа и выбери диагноз."]
 ## Плашка выше шапки, которую владелец решил оставить: начало строки «<вид> <язык> <размер>% <экран> «<сообщение>»».
@@ -638,74 +788,99 @@ func toast_check(runner: Node) -> Array:
 	var p0: int = UI._phone
 	var lang0 := Loc.code
 	var text0: int = Settings.a11y.get("text", 0)
+	var font0: bool = Settings.a11y.get("font", false)
 	var n := 0
 	var bad: PackedStringArray = []
 	var tall: PackedStringArray = []
 	var over: PackedStringArray = []                # не поместилось левее названия игры — поверх него
+	var skip_n := 0
 	Engine.time_scale = 25.0
 	for ph: bool in [false, true]:
 		UI._touch = 1 if ph else 0
 		UI.set_phone(ph)
-		for tx: int in [0, 3]:
+		for cb: Array in [[0, false, "ru"], [0, false, "en"], [2, false, "ru"], [2, false, "en"], [3, false, "ru"],
+				[3, false, "en"], [2, true, "en"]]:
+			var tx: int = cb[0]
+			var lang: String = cb[2]
 			Settings.a11y["text"] = tx
+			Settings.a11y["font"] = cb[1]
 			UI.clear_font_cache()
-			for lang: String in ["ru", "en"]:
-				SaveGame.reset()
-				for name: String in ["title"] + KEY_STATES:
-					SaveGame.tutorial_skipped = true
-					Settings.lang = lang
-					Loc.code = lang
-					var sname: String = "title_en" if lang == "en" and name == "title" else name
-					await _stager.stage(sname)
-					Settings.lang = lang
-					Loc.code = lang
+			SaveGame.reset()
+			# 100 и 150 % — все ключевые экраны, как было; 125 % и «лёгкий» — экраны с самой плотной шапкой (MUTE_SAMPLE;
+			# перебор сокращён, чтобы самопроверка не росла больше чем на ~2 мин)
+			var names: Array = (["title"] + KEY_STATES) if cb[0] != 2 else MUTE_SAMPLE.duplicate()
+			for jn: String in KEY_STATES:                # экран задания flat — и с «ПРОПУСТИТЬ ОБУЧЕНИЕ ▸»
+				if jn.begins_with("job_flat_"):
+					names.append("skip:" + jn)
+			for name0: String in names:
+				var name := name0.trim_prefix("skip:")
+				SaveGame.tutorial_skipped = true
+				Settings.lang = lang
+				Loc.code = lang
+				var sname: String = "title_en" if lang == "en" and name == "title" else name
+				await _stager.stage(sname)
+				Settings.lang = lang
+				Loc.code = lang
+				await R._frames(1)
+				var scr: Node = Nav.current
+				if name0.begins_with("skip:"):            # состояние могло отметить обучение — снова не пройдено
+					SaveGame.done.erase("flat")
+					SaveGame.tutorial_skipped = false
+					var asg: Dictionary = SaveGame.assign      # задание по ссылке (состояния share_*) тоже снимает обучение
+					SaveGame.assign = {}
+					scr.rebuild()
 					await R._frames(1)
-					var scr: Node = Nav.current
-					Nav.toast.bounds = UI.phone_bounds(scr.toast_bounds())
-					var btns: Array = []
-					for c: Node in scr.find_children("*", "BaseButton", true, false):
-						var b := c as Control
-						if b and b.is_visible_in_tree() and b.get_global_rect().position.y < 56:
-							btns.append([b.name, b.get_global_rect()])
-					for msg: String in TOAST_MSGS:
-						Nav.toast.text = msg
-						var lay: Array = Nav.toast.layout()
-						var r: Rect2 = lay[0]
-						var lines: PackedStringArray = lay[2]
-						var bd: Array = Nav.toast.band(msg)
-						var brr: Rect2 = Nav.toast.brand_rect()
-						n += 1
-						var tag := "%s %s %d%% %s «%s»" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx], name,
-							msg.left(20)]
-						if r.position.x < -0.5 or r.end.x > UI.W + 0.5:
-							bad.append("%s: плашка за экраном %s" % [tag, _fmt_r(r)])
-						for b: Array in btns:
-							if (b[1] as Rect2).intersects(r):
-								bad.append("%s: плашка %s на кнопке %s %s" % [tag, _fmt_r(r), b[0], _fmt_r(b[1])])
-						var tw := 0.0
-						for ln in lines:
-							tw = maxf(tw, UI.text_width(ln, lay[1]))
-						var zn: Array = Nav.toast.zone()          # экран задания (30.11): зона до кнопок или поверх названия
-						if not zn.is_empty():
-							bd = [zn[0], zn[1], false] if not bool(lay[4]) else [zn[2], zn[1], false]
-							if bool(lay[4]):
-								tw = float(zn[1]) - float(zn[2])
-						if absf(r.size.x - minf(float(bd[1]) - float(bd[0]), ceilf(tw + 2 * Toast.PAD))) > 1.0:
-							bad.append("%s: ширина %d не по тексту (%d + поля, полоса %d)" % [tag, r.size.x, tw,
-								float(bd[1]) - float(bd[0])])
-						if zn.is_empty() and brr.has_area() and r.intersects(brr):
-							if bool(lay[4]):
-								over.append(tag)
-							else:
-								bad.append("%s: плашка %s на названии игры %s" % [tag, _fmt_r(r), _fmt_r(brr)])
-						if r.size.y > (52.5 if not zn.is_empty() else 50.5):   # высота плашки (поверх названия — вся шапка, 52)
-							# 30.11 (внешняя проверка R16.3): раньше только печаталось — теперь нарушение, кроме явных
-							# известных исключений (TOAST_TALL_KNOWN; сейчас их нет)
-							var tl_s := "%s: %d строк кеглем %d" % [tag, lines.size(), lay[1]]
-							tall.append(tl_s)
-							if not TOAST_TALL_KNOWN.any(func(k: String) -> bool: return tl_s.begins_with(k)):
-								bad.append("%s: плашка выше шапки %s" % [tl_s, _fmt_r(r)])
-					_stager.unstage(sname)
+					if scr.get_node_or_null("SkipTutorial") == null:
+						bad.append("%s %s: обучение не пройдено, а «ПРОПУСТИТЬ ОБУЧЕНИЕ» в шапке нет" % [
+							"телефон" if ph else "ПК", name])
+					else:
+						skip_n += 1
+					SaveGame.assign = asg
+				Nav.toast.bounds = UI.phone_bounds(scr.toast_bounds())
+				var btns: Array = []
+				for c: Node in scr.find_children("*", "BaseButton", true, false):
+					var b := c as Control
+					if b and b.is_visible_in_tree() and b.get_global_rect().position.y < 56:
+						btns.append([b.name, b.get_global_rect()])
+				for msg: String in TOAST_MSGS:
+					Nav.toast.text = msg
+					var lay: Array = Nav.toast.layout()
+					var r: Rect2 = lay[0]
+					var lines: PackedStringArray = lay[2]
+					var bd: Array = Nav.toast.band(msg)
+					var brr: Rect2 = Nav.toast.brand_rect()
+					n += 1
+					var tag := "%s %s %d%%%s %s «%s»" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
+						" лёгкий" if cb[1] else "", name0, msg.left(20)]
+					if r.position.x < -0.5 or r.end.x > UI.W + 0.5:
+						bad.append("%s: плашка за экраном %s" % [tag, _fmt_r(r)])
+					for b: Array in btns:
+						if (b[1] as Rect2).intersects(r):
+							bad.append("%s: плашка %s на кнопке %s %s" % [tag, _fmt_r(r), b[0], _fmt_r(b[1])])
+					var tw := 0.0
+					for ln in lines:
+						tw = maxf(tw, UI.text_width(ln, lay[1]))
+					var zn: Array = Nav.toast.zone()          # экран задания (30.11): зона до кнопок или поверх названия
+					if not zn.is_empty():
+						bd = [zn[0], zn[1], false] if not bool(lay[4]) else [zn[2], zn[1], false]
+						if bool(lay[4]):
+							tw = float(zn[1]) - float(zn[2])
+					if absf(r.size.x - minf(float(bd[1]) - float(bd[0]), ceilf(tw + 2 * Toast.PAD))) > 1.0:
+						bad.append("%s: ширина %d не по тексту (%d + поля, полоса %d)" % [tag, r.size.x, tw,
+							float(bd[1]) - float(bd[0])])
+					if zn.is_empty() and brr.has_area() and r.intersects(brr):
+						if bool(lay[4]):
+							over.append(tag)
+						else:
+							bad.append("%s: плашка %s на названии игры %s" % [tag, _fmt_r(r), _fmt_r(brr)])
+					if r.size.y > (52.5 if not zn.is_empty() else 50.5):   # высота плашки (поверх названия — вся шапка, 52)
+						# 30.11 (внешняя проверка R16.3): раньше только печаталось — теперь нарушение, кроме явных
+						# известных исключений (TOAST_TALL_KNOWN; сейчас их нет)
+						var tl_s := "%s: %d строк кеглем %d" % [tag, lines.size(), lay[1]]
+						tall.append(tl_s)
+						if not TOAST_TALL_KNOWN.any(func(k: String) -> bool: return tl_s.begins_with(k)):
+							bad.append("%s: плашка выше шапки %s" % [tl_s, _fmt_r(r)])
+				_stager.unstage(sname)
 	# 30.11 (аудит, Б9): недогоревшее сообщение при переходе на экран с теми же bounds — раскладка (кнопки шапки)
 	# пересчитывается: подпись перерисовки плашки меняется со сменой экрана
 	_settings(false, 0, false, "ru")
@@ -733,13 +908,16 @@ func toast_check(runner: Node) -> Array:
 	if Nav.help != null:
 		Nav.toggle_help()
 	Settings.a11y["text"] = text0
+	Settings.a11y["font"] = font0
 	UI.clear_font_cache()
 	Loc.code = lang0
 	Settings.lang = lang0
 	UI._touch = t0
 	UI._phone = p0
 	Settings.changed.emit("phone")
-	return [n, bad, tall, over]
+	if skip_n == 0:
+		bad.append("плашка: ни одного экрана задания с «ПРОПУСТИТЬ ОБУЧЕНИЕ» в шапке")
+	return [n, bad, tall, over, skip_n]
 
 
 static func _fmt_r(r: Rect2) -> String:
@@ -1165,12 +1343,20 @@ const BARTY_KNOWN: Array[String] = []
 
 
 ## 1.12 (внешняя проверка R2, R15.1; владелец утвердил по эскизам tools/barty_bubble_mock/): все реплики наставника в
-## узком пузыре правой колонки (шаги, ловушки, вступление, «Кажется, всё…», «Едет как надо…», шутки Барти, реплики
-## Барти/Бренны из разговоров клиента) × задания × варианты × RU/EN × 100/125/150 % × «лёгкий» (EN) × компьютер/
-## телефон: реплика показана целиком (ни одной обрезки). Телефон, переехала к «+ / −»: рамка не на коляске (окно при
-## 1×), не на метках деталей, тексте шага, «◂ ШАГ ▸», «+ / −», полосе «В РУКЕ» / итоге шага, деталях, «СНОСКИ», пузыре
-## клиента, кнопках; метки при ступенях увеличения «+» — отдельным списком (zoom, решает владелец).
-## Возврат: {bad, known, zoom, n, moved: {вид язык размер: число}, min_px, min_at, alt_min_px, alt_min_at}.
+## узком пузыре правой колонки × задания × варианты × RU/EN × 100/125/150 % × «лёгкий» (EN) × компьютер/телефон:
+## реплика показана целиком (ни одной обрезки). Телефон, переехала к «+ / −»: рамка не на коляске (окно при 1×), не на
+## метках деталей, тексте шага, «◂ ШАГ ▸», «+ / −», полосе «В РУКЕ» / итоге шага, деталях, «СНОСКИ», пузыре клиента,
+## кнопках.
+## 1.12, вторая внешняя проверка (Q7): реплики — в СВОИХ фазах, настоящим переключением экрана: осмотр (вход в задание:
+## вступление, шутки, реплики из разговоров клиента; на осмотре рамка — и не на строке «Осмотри детали: 0/2», Q4),
+## ремонт (подсказки шагов; на телефоне — ещё и с поднятой полосой итога шага Nav.step_note), проезд (ход «ШАГ ▸» до
+## конца: «Кажется, всё…», «Едет как надо…» — целиком, Q2). Каждая строка — не шире своего места (рядом с портретом
+## w − 70, ниже — w − 20; в колонке — ширина раскладки; Q1). Рамка наставника рисуется над коляской (Q3; владелец 01.12:
+## картинка увеличенной коляски может заходить под рамку, метки — нет): метки деталей не под рамкой ни на одной ступени
+## «+» и ни при одном ракурсе поворота; рамка не ловит касания. Гильдия (tech.gd): пузыря в колонке и рамки у «+ / −» там
+## нет — пузырь под портретом (side) и нижний: целиком и строки не шире рамки.
+## Возврат: {bad, known, zoom, n, moved, min_px, min_at, alt_min_px, alt_min_at, phases, under, shrunk, under_shrunk,
+## col_shrunk, guild}.
 func barty_check(runner: Node) -> Dictionary:
 	R = runner
 	var t0: int = UI._touch
@@ -1179,7 +1365,8 @@ func barty_check(runner: Node) -> Dictionary:
 	var text0: int = Settings.a11y.get("text", 0)
 	var font0: bool = Settings.a11y.get("font", false)
 	var bad: PackedStringArray = []
-	var out := {"known": [], "zoom": {}, "n": 0, "moved": {}, "min_px": 99, "min_at": "", "alt_min_px": 99, "alt_min_at": ""}
+	var out := {"known": [], "zoom": {}, "n": 0, "moved": {}, "min_px": 99, "min_at": "", "alt_min_px": 99, "alt_min_at": "",
+		"phases": {}, "under": 0, "shrunk": 0, "under_shrunk": 0, "col_shrunk": 0, "guild": 0}
 	Engine.time_scale = 25.0
 	SaveGame.reset()
 	SaveGame.tutorial_skipped = true
@@ -1190,19 +1377,215 @@ func barty_check(runner: Node) -> Dictionary:
 	for ph: bool in [false, true]:
 		for c: Array in _job_cases():
 			_settings(ph, 0, false, "ru")
-			var scr: Node = await _open_repair(c)
-			var lines: Array = quips.duplicate()
-			for st: Dictionary in scr.steps():
-				if str(st.get("ghost", "")) != "":
-					lines.append(st["ghost"])
-			lines.append("Бартоломью: «Кажется, всё. Прокатим — проверим!»")
-			lines.append("Бартоломью: «Едет как надо! Дочитаешь — жми ГОТОВО.»")
-			if ph:                                   # телефон: пузырь в колонке и при осмотре — вступление задания
-				lines.append(scr.job.get("intro", "Бартоломью: «Так-так... осмотри детали и реши, что сломалось.»"))
+			Nav.go("job", {"job": c[0], "variant": c[1]})
+			await R._frames(2)
+			var scr: Node = Nav.current
+			var talk: Array = []
 			for kind: String in Content.client_talk(scr.job["id"]):
 				for ln: String in Content.client_talk(scr.job["id"])[kind]:
 					if ln.begins_with("Барти") or ln.begins_with("Бартоломью") or ln.begins_with("Бренна"):
-						lines.append(ln)
+						talk.append(ln)
+			var notes: Array = []                    # самый длинный итог шага (поднимает полосу на телефоне)
+			for st: Dictionary in scr.steps():
+				if str(st.get("note", "")) != "":
+					notes.append(str(st["note"]))
+			notes.sort_custom(func(a: String, b: String) -> bool: return Loc.t(a).length() > Loc.t(b).length())
+			# --- осмотр: экран сразу после входа ---
+			var ld: Array = [scr.job.get("intro", "Бартоломью: «Так-так... осмотри детали и реши, что сломалось.»")]
+			await _barty_phase(scr, "diagnose", ld + quips + talk, ph, c, "", out, bad)
+			# --- ремонт: верный диагноз (как игрок) ---
+			for pid: String in scr.job["parts"]:
+				scr.inspect_part(pid)
+			for i in scr.job["diagnosis"].size():
+				if scr.job["diagnosis"][i]["correct"]:
+					scr.choose_diagnosis(i)
+					break
+			await R._frames(2)
+			Nav.toast.timer = 0.0
+			scr = Nav.current
+			if scr.phase != "repair":
+				bad.append("%s:%d: не перешли в ремонт" % [c[0], c[1]])
+				continue
+			var lr: Array = []
+			for st: Dictionary in scr.steps():
+				if str(st.get("ghost", "")) != "":
+					lr.append(st["ghost"])
+			await _barty_phase(scr, "repair", lr + quips + talk, ph, c, "", out, bad)
+			if ph and not notes.is_empty():          # телефон: итог шага поднял полосу «В РУКЕ» — рамка ниже не опускается
+				await _barty_phase(scr, "repair", lr + quips + talk, ph, c, notes[0], out, bad)
+			# --- проезд: «ШАГ ▸» до конца (настоящий переход экрана) ---
+			var guard := 0
+			while scr.phase == "repair" and guard < 40:
+				scr.step_skip()
+				guard += 1
+			await R._frames(2)
+			Nav.toast.timer = 0.0
+			scr = Nav.current
+			if scr.phase != "test":
+				bad.append("%s:%d: не дошли до проезда" % [c[0], c[1]])
+				continue
+			var lt: Array = ["Бартоломью: «Кажется, всё. Прокатим — проверим!»",
+				"Бартоломью: «Едет как надо! Дочитаешь — жми ГОТОВО.»"]
+			await _barty_phase(scr, "test", lt + quips + talk, ph, c, "", out, bad)
+	await _barty_guild(out, bad)
+	_restore(t0, p0, lang0, text0, font0)
+	Nav.go("hub")
+	await R._frames(2)
+	out["bad"] = bad
+	return out
+
+
+## Одна фаза экрана задания: все размеры текста / шрифты / языки, все реплики lines. note — итог шага на экране (телефон,
+## ремонт; "" — нет).
+func _barty_phase(scr: Node, phase: String, lines: Array, ph: bool, c: Array, note: String, out: Dictionary,
+		bad: PackedStringArray) -> void:
+	for tx: int in [0, 2, 3]:
+		for ef: bool in [false, true]:
+			for lang: String in ["ru", "en"]:
+				if ef and lang == "ru":
+					continue
+				_settings(ph, tx, ef, lang)
+				scr.rebuild()
+				if note != "":
+					Nav.step_note(note)
+				await R._frames(1)
+				var m: SpeechBubble = scr._mentor
+				var tag := "%s %s %s %d%%%s%s %s:%d" % [phase, "телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
+					" лёгкий" if ef else "", " (итог шага)" if note != "" else "", c[0], c[1]]
+				var mkey := "%s %s %d%%%s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx], " лёгкий" if ef else ""]
+				var ph_n: Dictionary = out["phases"]
+				# порядок рисования: рамка наставника над коляской (Q3), касания проходят сквозь неё
+				var ch: ChairView = scr.chair
+				if ch != null and m.get_index() < ch.get_index():
+					bad.append("%s: рамка наставника рисуется под коляской (индекс %d < %d)" % [tag, m.get_index(), ch.get_index()])
+				for mc: Node in [m] + m.find_children("*", "Control", true, false):
+					if (mc as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE:
+						bad.append("%s: %s ловит касания (метки под ним не нажмутся)" % [tag, mc.name])
+				var obst: Array = _barty_obstacles(scr)
+				var zoom_cache := {}
+				var line0 := m.line
+				for ln: String in lines:
+					m.line = ln
+					out["n"] = int(out["n"]) + 1
+					ph_n[phase] = int(ph_n.get(phase, 0)) + 1
+					var where := "%s «%s»" % [tag, Loc.t(ln).left(50)]
+					if m.col.size == Vector2.ZERO:       # компьютер, осмотр: нижний пузырь 740×86 (как game.py)
+						var bcut := _barty_bottom_cut(m)
+						if bcut != "":
+							bad.append("%s: нижний пузырь — %s" % [where, bcut])
+						continue
+					var lay: Array = m.col_layout()
+					if lay.size() < 6:                 # раскладка до 1.12 (проверка на старом коде): [x, ширина, кегль, строк]
+						lay = lay + [m.col_portrait(), false]
+					var cut := false
+					if m.has_method("col_cut"):
+						cut = m.col_cut()
+					else:
+						cut = int(lay[3]) > 0 and UI.wrap_lines(Loc.t(ln), lay[1], lay[2]).size() > int(lay[3])
+					var px := UI.fs(float(lay[2]))
+					if bool(lay[5]):
+						var mv: Dictionary = out["moved"]
+						mv[mkey] = int(mv.get(mkey, 0)) + 1
+						var al: Array = m.alt_layout()
+						var box: Rect2 = al[0]
+						px = UI.fs(float(al[1]))
+						var y0: float = float(al[4]) if al.size() > 4 else 8.0
+						if y0 > 8.0 and px >= UI.fs(15):
+							out["under"] = int(out["under"]) + 1         # шаг 1: под портретом, кегль прежний
+						if px < UI.fs(15):
+							out["shrunk"] = int(out["shrunk"]) + 1       # шаг 2: мельче (из них под портретом — under_shrunk)
+							if y0 > 8.0:
+								out["under_shrunk"] = int(out["under_shrunk"]) + 1
+						if px < int(out["alt_min_px"]):
+							out["alt_min_px"] = px
+							out["alt_min_at"] = where
+						var wide := _barty_alt_wide(al, y0)
+						if wide != "":
+							bad.append("%s: у «+ / −» %s" % [where, wide])
+						if not m.alt.grow(0.5).encloses(box):
+							bad.append("%s: рамка %s вне своего места %s" % [where, _fmt_r(box), _fmt_r(m.alt)])
+						for o: Array in obst:
+							if (o[1] as Rect2).intersects(box):
+								bad.append("%s: рамка у «+ / −» %s на %s %s" % [where, _fmt_r(box), o[0], _fmt_r(o[1])])
+						var bk := str(box)
+						if not zoom_cache.has(bk):
+							zoom_cache[bk] = _barty_zoom_hits(scr, box)
+						var zr: Array = zoom_cache[bk]
+						for s: String in zr[0]:
+							bad.append("%s: метки деталей под рамкой %s при %s" % [where, _fmt_r(box), s])
+						if not (zr[1] as Array).is_empty():
+							(out["zoom"] as Dictionary)["%s:%d %s %d%%%s" % [c[0], c[1], lang, [100, 112, 125, 150][tx],
+								" лёгкий" if ef else ""]] = zr[1]
+					else:
+						if ph and m.alt.size.x > 0.0 and absf(float(lay[2]) - float(m._col_base()[2])) > 0.001:
+							out["col_shrunk"] = int(out["col_shrunk"]) + 1   # рамка не вместила — колонка мельче
+						var ls := UI.wrap_lines(Loc.t(ln), lay[1], lay[2])
+						if int(lay[3]) > 0:
+							ls = ls.slice(0, int(lay[3]))
+						for s: String in ls:
+							if UI.text_width(s, float(lay[2])) > float(lay[1]) + 0.01:
+								bad.append("%s: в колонке строка «%s» %d px шире места %d px" % [where, s,
+									roundi(UI.text_width(s, float(lay[2]))), roundi(float(lay[1]))])
+						if px < int(out["min_px"]):
+							out["min_px"] = px
+							out["min_at"] = where
+					if cut:
+						var msg := "%s: реплика обрезана (%d px%s): «%s»" % [tag, px, ", у «+ / −»" if bool(lay[5]) else "",
+							Loc.t(ln).left(60)]
+						var known := false
+						for k: String in BARTY_KNOWN:
+							if msg.begins_with(k.get_slice("|", 0)) and Loc.t(ln).begins_with(k.get_slice("|", 1)):
+								known = true
+						if known:
+							(out["known"] as Array).append(msg)
+						else:
+							bad.append(msg)
+				m.line = line0
+				if note != "":
+					Nav.toast.timer = 0.0
+
+
+## Строки рамки у «+ / −» не шире своего места: рядом с портретом (строка начинается выше его низа, 62 px от верха
+## рамки) — w − 70, ниже — w − 20. "" — все входят.
+static func _barty_alt_wide(al: Array, y0: float) -> String:
+	var box: Rect2 = al[0]
+	var sz: float = al[1]
+	var ls: PackedStringArray = al[2]
+	var lh := UI.line_height(sz) + 2
+	for i in ls.size():
+		var avail := box.size.x - (70.0 if y0 + i * lh < 62.0 else 20.0)
+		var w := UI.text_width(ls[i], sz)
+		if w > avail + 0.01:
+			return "строка «%s» %d px шире места %d px (вылезает на %d px)" % [ls[i], roundi(w), roundi(avail), roundi(w - avail)]
+	return ""
+
+
+## Нижний пузырь наставника (740×86, как _draw_mentor): кегль 16 → 13, строки сверх высоты не рисуются. "" — целиком.
+static func _barty_bottom_cut(m: SpeechBubble) -> String:
+	var text := Loc.t(m.line)
+	for s: int in [16, 15, 14, 13]:
+		var ls := UI.wrap_lines(text, 712, s)
+		if ls.size() * (UI.line_height(s) + 2) <= 66:
+			for x: String in ls:
+				if UI.text_width(x, s) > 712:
+					return "строка «%s» шире рамки" % x
+			return ""
+	return "не помещается и кеглем 13"
+
+
+## Гильдия: пузырь наставника под портретом (телефон, 13–16 шагов) и нижний — целиком, строки не шире рамки.
+func _barty_guild(out: Dictionary, bad: PackedStringArray) -> void:
+	for ph: bool in [false, true]:
+		for tj: Dictionary in Content.tech_jobs:
+			_settings(ph, 0, false, "ru")
+			Nav.go("tech", {"job": tj["id"], "exam": false})
+			await R._frames(2)
+			var scr: Node = Nav.current
+			var lines: Array = [str(scr.job.get("intro", "")), "Бренна: «Проверка пройдена. Дочитаешь — жми ГОТОВО.»",
+				"Бренна: «Стоп. Сначала цифры из мануала, потом руки.»"]
+			for st: Dictionary in scr.job["steps"]:
+				if str(st.get("ghost", "")) != "":
+					lines.append(st["ghost"])
 			for tx: int in [0, 2, 3]:
 				for ef: bool in [false, true]:
 					for lang: String in ["ru", "en"]:
@@ -1212,65 +1595,32 @@ func barty_check(runner: Node) -> Dictionary:
 						scr.rebuild()
 						await R._frames(1)
 						var m: SpeechBubble = scr._mentor
-						var tag := "%s %s %d%%%s %s:%d" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
-							" лёгкий" if ef else "", c[0], c[1]]
-						var mkey := "%s %s %d%%%s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
-							" лёгкий" if ef else ""]
-						var obst: Array = _barty_obstacles(scr)
 						var line0 := m.line
 						for ln: String in lines:
+							if ln == "":
+								continue
 							m.line = ln
-							var lay: Array = m.col_layout()
-							if lay.size() < 6:                 # раскладка до 1.12 (проверка на старом коде): [x, ширина, кегль, строк]
-								lay = lay + [m.col_portrait(), false]
-							out["n"] = int(out["n"]) + 1
-							var cut := false
-							if m.has_method("col_cut"):
-								cut = m.col_cut()
+							out["guild"] = int(out["guild"]) + 1
+							var where := "Гильдия %s %s %d%%%s %s «%s»" % ["телефон" if ph else "ПК", lang,
+								[100, 112, 125, 150][tx], " лёгкий" if ef else "", tj["id"], Loc.t(ln).left(50)]
+							if m.side.size != Vector2.ZERO:
+								var lay := m.side_layout()
+								var all := UI.wrap_lines(Loc.t(ln), m.side.size.x - 24, lay[1])
+								if all.size() > (lay[2] as PackedStringArray).size():
+									bad.append("%s: пузырь под портретом обрезан" % where)
+								for s: String in all:
+									if UI.text_width(s, float(lay[1])) > m.side.size.x - 24 + 0.01:
+										bad.append("%s: строка «%s» шире пузыря" % [where, s])
 							else:
-								cut = int(lay[3]) > 0 and UI.wrap_lines(Loc.t(ln), lay[1], lay[2]).size() > int(lay[3])
-							var px := UI.fs(float(lay[2]))
-							var where := "%s «%s»" % [tag, Loc.t(ln).left(50)]
-							if bool(lay[5]):
-								var mv: Dictionary = out["moved"]
-								mv[mkey] = int(mv.get(mkey, 0)) + 1
-								var al: Array = m.alt_layout()
-								var box: Rect2 = al[0]
-								px = UI.fs(float(al[1]))
-								if px < int(out["alt_min_px"]):
-									out["alt_min_px"] = px
-									out["alt_min_at"] = where
-								for o: Array in obst:
-									if (o[1] as Rect2).intersects(box):
-										bad.append("%s: рамка у «+ / −» %s на %s %s" % [where, _fmt_r(box), o[0], _fmt_r(o[1])])
-								var zl: Array = _barty_zoom_hits(scr, box)
-								if not zl.is_empty():
-									(out["zoom"] as Dictionary)["%s:%d %s %d%%%s" % [c[0], c[1], lang, [100, 112, 125, 150][tx],
-										" лёгкий" if ef else ""]] = zl
-							elif px < int(out["min_px"]):
-								out["min_px"] = px
-								out["min_at"] = where
-							if cut:
-								var msg := "%s: реплика обрезана (%d px%s): «%s»" % [tag, px, ", у «+ / −»" if bool(lay[5]) else "",
-									Loc.t(ln).left(60)]
-								var known := false
-								for k: String in BARTY_KNOWN:
-									if msg.begins_with(k.get_slice("|", 0)) and Loc.t(ln).begins_with(k.get_slice("|", 1)):
-										known = true
-								if known:
-									(out["known"] as Array).append(msg)
-								else:
-									bad.append(msg)
+								var bc := _barty_bottom_cut(m)
+								if bc != "":
+									bad.append("%s: нижний пузырь — %s" % [where, bc])
 						m.line = line0
-	_restore(t0, p0, lang0, text0, font0)
-	Nav.go("hub")
-	await R._frames(2)
-	out["bad"] = bad
-	return out
 
 
 ## Что не должна закрывать рамка у «+ / −»: [имя, прямоугольник] — кнопки экрана (детали, «◂ ШАГ ▸», «+ / −», «СНОСКИ»,
-## плитки…), окно коляски (1×) и метки деталей, текст шага, полоса «В РУКЕ» / итога шага, пузырь клиента.
+## плитки…), окно коляски (1×) и метки деталей, текст шага, полоса «В РУКЕ» / итога шага, пузырь клиента; на осмотре —
+## симптом и строка «Осмотри детали: 0/2» / «Улики собраны…» (Q4).
 func _barty_obstacles(scr: Node) -> Array:
 	var out: Array = []
 	for cn: Node in scr.find_children("*", "BaseButton", true, false):
@@ -1288,36 +1638,56 @@ func _barty_obstacles(scr: Node) -> Array:
 		var tp: Variant = scr.get("tools")
 		if tp is ToolPanel:
 			out.append(["полоса «В РУКЕ»", (tp as ToolPanel).info_rect()])
+	if scr.get("phase") == "diagnose":
+		var cr: Rect2 = scr.chair_rect()
+		var sl := UI.wrap_lines(Loc.t(scr.job["symptom"]), 560, 17).size()
+		out.append(["симптом", Rect2(360, 100, 560, sl * (UI.line_height(17) + 2))])
+		var tw := 0.0
+		for tip: String in [Loc.t("Улики собраны — выбери диагноз:"),
+				Loc.tf("Осмотри детали (тап по коляске или списку): {0}/{1}", [0, 2]),
+				Loc.tf("Осмотри детали (клик по коляске или списку): {0}/{1}", [0, 2])]:
+			tw = maxf(tw, minf(UI.text_width(tip, 15, true), 980 - 12 - 360))
+		out.append(["строка «Осмотри детали»", Rect2(360, cr.end.y + 4, tw, UI.line_height(15, true))])
 	var cb: SpeechBubble = scr._client_bubble
 	if cb != null and cb.client_rect().has_area():
 		out.append(["пузырь клиента", cb.client_rect()])
 	return out
 
 
-## Ступени увеличения «+» (ChairView.ZOOM): метки деталей и картинка коляски (непрозрачная часть кадра поворота), что
-## заходят под рамку. → ["×1,21: метки 3, 5; коляска", …] (пусто — ни на одной ступени).
+## Ступени увеличения «+» (ChairView.ZOOM) × ракурсы поворота (все кадры): [метки деталей под рамкой (ошибка), картинка
+## коляски под рамкой на стартовом ракурсе (можно, владелец 01.12)] → [["×1,21 ракурс 12: 3, 5", …], ["×1,61: коляска 20 px", …]].
 func _barty_zoom_hits(scr: Node, box: Rect2) -> Array:
 	var ch: ChairView = scr.chair
 	if ch == null:
-		return []
-	var out: Array = []
+		return [[], []]
+	var spots_hit: Array = []
+	var img_hit: Array = []
 	var z0 := ch.zoom_k
+	var yaw0 := ch.yaw
+	var tt0 := ch.t0
+	var n := maxi(1, int(ch.tt.get("n", 0)))
 	var k := 1.0
 	while k <= ChairView.ZOOM[1] + 0.001:
 		ch.zoom_k = k
-		var hit: PackedStringArray = []
-		for sp: Array in ch.spots():
-			if Rect2(sp[1] - sp[3], sp[2] - sp[3], sp[3] * 2, sp[3] * 2).intersects(box):
-				hit.append(str(sp[0]))
+		ch.yaw = yaw0
+		ch.t0 = tt0
 		var img := _chair_drawn_rect(ch)
-		var s := ("метки " + ", ".join(hit)) if not hit.is_empty() else ""
 		if img.has_area() and img.intersects(box):
-			s += ("; " if s != "" else "") + "коляска %d px" % roundi(img.end.x - box.position.x)
-		if s != "":
-			out.append("×%.2f: %s" % [k, s])
+			img_hit.append("×%.2f: коляска %d px" % [k, roundi(img.end.x - box.position.x)])
+		ch.t0 = -1e9
+		for yi in n + 1:
+			ch.yaw = yaw0 if yi == n else yi * TAU / n
+			var hit: PackedStringArray = []
+			for sp: Array in ch.spots():
+				if Rect2(sp[1] - sp[3], sp[2] - sp[3], sp[3] * 2, sp[3] * 2).intersects(box):
+					hit.append(str(sp[0]))
+			if not hit.is_empty():
+				spots_hit.append("×%.2f ракурс %s: %s" % [k, "старт" if yi == n else str(yi), ", ".join(hit)])
 		k *= ChairView.ZOOM[2]
 	ch.zoom_k = z0
-	return out
+	ch.yaw = yaw0
+	ch.t0 = tt0
+	return [spots_hit, img_hit]
 
 
 ## Непрозрачная часть нынешнего кадра поворота коляски на экране (как ChairView._draw); нет кадров — пусто.

@@ -497,14 +497,15 @@ func build() -> void:
 	add_child(_client_bubble)
 	_mentor = SpeechBubble.make(SpeechBubble.Kind.MENTOR)
 	_mentor.job = job
-	if UI.phone():                                           # телефон: Барти всегда в правой колонке под деталями
+	if UI.phone() and phase == "test":                       # 1.12 (внешняя проверка 01.12, Q2): на проезде списка
+		_mentor.col = Rect2(980, ph_top(), 280, 712.0 - ph_top())   # деталей и «СНОСКИ» нет — вся колонка свободна
+	elif UI.phone():                                         # телефон: Барти всегда в правой колонке под деталями
 		var top := right_col_top()
 		_mentor.col = Rect2(980, top, 280, maxf(0.0, ph_col_bottom() - top))
 	elif phase != "diagnose":                                # в ремонте — узкий пузырь в правой колонке
 		var top := right_col_top() + 10
 		_mentor.col = Rect2(980, top, 280, 552 - top)
 	_mentor.say(ghost_text())
-	add_child(_mentor)
 	chair = ChairView.new()
 	chair.show_spots = phase in ["diagnose", "repair"]
 	chair.pulse = phase == "diagnose"
@@ -516,6 +517,9 @@ func build() -> void:
 	chair.part_pressed.connect(part_clicked)
 	chair.visible = not ride_done
 	add_child(chair)
+	# 1.12 (внешняя проверка 01.12, Q3; владелец 01.12: увеличенная «+» коляска заходит ПОД рамку Барти, метки — нет):
+	# наставник — над коляской (рамка и касания не ловит: метки под ней нажимаются; selftest barty)
+	add_child(_mentor)
 	UI.touch_block(chair)                     # click_job: окно коляски — там палец вращает её, тап не переносим
 	UI.touch_block(portrait)                  # клик/тап по портрету — «волшебство» (в game.py — до переноса)
 	var cr := chair_rect()
@@ -603,10 +607,11 @@ func mentor_alt() -> Rect2:
 	var bottom := 712.0
 	if phase == "repair":
 		bottom = (tools.info_rect().position.y if tools != null else ToolPanel.ph_strip_top()) - MENTOR_GAP
-	else:
+	else:                                                    # осмотр: над строкой «Осмотри детали: 0/2» (_draw_deco,
+		bottom = cr.end.y + 4.0 - MENTOR_GAP                 # y низ коляски + 4; Q4) и карточками диагноза
 		var dr := diag_rects()
 		if not dr.is_empty():
-			bottom = dr[0].position.y - MENTOR_GAP
+			bottom = minf(bottom, dr[0].position.y - MENTOR_GAP)
 	var right := 980.0 - MENTOR_GAP
 	return Rect2(x0, top, maxf(0.0, right - x0), maxf(0.0, bottom - top))
 

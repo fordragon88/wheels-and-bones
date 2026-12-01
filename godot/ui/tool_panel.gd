@@ -40,7 +40,7 @@ const PH_GROUPS := [
 	["wheel", "КОЛЕСО И ШИНА", "WHEEL & TIRE", ["lever", "pump", "patch", "gauge"], Color8(40, 185, 140)],
 	["care", "ЧИСТКА И СМАЗКА", "CLEAN & LUBE", ["lube", "brush", "cloth", "bucket"], Color8(200, 130, 190)],
 	["meas", "ИЗМЕРЕНИЕ", "MEASURE", ["tape", "pencil", "tensiometer", "dial"], Color8(235, 150, 60)],
-	["elec", "ЭЛЕКТРИКА", "ELECTRICS", ["multimeter", "charger"], Color8(225, 100, 95)]]
+	["elec", "ЭЛЕКТРИКА", "ELECTRICAL", ["multimeter", "charger"], Color8(225, 100, 95)]]
 ## Короткие подписи плиток [RU, EN] (полное название и описание — в полосе; tools.json не меняется).
 ## «|» — где слово можно перенести с дефисом, если целиком не помещается и кеглем 10.
 const PH_LABEL := {"allen": ["Шести|гранник", "Hex key"], "socket": ["Торцевой ключ", "Socket wrench"],
@@ -585,22 +585,62 @@ static func ph_head_fit(text: String, w: float) -> Array:
 
 
 ## Заголовки кучек: жирный в цвет кучки (светлее), правее — тонкая линия до конца кучки.
+## 1.12 (R7, владелец 01.12, вариант Б по эскизам tools/tool_head_mock/): под словом — тёмная скруглённая плашка
+## (HEAD_PLATE, поля HEAD_PLATE_PAD, скругление 3) во всю высоту полосы заголовка; слово не сдвигается; линия — после
+## плашки с прежним зазором 7. Контраст букв к плашке над белым (худший фон) — selftest (WCAG AA 4,5).
+const HEAD_PLATE := Color8(18, 16, 24, 215)
+const HEAD_PLATE_PAD := 4.0
+
+
+## Плашка под заголовком кучки g (из ph_groups): прямоугольник в полосе заголовка; левое поле меньше, если левее
+## кучки нет места (соседняя кучка / край экрана), — слово на месте.
+static func head_plate(g: Array) -> Rect2:
+	var head: String = g[1]
+	var r: Rect2 = g[2]
+	var px: int = ph_head_fit(head, r.size.x)[0]
+	var hw := UI.px_width(head, px, true)
+	var x0 := r.position.x + 1 - HEAD_PLATE_PAD
+	var x1 := r.position.x + 1 + hw + HEAD_PLATE_PAD
+	var lim := maxf(0.0, r.position.x - float(geo()["ggrp"]) + 1)       # не на соседнюю кучку / руки
+	x0 = maxf(x0, lim)
+	return Rect2(x0, r.position.y, x1 - x0, float(geo()["head_h"]))
+
+
+## Цвет букв заголовка кучки.
+static func head_color(g: Array) -> Color:
+	return (g[4] as Color).lerp(Color.WHITE, 0.25)
+
+
 func _draw_heads(ci: Control) -> void:
 	for g: Array in ph_groups():
 		var head: String = g[1]
 		if head == "":
 			continue
 		var r: Rect2 = g[2]
-		var col: Color = (g[4] as Color).lerp(Color.WHITE, 0.25)
+		var col := head_color(g)
 		var f := ph_head_fit(head, r.size.x)
 		var px: int = f[0]
 		var hh: float = geo()["head_h"]
+		var pl := head_plate(g)
+		ci.draw_style_box(_plate_box(), pl)
 		var y := r.position.y + floorf((hh - UI.px_height(px, true)) / 2.0)
 		UI.put_string(ci, Vector2(r.position.x + 1, y + UI.font(true).get_ascent(px)), head, px, col, true)
 		var hw := UI.px_width(head, px, true)
 		if r.size.x > hw + 24:
 			var ly := r.position.y + floorf(hh / 2.0) + 1
-			ci.draw_line(Vector2(r.position.x + hw + 8, ly), Vector2(r.end.x - 2, ly), Color(col, 0.6), 2.0)
+			ci.draw_line(Vector2(pl.end.x + 7, ly), Vector2(r.end.x - 2, ly), Color(col, 0.6), 2.0)
+
+
+static var _plate_sb: StyleBoxFlat
+
+
+static func _plate_box() -> StyleBoxFlat:
+	if _plate_sb == null:
+		_plate_sb = StyleBoxFlat.new()
+		_plate_sb.bg_color = HEAD_PLATE
+		_plate_sb.set_corner_radius_all(3)
+		_plate_sb.anti_aliasing = true
+	return _plate_sb
 
 
 func _draw_card() -> void:

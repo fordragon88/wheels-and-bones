@@ -18,12 +18,16 @@
   "Обычная игра — твой прогресс; задание сохранится, та же ссылка вернёт его с места.": "The normal game uses your own progress; the assignment is kept, and the same link brings it back where you left off.",
   "Код или ссылка": "Code or link",
   "Имя": "Name",
-  "Звук выключен. Включить": "Sound is off. Turn on",
+  "Звук выключен. Включить": "Sound off. Turn on",
   "Звук включён. Выключить": "Sound is on. Turn off",
   "Включить звук": "Turn sound on",
   "Выключить звук": "Turn sound off",
   "Включить звук (M)": "Turn sound on (M)",
   "Выключить звук (M)": "Turn sound off (M)",
   "Ещё раз «назад» — покинуть ремонт (прогресс задания сбросится).": "Tap back again — leave the repair (job progress will be reset).",
-  "ВКЛ / ВЫКЛ": "ON / OFF"
+  "ВКЛ / ВЫКЛ": "ON / OFF",
+  "Развернуть игру на весь экран браузера и обратно.": "Switch the game to full screen in the browser and back.",
+  "Игра в окне или на весь экран.": "Play in a window or full screen.",
+  "Игра читает вслух всё на экране: пункты, шаги, подсказки — для незрячих и слабовидящих. Говорит через экранный диктор или голос системы.": "The game reads everything on screen aloud — items, steps, hints — for blind and low-vision players. It speaks through your screen reader or the system voice.",
+  "Выключает или включает весь звук сразу.": "Turns all sound off or on at once."
 }

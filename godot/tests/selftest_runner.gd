@@ -210,6 +210,7 @@ func _run() -> void:
 	fx_line += "; " + await _stepnote_check()
 	fx_line += "; " + await _jobhead_check()
 	fx_line += "; " + await _barty_check()
+	fx_line += "; " + await _heads_check()
 	fx_line += "; " + await _review_kb()
 	fx_line += "; " + await _review_web()
 	fx_line += "; " + await _review_port()
@@ -296,7 +297,7 @@ func _mute_check() -> String:
 	pc.queue_free()
 	for b: String in r[1]:
 		err(b)
-	return "КНОПКА ЗВУКА: проверено %d (экраны × вкл/выкл, RU/EN, ПК и телефон), нарушений — %d" % [r[0], r[1].size()]
+	return "КНОПКА ЗВУКА: проверено %d (экраны × вкл/выкл, RU/EN × 100/125/150 %% и лёгкий, ПК и телефон; нажатия — настоящим щелчком, окна мастерской и Гильдии), нарушений — %d" % [r[0], r[1].size()]
 
 
 ## Итог шага ремонта не в шапке: над коляской / в карточке / в полосе (phone_check.stepnote_check, 28.11).
@@ -377,9 +378,32 @@ func _barty_check() -> String:
 	var ms: PackedStringArray = []
 	for k: String in mv:
 		ms.append("%s %d" % [k, mv[k]])
-	return "ПУЗЫРЬ БАРТИ: реплик × сочетаний %d, обрезано/на чём-то %d, известных %d; в колонке самый мелкий %d px — %s; переехало к «+ / −» (телефон): %s; там самый мелкий %d px — %s; увеличенная коляска под рамкой — %d сочетаний (список выше)" % [
-		r["n"], r["bad"].size(), r["known"].size(), r["min_px"], r["min_at"], ", ".join(ms) if ms.size() else "0",
-		r["alt_min_px"], r["alt_min_at"], zm.size()]
+	var phs: PackedStringArray = []
+	for k: String in r.get("phases", {}):
+		phs.append("%s %d" % [k, r["phases"][k]])
+	return "ПУЗЫРЬ БАРТИ: реплик × сочетаний %d (%s; Гильдия %d), обрезано/шире места/на чём-то/под коляской %d, известных %d; в колонке самый мелкий %d px — %s; переехало к «+ / −» (телефон): %s; из них текст под портретом прежним кеглем %d, мельче 15 %d (из них под портретом %d); рамка не вместила — колонка мельче %d; там самый мелкий %d px — %s; увеличенная коляска под рамкой (можно, владелец 01.12; метки — нет) — %d сочетаний (список выше)" % [
+		r["n"], ", ".join(phs), r.get("guild", 0), r["bad"].size(), r["known"].size(), r["min_px"], r["min_at"],
+		", ".join(ms) if ms.size() else "0", r.get("under", 0), r.get("shrunk", 0), r.get("under_shrunk", 0),
+		r.get("col_shrunk", 0), r["alt_min_px"], r["alt_min_at"], zm.size()]
+
+
+## Заголовки кучек инструментов: плашка под словом (R7, владелец 01.12, вариант Б) — phone_check.head_plate_sweep.
+func _heads_check() -> String:
+	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
+	add_child(pc)
+	var r: Array = await pc.head_plate_sweep(self)
+	pc.queue_free()
+	for b: String in r[1]:
+		err(b)
+	var inf: Dictionary = pc.head_plate_info
+	for k: String in pc.elec_px:
+		print("ЗАГОЛОВОК КУЧКИ «электрика» EN, %s: %s" % [k, pc.elec_px[k]])
+	var parts: PackedStringArray = []
+	for k: String in inf:
+		parts.append("%s — мин. контраст %.2f (%s)%s" % [k, inf[k][0], inf[k][1],
+			(", левое поле урезано: " + ", ".join(inf[k][2])) if not (inf[k][2] as Array).is_empty() else ""])
+	return "ЗАГОЛОВКИ КУЧЕК: плашек проверено %d (ПК/телефон × RU/EN × 100/125/150 %% × лёгкий × контраст), нарушений %d; над белым под альфой %d/255: %s" % [
+		r[0], r[1].size(), roundi(ToolPanel.HEAD_PLATE.a * 255), "; ".join(parts)]
 
 
 ## Плашка сообщений по размеру текста, не на кнопках шапки (phone_check.toast_check).
@@ -394,8 +418,8 @@ func _toast_check() -> String:
 		print("ПЛАШКА не влезла в высоту: " + x)
 	for x: String in r[3]:
 		print("ПЛАШКА поверх названия игры (левее не помещается): " + x)
-	return "ПЛАШКА СООБЩЕНИЙ: проверено %d (экраны × RU/EN × ПК/телефон × 100/150 %% × 3 сообщения), нарушений %d, не влезло в высоту — %d, поверх названия игры — %d" % [
-		r[0], r[1].size(), r[2].size(), r[3].size()]
+	return "ПЛАШКА СООБЩЕНИЙ: проверено %d (экраны × RU/EN × ПК/телефон × 100/125/150 %% и лёгкий × 3 сообщения; с «ПРОПУСТИТЬ ОБУЧЕНИЕ» — %d экранов), нарушений %d, не влезло в высоту — %d, поверх названия игры — %d" % [
+		r[0], r[4] if r.size() > 4 else 0, r[1].size(), r[2].size(), r[3].size()]
 
 
 func _phone_measure(ref: bool) -> String:
@@ -2759,6 +2783,8 @@ func _only(what: String) -> void:
 			line = await _jobhead_check()
 		"barty":                             # узкий пузырь наставника: реплика целиком (R2, 1.12)
 			line = await _barty_check()
+		"heads":                             # плашки заголовков кучек (R7, 1.12)
+			line = await _heads_check()
 		"phone-measure":
 			line = await _phone_measure(false)
 		"phone-ref":
@@ -3496,7 +3522,7 @@ func kb_rows() -> Array:
 
 const KB_SHUFFLED := ["Диагноз", "Выводы", "Варианты"]
 ## Кнопка звука в шапке (28.11, владелец; в game.py — только картинка «без звука»): пункт «Меню» рядом с шестерёнкой.
-const KB_SOUND := ["Звук включён. Выключить", "Звук выключен. Включить", "Sound is on. Turn off", "Sound is off. Turn on"]
+const KB_SOUND := ["Звук включён. Выключить", "Звук выключен. Включить", "Sound is on. Turn off", "Sound off. Turn on"]
 ## Намеренное отличие от game.py (28.11, решение владельца): в ремонте инструменты идут в видимом порядке — кнопка
 ## «Руки и глаза», потом кучки по назначению (tool_panel.gd PH_GROUPS), а к подписи добавлена кучка. Сверяется набором:
 ## те же инструменты с теми же подписями (без названия кучки); пункты не на своём месте — известные (n_tools).

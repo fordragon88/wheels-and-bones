@@ -167,11 +167,58 @@ def mb(n):
 
 # ---------------- шаги ----------------
 
+# Из чего sync_content.py собирает godot/content (пути от корня worktree): assets/ (данные, lang_en.json, картинки,
+# кадры поворота и петли, музыка, шрифты), game.py (реплики, числа, проезд, звуки — импортом без окна и звука, SDL
+# dummy) и сам sync_content.py. Изменились после коммита в godot/content/manifest.json — сборка была бы из старых
+# данных (внешняя проверка 01.12, Q5): release_web.py stage/rehearse и проверка перед deploy отказываются,
+# обычная сборка предупреждает.
+CONTENT_INPUTS = ["assets", "game.py", "godot/tools/sync_content.py"]
+CONTENT_SYNC_CMD = "python godot/tools/sync_content.py"
+
+
+def content_commit(manifest=None):
+    """Коммит, из которого собран godot/content (manifest.json, «commit»); нет файла или записи — ""."""
+    try:
+        m = json.load(open(manifest or os.path.join(CONTENT, "manifest.json"), encoding="utf-8"))
+        return str(m.get("commit", "") or "")
+    except (OSError, ValueError):
+        return ""
+
+
+def content_changed_since(commit, root=ROOT):
+    """Входы godot/content (CONTENT_INPUTS, кроме заметок .md), изменённые после commit: коммиты commit..HEAD,
+    незакоммиченное и новые файлы. Коммит неизвестен — одна строка-причина в скобках."""
+    def g(*a):
+        r = subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+        return r.returncode, (r.stdout or "").strip()
+    if not commit or commit == "?":
+        return ["(в godot/content/manifest.json не записан коммит)"]
+    if g("cat-file", "-e", commit + "^{commit}")[0] != 0:
+        return [f"(коммита {commit} из godot/content/manifest.json нет в истории)"]
+    out = "\n".join([g("diff", "--name-only", commit, "HEAD", "--", *CONTENT_INPUTS)[1],
+                     g("diff", "--name-only", "HEAD", "--", *CONTENT_INPUTS)[1],
+                     g("ls-files", "--others", "--exclude-standard", "--", *CONTENT_INPUTS)[1]])
+    return sorted(set(ln for ln in out.splitlines() if ln and not ln.rstrip('"').endswith(".md")))
+
+
+def content_stale_msg(commit, changed):
+    """Понятная причина и команда обновления; changed — из content_changed_since."""
+    return (f"данные игры godot/content устарели: собраны из коммита {commit or '?'}, а входы sync_content.py "
+            f"({', '.join(CONTENT_INPUTS)}) с тех пор менялись: {changed[:5]}{' …' if len(changed) > 5 else ''}. "
+            f"Обнови: {CONTENT_SYNC_CMD} (кадры — только изменившиеся; или python godot/tools/build_web.py --sync)")
+
+
 def ensure_content(force):
     if force or not os.path.exists(os.path.join(CONTENT, "manifest.json")) or \
             not os.path.isdir(os.path.join(CONTENT, "frames", "turntable")):
         log("== sync_content.py")
         subprocess.run([sys.executable, os.path.join(HERE, "sync_content.py")], check=True, cwd=ROOT)
+        return
+    cc = content_commit()
+    ch = content_changed_since(cc)
+    if ch:
+        log("   ! " + content_stale_msg(cc, ch))
 
 
 def build_music():

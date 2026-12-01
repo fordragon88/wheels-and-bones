@@ -322,17 +322,31 @@ func _col_fit() -> Array:
 	var b := _col_base()
 	var text := Loc.t(line)
 	var por := col_portrait()
-	var n := UI.wrap_lines(text, b[1], b[2]).size()
-	if int(b[3]) == 0 or n <= int(b[3]):
+	var ls := UI.wrap_lines(text, b[1], b[2])
+	# 1.12 (вторая внешняя проверка, Q1): и по ширине — слово шире строки («Антиопрокидыватели» при 125 %: 231 px при
+	# месте 210) вылезало за рамку; такая реплика тоже «не помещается»
+	if (int(b[3]) == 0 or ls.size() <= int(b[3])) and lines_fit_w(ls, b[2], b[1]):
 		return b + [por, false]
-	if UI.phone():
-		return b + [por, alt.size.x > 0.0]
-	var k := Toast._k()
+	# телефон — к «+ / −»; рамка там не вмещает и кеглем 11 (осмотр, RU 125 %: рамка 143 px, «Антиопрокидыватели»
+	# 134 px при месте 123) — колонка мельче, если там входит; нет — всё же рамка (такие случаи перечисляет selftest)
+	var to_alt := UI.phone() and alt.size.x > 0.0
+	if to_alt and bool(alt_layout()[3]):
+		return b + [por, true]
+	var k := Toast._k()                       # компьютер (и телефон без рамки у «+ / −»: проезд) — мельче до дна
 	for p in range(UI.fs(b[2]) - 1, Toast.ZONE_FLOOR_PX - 1, -1):
 		var sz := p / k
-		if UI.wrap_lines(text, b[1], sz).size() * (UI.line_height(sz) + 2) <= col.size.y - (16 if por else 8):
+		var ls2 := UI.wrap_lines(text, b[1], sz)
+		if ls2.size() * (UI.line_height(sz) + 2) <= col.size.y - (16 if por else 8) and lines_fit_w(ls2, sz, b[1]):
 			return [b[0], b[1], sz, 0, por, false]
-	return b + [por, false]
+	return b + [por, to_alt]
+
+
+## Все строки не шире w (UI.wrap_lines не разрывает слово шире строки).
+static func lines_fit_w(ls: PackedStringArray, sz: float, w: float) -> bool:
+	for s in ls:
+		if UI.text_width(s, sz) > w:
+			return false
+	return true
 
 
 ## Реплика обрезана (строки сверх высоты не рисуются) — для проверок.
@@ -353,7 +367,13 @@ func moved() -> bool:
 ## Рамка у «+ / −» (телефон, 1.12): [прямоугольник рамки, кегль, строки, вошло ли целиком]. Портрет 46×56 слева вверху
 ## (как в колонке), строки рядом с ним — уже, ниже портрета — во всю ширину; кегль наставника 15 (с размером текста
 ## игрока), не входит по высоте alt — мельче в настоящих px до Toast.ZONE_FLOOR_PX (11). Высота — по тексту.
+## 1.12 (вторая внешняя проверка, Q1): ни одна строка не шире своего места. Слово не входит в узкую строку рядом с
+## портретом (diagnose: рамка 137–193 px, «Bartholomew:») — текст начинается под портретом во всю ширину (ALT_UNDER_Y,
+## портрет остаётся); не входит и так или не хватает высоты — кегль мельче до дна. Слова не разрываются.
+## Раскладка: [прямоугольник рамки, кегль, строки, вошло ли целиком, y первой строки от верха рамки].
 const ALT_POR_BOTTOM := 62.0              # низ портрета от верха рамки (6 + 56)
+const ALT_TOP_Y := 8.0                    # первая строка — рядом с портретом
+const ALT_UNDER_Y := ALT_POR_BOTTOM + 4.0  # первая строка — под портретом
 
 
 func alt_layout() -> Array:
@@ -369,13 +389,19 @@ func alt_layout() -> Array:
 		sizes.append(p / k)
 	var ls: PackedStringArray = []
 	var sz: float = sizes[-1]
+	var y0 := ALT_TOP_Y
 	for s: float in sizes:
 		sz = s
-		ls = alt_lines(text, s, w)
-		if alt_h(ls, s) <= alt.size.y + 0.01:
-			_alt_lay = [Rect2(alt.position, Vector2(w, alt_h(ls, s))), s, ls, true]
-			return _alt_lay
-	_alt_lay = [Rect2(alt.position, Vector2(w, alt.size.y)), sz, ls, false]
+		for y: float in [ALT_TOP_Y, ALT_UNDER_Y]:
+			y0 = y
+			ls = alt_lines(text, s, w, y)
+			var wide := not alt_fits_w(ls, s, w, y)
+			if not wide and alt_h(ls, s, y) <= alt.size.y + 0.01:
+				_alt_lay = [Rect2(alt.position, Vector2(w, alt_h(ls, s, y))), s, ls, true, y]
+				return _alt_lay
+			if not wide:                       # рядом с портретом всё по ширине, но не по высоте — сразу мельче
+				break
+	_alt_lay = [Rect2(alt.position, Vector2(w, alt.size.y)), sz, ls, false, y0]
 	return _alt_lay
 
 
@@ -383,16 +409,34 @@ var _alt_key: Array = []
 var _alt_lay: Array = []
 
 
-static func alt_h(ls: PackedStringArray, sz: float) -> float:
-	return maxf(ALT_POR_BOTTOM + 6.0, ls.size() * (UI.line_height(sz) + 2) - 2 + 16.0)
+static func alt_h(ls: PackedStringArray, sz: float, y0: float = ALT_TOP_Y) -> float:
+	return maxf(ALT_POR_BOTTOM + 6.0, y0 + ls.size() * (UI.line_height(sz) + 2) - 2 + 8.0)
+
+
+## Строка i рамки: [x от левого края рамки, доступная ширина] — правее портрета (w − 70), если начинается выше его
+## низа, иначе во всю ширину (w − 20).
+static func alt_line_slot(i: int, sz: float, w: float, y0: float = ALT_TOP_Y) -> Array:
+	if y0 + i * (UI.line_height(sz) + 2) < ALT_POR_BOTTOM:
+		return [60.0, w - 70.0]
+	return [10.0, w - 20.0]
+
+
+## Все строки не шире своего места (alt_line_slot).
+static func alt_fits_w(ls: PackedStringArray, sz: float, w: float, y0: float = ALT_TOP_Y) -> bool:
+	for i in ls.size():
+		if UI.text_width(ls[i], sz) > float(alt_line_slot(i, sz, w, y0)[1]):
+			return false
+	return true
 
 
 ## Строки рамки: те, что начинаются выше низа портрета, — шириной w − 70 (правее портрета), остальные — w − 20.
-static func alt_lines(text: String, sz: float, w: float) -> PackedStringArray:
+static func alt_lines(text: String, sz: float, w: float, y0: float = ALT_TOP_Y) -> PackedStringArray:
 	var lh := UI.line_height(sz) + 2
+	if y0 >= ALT_POR_BOTTOM:
+		return UI.wrap_lines(text, w - 20.0, sz)
 	var nar := UI.wrap_lines(text, w - 70.0, sz)
 	var kk := 0
-	while 8.0 + kk * lh < ALT_POR_BOTTOM:
+	while y0 + kk * lh < ALT_POR_BOTTOM:
 		kk += 1
 	if nar.size() <= kk:
 		return nar
@@ -417,12 +461,13 @@ func _draw_mentor_alt() -> void:
 	var text := Loc.t(line)
 	var left := typed(text, 90)
 	var lh := UI.line_height(sz) + 2
-	var y := box.position.y + 8.0
+	var y0: float = lay[4]
+	var y := box.position.y + y0
 	for i in ls.size():
 		if left <= 0 or y + lh - 2 > box.end.y - 4:
 			break
 		var ln := ls[i]
-		var x := box.position.x + (60.0 if 8.0 + i * lh < ALT_POR_BOTTOM else 10.0)
+		var x := box.position.x + float(alt_line_slot(i, sz, box.size.x, y0)[0])
 		UI.draw_text(self, ln.left(left), Vector2(x, y), sz, UI.GHOST)
 		left -= ln.length() + 1
 		y += lh

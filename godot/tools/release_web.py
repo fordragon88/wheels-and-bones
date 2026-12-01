@@ -2,7 +2,8 @@
 """Замена основного сайта Godot-версией — и откат. Сама замена — одна команда владельца.
 
   python godot/tools/release_web.py stage      — собрать Godot для основного сайта и разложить дерево сайта в
-                                                 godot/build/site_main/ (ничего не выкладывает)
+                                                 godot/build/site_main/ (ничего не выкладывает); godot/content
+                                                 старее assets/, game.py — отказ (сначала sync_content.py)
   python godot/tools/release_web.py check      — поднять site_main локально (127.0.0.1:8066) и проверить: Godot
                                                  web_smoke (boot, play, links, migrate, phone, embed) по корню,
                                                  pygame art_tests/web_smoke.py --no-build по classic/, файлы для
@@ -267,8 +268,29 @@ def code_changed_since(commit):
     return sorted(set([ln for ln in out.splitlines() if ln and not ln.rstrip('"').endswith(".md")] + code_dirty()))
 
 
+CONTENT_MANIFEST = os.path.join(GODOT, "content", "manifest.json")   # из какого коммита собран godot/content
+
+
+def content_blocker(commit):
+    """Входы godot/content (build_web.CONTENT_INPUTS: assets/, game.py, sync_content.py) менялись после commit —
+    причина с командой обновления; иначе ""."""
+    ch = build_web.content_changed_since(commit, ROOT)
+    return build_web.content_stale_msg(commit, ch) if ch else ""
+
+
+def require_fresh_content(what):
+    """stage / rehearse: сборка из устаревшего godot/content — отказ до сборки (sync_content.py сами не запускаем:
+    кадры и звуки — долго; владелец/помощник запускает его явно)."""
+    cc = build_web.content_commit(CONTENT_MANIFEST)
+    b = content_blocker(cc)
+    if b:
+        raise SystemExit(f"{what} остановлен, ничего не собрано: {b}; затем снова {what}")
+    return cc
+
+
 def cmd_stage(a):
     log(f"== stage: Godot для основного сайта, pygame из {MAIN_DIR}")
+    content_c = require_fresh_content("stage")
     info = godot_build(None)
     if not info.get("main"):
         raise SystemExit(f"сборка не для основного адреса: {info.get('base_url')}")
@@ -279,7 +301,8 @@ def cmd_stage(a):
     manifest = {"time": time.strftime("%Y-%m-%d %H:%M"), "web_deploy_head": head, "base_url": info["base_url"],
                 "pack": info["pack"], "engine": info["engine"], "counter": info.get("counter"),
                 "legacy": not a.no_legacy, "files": len(files), "bytes": total,
-                "godot_commit": git(ROOT, "rev-parse", "--short", "HEAD"), "dirty": code_dirty()}
+                "godot_commit": git(ROOT, "rev-parse", "--short", "HEAD"), "dirty": code_dirty(),
+                "content_commit": content_c}
     json.dump(manifest, open(MANIFEST, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if not a.keep_build:
         restore_test_build()
@@ -553,6 +576,7 @@ def cmd_rehearse(a):
     if git(TEST_DIR, "status", "--porcelain"):
         raise SystemExit(f"в {TEST_DIR} есть незакоммиченные изменения — сначала разобраться")
     log(f"== rehearse: сборка с основой ссылок {REH_URL}")
+    require_fresh_content("rehearse")
     info = godot_build(REH_URL)
     # репетиция: без test/ (старый pygame-тест основного сайта — 84 МБ, к замене не относится; у тестового сайта
     # предел Pages тот же 1 ГБ)
@@ -601,8 +625,9 @@ def plan_deploy():
 
 
 def deploy_blockers(man):
-    """Почему выкладывать нельзя: проверка check не пройдена для этого дерева, или входы сборки (код godot/, данные
-    assets/, game.py …: BUILD_INPUTS) изменились после stage."""
+    """Почему выкладывать нельзя: проверка check не пройдена для этого дерева, входы сборки (код godot/, данные
+    assets/, game.py …: BUILD_INPUTS) изменились после stage, или godot/content, из которого собран site_main, был
+    старее своих входов (content_commit)."""
     out = []
     ck = man.get("check") or {}
     if not ck.get("ok"):
@@ -614,6 +639,14 @@ def deploy_blockers(man):
     if ch:
         out.append(f"входы сборки (код, данные игры) изменились после stage ({man['godot_commit']}): "
                    f"{ch[:5]}{' …' if len(ch) > 5 else ''}")
+    # 1.12 (внешняя проверка 01.12, Q5): site_main собран из godot/content, а тот — из коммита content_commit; входы
+    # sync_content.py (assets/, game.py …) после него менялись — в site_main старые данные игры
+    if not man.get("content_commit"):
+        out.append("site_main собран без отметки данных godot/content (stage до 01.12) — заново stage и check")
+    else:
+        b = content_blocker(man["content_commit"])
+        if b:
+            out.append(b + "; затем stage и check")
     return out
 
 

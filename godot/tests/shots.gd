@@ -661,6 +661,32 @@ func stage(name: String) -> void:
 		Frames.want_loop("barty_wave")
 		Frames.flush()
 		await _wait(3.0)
+	elif name.begins_with("testn_"):         # testn_<задание>_<вариант>: ремонт пройден «ШАГ ▸» — экран проезда
+		var tp := name.trim_prefix("testn_").rsplit("_", true, 1)    # (web_smoke barty, 1.12: внешняя проверка Q2)
+		SaveGame.done[tp[0]] = true
+		Nav.go("job", {"job": tp[0], "variant": int(tp[1])})
+		Frames.flush()
+		await _wait(0.5)
+		var scr: Node = Nav.current
+		for pid: String in scr.job["parts"].slice(0, 2):
+			scr.inspect_part(pid)
+		for i in scr.job["diagnosis"].size():
+			if scr.job["diagnosis"][i]["correct"]:
+				scr.choose_diagnosis(i)
+				break
+		scr = Nav.current
+		while scr.phase == "repair":
+			scr.step_skip()
+		Nav.toast.timer = 0.0
+		await _wait(1.0)
+		Nav.toast.timer = 0.0
+	elif name.begins_with("ghost:"):         # ghost:<кусок>: реплика Барти (talk barty) с этим куском — сейчас на экране
+		var scr: Node = Nav.current          # задания (web_smoke barty, 1.12: внешняя проверка Q1, Q4)
+		for kind: String in Content.talk.get("barty", {}):
+			for ln: String in Content.talk["barty"][kind]:
+				if ln.contains(name.substr(6)) and scr != null and "ghost_quip" in scr:
+					scr.ghost_quip = ln
+					scr.ghost_quip_until = float(scr.t) + 1e6
 	elif name.begins_with("step_") or name.begins_with("stepn_"):   # step_<задание>_<вариант>_<шаг с 0>: шаг ремонта,
 		# его инструмент в руке — остаётся нажать деталь (web_smoke stepnote, 28.11); stepn_ — рука пуста, как в начале
 		# шага после прошлого (web_smoke barty, 1.12: на компьютере выросшая карточка инструмента прячет Барти)

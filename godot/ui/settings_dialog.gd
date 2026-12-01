@@ -499,7 +499,8 @@ func _draw() -> void:
 				last = maxf(last, r.end.y)
 			var y0 := last + 6
 			var tw := (P.end.x - 192) - P.position.x - 48
-			var note := Loc.t("Вся игра проходится с клавиатуры: стрелки, Tab, Enter. F1 — все клавиши.")
+			# 1.12 (внешняя проверка 01.12, Q6): на сенсорном строки про клавиатуру нет (клавиш F1/Tab на экране нет)
+			var note := "" if UI.touch() else Loc.t("Вся игра проходится с клавиатуры: стрелки, Tab, Enter. F1 — все клавиши.")
 			var sz := 10
 			for s: int in [13, 12, 11, 10]:
 				sz = s
@@ -507,8 +508,9 @@ func _draw() -> void:
 				if y0 + lh + 2 + UI.wrap_lines(note, tw, s).size() * (lh + 2) <= P.end.y - 8:
 					break
 			UI.draw_text(self, Loc.t("Озвучка: " + Speech.label()), Vector2(x, y0), sz, UI.GREY)
-			UI.draw_wrapped(self, note, Vector2(x, y0 + UI.line_height(sz) + 2), tw, sz, UI.GREY, false, 2, -1,
-				maxi(1, int((P.end.y - 8 - y0) / (UI.line_height(sz) + 2)) - 1))
+			if note != "":
+				UI.draw_wrapped(self, note, Vector2(x, y0 + UI.line_height(sz) + 2), tw, sz, UI.GREY, false, 2, -1,
+					maxi(1, int((P.end.y - 8 - y0) / (UI.line_height(sz) + 2)) - 1))
 		"game":
 			var ph := UI.phone()
 			var hr := UI.draw_text(self, Loc.t("Прогресс"), Vector2(x, P.position.y + (150 if ph else 114)), 19, UI.WHITE, true)
@@ -533,13 +535,31 @@ func _draw() -> void:
 				Vector2(x, P.position.y + (520 if ph else 402)), P.size.x - 64 - 210, 12, UI.GREY, false, 2, -1, 4)
 
 
+## 1.12 (внешняя проверка 01.12, Q6): карточка справки на сенсорном — без клавиш (тексты setting_help общие с game.py,
+## там они с F11 / F2 / M; здесь — подмена только на экране; озвучка фокуса клавиатуры читает прежний текст).
+const TOUCH_HELP := {
+	"web_fs": "Развернуть игру на весь экран браузера и обратно.",
+	"mode": "Игра в окне или на весь экран.",
+	"acc_on": "Игра читает вслух всё на экране: пункты, шаги, подсказки — для незрячих и слабовидящих. Говорит через экранный диктор или голос системы.",
+	"mute": "Выключает или включает весь звук сразу.",
+}
+
+
+## Текст карточки справки пункта key (уже переведён); нет — "".
+static func help_text(key: String) -> String:
+	var ru: String = TOUCH_HELP.get(key, "") if UI.touch() else ""
+	if ru == "":
+		ru = str(Content.consts.get("setting_help", {}).get(key, ""))
+	return Loc.t(ru) if ru != "" else ""
+
+
 ## Карточка «что делает настройка» справа от окна (_draw_setting_help): пункт в фокусе клавиатуры или под мышью.
 func _draw_help() -> void:
 	var hi := _help_zone()
 	if hi < 0:
 		return
 	var hit: Array = _zones[hi]
-	var text := Loc.t(Content.consts.get("setting_help", {}).get(hit[0], ""))
+	var text := help_text(hit[0])
 	if text == "":
 		return
 	var zone: Rect2 = hit[1]
