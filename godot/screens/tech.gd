@@ -424,7 +424,7 @@ func do_tech_action(tid: String, sid: String) -> String:
 		return "wrong"
 	if tid != st["tool"]:
 		action.start(tid, false, _op_pos(sid), st.get("part", ""))
-		miss("Инструмент не тот." if exam else Loc.fmt("Инструмент не тот. Нужен: {0}.", [Content.tools[st["tool"]]["name"]]), 3.5)
+		miss("Инструмент не тот.", 3.5)        # владелец 01.12.2026: нужный инструмент не называем
 		return "wrong"
 	if st.get("spec") is Dictionary:
 		if not exam:

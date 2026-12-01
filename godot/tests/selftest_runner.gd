@@ -1501,7 +1501,8 @@ func _flow_exam() -> void:
 	if Nav.current_name != "failed" or not Nav.current.exam or not Nav.current.msg.begins_with("Лимит ошибок экзамена"):
 		err("экзамен: 4 ошибки не провалили экзамен (%s)" % Nav.current_name)
 		return
-	if not Nav.toast.text.begins_with("Инструмент не тот.") or Nav.toast.text.contains("Нужен"):
+	# 01.12: с решением владельца так и в учебном режиме (полный перебор — review_port_check.gd _no_hint)
+	if Nav.toast.text != "Инструмент не тот.":
 		err("экзамен: в сообщении об ошибке есть подсказка")
 	await _press(Nav.current.get_node("Retry"), false)
 	await _frames(2)
@@ -3626,7 +3627,7 @@ var kb_presses: int = 0
 ## фраза чтеца «Шаг назад: …» — её собирают из уже переведённых кусков (job.gd step_back; Loc.t по-русски — как есть,
 ## по-английски кириллицы в ней нет), целиком в словаре её быть не может.
 const AUDIT_SKIP: Array[String] = ["прошлый итог", "Улика", "Подсказка игры: проверка",
-	"Инструмент верный, но не та деталь. Цель: Подъёмник сиденья. Сначала осмотри", "Шаг назад: "]
+	"Инструмент верный, но не та деталь. Сначала осмотри", "Шаг назад: "]
 var speech_sound_known: int = 0         # озвучка фокуса: состояний с кнопкой звука в «Меню» (известное, 28.11)
 var speech_tools_known: int = 0          # озвучка фокуса: состояний, где инструменты в порядке кучек (известное, 28.11)
 

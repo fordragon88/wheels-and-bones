@@ -890,10 +890,11 @@ func do_action(tid: String, pid: String) -> String:
 	var msg: String = st_.get("wrongmsg", "")
 	if msg == "":
 		# E29.3 (как do_action в game.py): деталь из alt и инструмент из alt_tools тоже «верные»
+		# владелец 01.12.2026: не подсказываем прямо, какой инструмент / какая деталь нужны
 		if not tool_ok and part_ok:
-			msg = Loc.fmt("Деталь верная, но инструмент не тот. Нужен: {0}.", [Content.tools[st_["tool"]]["name"]])
+			msg = "Деталь верная, но инструмент не тот."
 		elif tool_ok and not part_ok:
-			msg = Loc.fmt("Инструмент верный, но не та деталь. Цель: {0}.", [Content.part_name(st_["part"])])
+			msg = "Инструмент верный, но не та деталь."
 		else:
 			msg = "Не то. Перечитай шаг и подсказку."
 	dispute["msg"] = msg

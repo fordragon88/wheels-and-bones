@@ -8504,10 +8504,11 @@ class Game:
             # E29.3: деталь из alt тоже «верная» (иначе при alt-детали с чужим инструментом — общее «Не то»)
             part_ok = part_id == step["part"] or part_id in step.get("alt", ())
             tool_ok = tool_id == step["tool"] or tool_id in step.get("alt_tools", ())
+            # владелец 01.12.2026: не подсказываем прямо, какой инструмент / какая деталь нужны
             if not tool_ok and part_ok:
-                msg = f"Деталь верная, но инструмент не тот. Нужен: {TOOLS[step['tool']][0]}."
+                msg = "Деталь верная, но инструмент не тот."
             elif tool_ok and not part_ok:
-                msg = f"Инструмент верный, но не та деталь. Цель: {PARTS[step['part']]}."
+                msg = "Инструмент верный, но не та деталь."
             else:
                 msg = "Не то. Перечитай шаг и подсказку."
         self.flash(msg, BAD, 4)
@@ -9153,8 +9154,7 @@ class Game:
             return "wrong"
         if tool_id != step["tool"]:
             self._start_action(tool_id, False, sid=sid)
-            self.miss("Инструмент не тот." if self.exam_mode else
-                      f"Инструмент не тот. Нужен: {TOOLS[step['tool']][0]}.", 3.5)
+            self.miss("Инструмент не тот.", 3.5)        # владелец 01.12.2026: нужный инструмент не называем
             return "wrong"
         if step["spec"]:
             self.spec_pending = step
