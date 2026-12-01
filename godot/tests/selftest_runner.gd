@@ -1407,7 +1407,7 @@ func _bot_guild() -> Array:
 			if int(Nav.current.stars) != int(want.get("stars", 3)):
 				err("Гильдия %s: звёзд %d, в game.py %s" % [jid, Nav.current.stars, want.get("stars")])
 			ok += 1
-		# нарушение after (без шагов безопасности): операция не выполняется, ошибка «Рано! Сначала: …»
+		# нарушение after (без шагов безопасности): операция не выполняется, ошибка «Рано! Порядок операций нарушен.» (01.12: без шага)
 		var scr2: Node = await _open_tech(jid)
 		for st: Dictionary in scr2.job["steps"]:
 			var after: Array = st["after"]
@@ -1415,7 +1415,7 @@ func _bot_guild() -> Array:
 				continue
 			scr2.select_tool(st["tool"])
 			scr2.op_clicked(st["id"])
-			if scr2.done_steps.has(st["id"]) or scr2.mistakes != 1 or not Nav.toast.text.begins_with("Рано! Сначала: "):
+			if scr2.done_steps.has(st["id"]) or scr2.mistakes != 1 or Nav.toast.text != "Рано! Порядок операций нарушен.":
 				err("Гильдия %s: нарушение порядка (%s) не остановлено" % [jid, st["id"]])
 			break
 		# спеки: без мануала — подсказка, неверное значение — ошибка, верное — шаг

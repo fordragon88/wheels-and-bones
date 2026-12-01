@@ -14,6 +14,7 @@ func run(runner: Node) -> String:
 	done.append(await _vol_pct())
 	done.append(await _alt_msg())
 	done.append(await _no_hint())
+	done.append(await _no_early_hint())
 	done.append(await _dense_cap())
 	done.append(await _seat_demo_focus())
 	done.append(await _bak_bad())
@@ -283,6 +284,70 @@ func _no_hint() -> String:
 	Nav.go("hub")
 	await R._frames(2)
 	return "ошибка не называет нужный инструмент и деталь (01.12): %d ходов в заданиях, %d в Гильдии, RU/EN" % [n_job, n_tech]
+
+
+# ---- 01.12 (владелец): «Рано!» в Гильдии не называет шаг — и в учебном режиме, и на экзамене одно сообщение. Перебор:
+# все про-задания × шаги × каждый невыполненный предшественник (after, не safety — тот даёт провал): всё прочее
+# выполнено, этот — нет; верный инструмент на шаг. Сообщение — ровно EARLY_MSG (плашка, окно спора, EN — перевод), и в нём
+# (RU и EN) нет текста (instr) ни одного шага задания.
+const EARLY_MSG := "Рано! Порядок операций нарушен."
+
+
+func _no_early_hint() -> String:
+	var code0 := Loc.code
+	Loc.code = "ru"
+	SaveGame.reset()
+	SaveGame.tutorial_skipped = true
+	var n := 0
+	for tj: Dictionary in Content.tech_jobs:
+		Nav.go("tech", {"job": tj["id"], "exam": false})
+		await R._frames(1)
+		var scr: Node = Nav.current
+		var instrs: Array = []
+		for st: Dictionary in scr.job["steps"]:
+			var ru := str(st["instr"]).strip_edges()
+			Loc.code = "en"
+			instrs.append_array([ru, Loc.t(ru).strip_edges()])
+			Loc.code = "ru"
+		for st: Dictionary in scr.job["steps"]:
+			for a: String in st["after"]:
+				if scr.step_by_id(a)["safety"]:
+					continue
+				for ex: bool in [false, true]:
+					scr.exam = ex
+					scr.done_steps = {}
+					for o: Dictionary in scr.job["steps"]:
+						if o["id"] != a and o["id"] != st["id"]:
+							scr.done_steps[o["id"]] = true
+					scr.mistakes = 0
+					scr.dispute = {}
+					var res: String = scr.do_tech_action(st["tool"], st["id"])
+					var msg: String = str(scr.dispute.get("msg", ""))
+					var shown: String = Nav.toast.text
+					Loc.code = "en"
+					var en_msg := Loc.t(msg)
+					var en_shown := Loc.t(shown)
+					Loc.code = "ru"
+					var where := "Гильдия %s/%s раньше %s%s" % [tj["id"], st["id"], a, " (экзамен)" if ex else ""]
+					n += 1
+					if res != "wrong" or scr.done_steps.has(st["id"]) or msg != EARLY_MSG or shown != EARLY_MSG \
+							or en_msg == msg:
+						_fail("01.12 «Рано!» без шага: %s — «%s» / плашка «%s» / EN «%s» (%s)" % [where, msg, shown, en_msg, res])
+						continue
+					for ins: String in instrs:
+						var hit := ""
+						for m: String in [msg, shown, en_msg, en_shown]:
+							if ins != "" and m.to_lower().contains(ins.to_lower()):
+								hit = m
+						if hit != "":
+							_fail("01.12 «Рано!» без шага: %s — в сообщении назван шаг «%s»: «%s»" % [where, ins, hit])
+							break
+		scr.exam = false
+	Loc.code = code0
+	SaveGame.reset()
+	Nav.go("hub")
+	await R._frames(2)
+	return "«Рано!» в Гильдии не называет шаг (01.12): %d попыток, учебный режим и экзамен, RU/EN" % n
 
 
 # ---- E37.1: окно замечания и справка F1 — потолок текста 125 % (text_cap), с первого кадра окна ----

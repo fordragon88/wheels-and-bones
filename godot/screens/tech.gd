@@ -419,8 +419,7 @@ func do_tech_action(tid: String, sid: String) -> String:
 			fail_tech(st, pre)
 			return "fail"
 	if not missing.is_empty():
-		var pre := step_by_id(missing[0])
-		miss("Рано! Порядок операций нарушен." if exam else "Рано! Сначала: " + pre["instr"] + ".")
+		miss("Рано! Порядок операций нарушен.")      # владелец 01.12.2026: и в учебном режиме не называем нужный шаг
 		return "wrong"
 	if tid != st["tool"]:
 		action.start(tid, false, _op_pos(sid), st.get("part", ""))

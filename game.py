@@ -9147,10 +9147,8 @@ class Game:
                 self.fail_tech(step, pre)
                 return "fail"
         if missing:
-            pre = self.step_by_id(missing[0])
-            # на экзамене «подсказок не будет» — не называем, какая операция должна быть раньше
-            self.miss("Рано! Порядок операций нарушен." if self.exam_mode else
-                      "Рано! Сначала: " + pre["instr"] + ".")
+            # владелец 01.12.2026: и на экзамене, и в учебном режиме не называем, какая операция должна быть раньше
+            self.miss("Рано! Порядок операций нарушен.")
             return "wrong"
         if tool_id != step["tool"]:
             self._start_action(tool_id, False, sid=sid)
