@@ -31,6 +31,7 @@ var _spots: Array = []           # [pid, x, y, r, ax, ay]
 var _shadow_key: String = ""
 var _shadow: Texture2D
 var _buttons: Dictionary = {}    # pid → HotspotButton
+var tips: SpotTips               # 1.12 (G2): слой подписей меток (job.gd); нет — подпись рисует сама метка
 var _inside: bool = false
 var _sig: Array = []             # от чего зависит картинка: перерисовка только при смене (поворот, зум, кадр, наведение)
 
@@ -52,6 +53,13 @@ func setup(chair_art: String, part_ids: Array, rect: Rect2, inspected_set: Dicti
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_DRAG
 	accessibility_name = Loc.t("Коляска") + ". " + Loc.t("← → — повернуть, + − — масштаб")
+	if UI.touch():                            # 1.12 (третья внешняя проверка, G3): на сенсорном — без клавиш. Палец
+		# поворачивает перетаскиванием (_gui_input, эмуляция мыши) — только у кадров поворота; кнопки «+ / −» (job.gd
+		# build) — у кадров на осмотре и в ремонте (show_spots); без кадров — рисунок, не вращается
+		accessibility_name = Loc.t("Коляска")
+		if not tt.is_empty():
+			accessibility_name += ". " + Loc.t("Проведи пальцем — повернуть, кнопки плюс и минус — масштаб" if show_spots
+				else "Проведи пальцем — повернуть")
 	if not tt.is_empty():
 		Frames.want_turntable(art, Frames.tt_index_for(art, view_yaw()))
 

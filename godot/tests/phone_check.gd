@@ -435,6 +435,8 @@ static func pc_repair_layout(scr: Node) -> PackedStringArray:
 ## 150 % и «лёгкий» — экраны с самой плотной шапкой (MUTE_SAMPLE).
 const MUTE_COMBOS := [[0, false, "ru"], [0, false, "en"], [2, false, "ru"], [2, false, "en"], [3, false, "ru"],
 	[3, false, "en"], [2, true, "en"]]
+## 1.12 (третья внешняя проверка, G6): модальный проход Б1 — [размер текста, «лёгкий», язык].
+const MUTE_MODAL_COMBOS := [[0, false, "ru"], [3, false, "ru"], [2, true, "en"]]
 const MUTE_SAMPLE := ["title", "hub", "job_flat_diagnose", "job_flat_repair", "mini_pump", "garage_open", "result_lift",
 	"guild_open", "tech_ops", "tech_manual", "exam_ticket", "seat_fit_troll", "seat_quiz_q1", "settings_access"]
 
@@ -528,86 +530,97 @@ func mute_check(runner: Node) -> Array:
 						pressed_ok = true
 				_stager.unstage(sname)
 	# 30.11 (аудит, Б1): кнопка звука — поверх окон экрана задания (мини-игра, «СНОСКИ МАНУАЛА»): настоящий щелчок
-	for ph: bool in [false, true]:
-		UI._touch = 1 if ph else 0
-		UI.set_phone(ph)
-		# garage_open — внешняя проверка R4; tech_manual, tech_spec — окна Гильдии (вторая внешняя проверка, Q8)
-		for st_name: String in ["mini_pump", "job_flat_repair", "garage_open", "tech_manual", "tech_spec"]:
-			if Share.dlg != null:                  # окна от прошлых состояний (share_*) — иначе ловят настоящий щелчок
-				Share._close_dlg()
-			if Nav.settings != null:
-				Nav.close_settings()
-			if Nav.feedback != null:
-				Nav.feedback.close()
-			if Nav.help != null:
-				Nav.toggle_help()
-			Settings.vol["on"] = true
-			Settings.vol["master"] = 0.8
-			Settings.changed.emit("vol")
-			await _stager.stage(st_name)
-			var scr: Node = Nav.current
-			if st_name == "job_flat_repair":
-				scr.open_notes()
-			await R._frames(2)
-			var so: Control = scr.get_node_or_null("Sound") as Control
-			n += 1
-			if so == null:
-				bad.append("%s %s: нет кнопки звука" % ["телефон" if ph else "ПК", st_name])
-				continue
-			# сверху ли кнопка звука: ни один узел, добавленный экрану после неё (окна, слои), не ловит мышь в её центре
-			# (щелчок мышью в headless-самопроверке до кнопок шапки не доходит — проверка по дереву)
-			var pt := so.get_global_rect().get_center()
-			var cover: Array = []
-			for k in range(so.get_index() + 1, scr.get_child_count()):
-				var sib := scr.get_child(k) as Control
-				if sib == null or not sib.is_visible_in_tree():
+	# 1.12 (третья внешняя проверка, G6): явный перебор настроек — RU 100 %, RU 150 %, EN 125 % «лёгкий» (раньше — что
+	# осталось от последнего MUTE_COMBOS); после прохода — прежние (ниже)
+	for mc: Array in MUTE_MODAL_COMBOS:
+		for ph: bool in [false, true]:
+			UI._touch = 1 if ph else 0
+			UI.set_phone(ph)
+			Settings.a11y["text"] = mc[0]
+			Settings.a11y["font"] = mc[1]
+			UI.clear_font_cache()
+			Settings.lang = mc[2]
+			Loc.code = mc[2]
+			var mtag := "%s %d%%%s" % [mc[2], [100, 112, 125, 150][mc[0]], " лёгкий" if mc[1] else ""]
+			# garage_open — внешняя проверка R4; tech_manual, tech_spec — окна Гильдии (вторая внешняя проверка, Q8)
+			for st_name: String in ["mini_pump", "job_flat_repair", "garage_open", "tech_manual", "tech_spec"]:
+				if Share.dlg != null:                  # окна от прошлых состояний (share_*) — иначе ловят настоящий щелчок
+					Share._close_dlg()
+				if Nav.settings != null:
+					Nav.close_settings()
+				if Nav.feedback != null:
+					Nav.feedback.close()
+				if Nav.help != null:
+					Nav.toggle_help()
+				Settings.vol["on"] = true
+				Settings.vol["master"] = 0.8
+				Settings.changed.emit("vol")
+				await _stager.stage(st_name)
+				Settings.lang = mc[2]
+				Loc.code = mc[2]
+				var scr: Node = Nav.current
+				if st_name == "job_flat_repair":
+					scr.open_notes()
+				await R._frames(2)
+				var so: Control = scr.get_node_or_null("Sound") as Control
+				n += 1
+				if so == null:
+					bad.append("%s %s: нет кнопки звука" % [("телефон " if ph else "ПК ") + mtag, st_name])
 					continue
-				for cc: Node in [sib] + sib.find_children("*", "Control", true, false):
-					var ctl := cc as Control
-					if ctl and ctl.is_visible_in_tree() and ctl.mouse_filter != Control.MOUSE_FILTER_IGNORE 							and ctl.get_global_rect().has_point(pt):
-						cover.append(str(ctl.name))
-			if not cover.is_empty():
-				bad.append("%s %s (окно %s): кнопку звука закрывает %s" % ["телефон" if ph else "ПК", st_name, scr.modal(), cover])
-			var was := IconButton.muted()
-			if st_name == "garage_open":
-				# 30.11 (внешняя проверка R4, R16.2): карточка Гаража — значки шапки поверх неё (game.py: ⚑, RU/EN, ◂, ⚙
-				# проверяются раньше click_garage). Настоящий щелчок по координатам кнопки звука: звук переключён,
-				# карточка не закрылась; клавиатура/чтец — только видимые пункты, не спрятанные под окном
-				var tagg := "%s garage_open" % ("телефон" if ph else "ПК")
-				for it: Control in A11y.kb_items():
-					if not it.is_visible_in_tree():
-						bad.append("%s: в обходе клавиатуры невидимый пункт %s" % [tagg, it.name])
+				# сверху ли кнопка звука: ни один узел, добавленный экрану после неё (окна, слои), не ловит мышь в её центре
+				# (щелчок мышью в headless-самопроверке до кнопок шапки не доходит — проверка по дереву)
+				var pt := so.get_global_rect().get_center()
+				var cover: Array = []
+				for k in range(so.get_index() + 1, scr.get_child_count()):
+					var sib := scr.get_child(k) as Control
+					if sib == null or not sib.is_visible_in_tree():
 						continue
-					if not scr.is_ancestor_of(it):
-						continue
-					var hid := false
-					var ip := it.get_global_rect().get_center()
-					var top := it
-					while top.get_parent() != scr and top.get_parent() is Control:
-						top = top.get_parent() as Control
-					for k in range(top.get_index() + 1, scr.get_child_count()):
-						var sib := scr.get_child(k) as Control
-						if sib and sib.is_visible_in_tree() and sib.mouse_filter != Control.MOUSE_FILTER_IGNORE \
-								and sib.get_global_rect().has_point(ip):
-							hid = true
-					if hid:
-						bad.append("%s: пункт обхода %s под окном карточки" % [tagg, it.name])
-				await _click_slow(so.get_global_rect().get_center())
-				if IconButton.muted() == was or int(scr.open_idx) < 0:
-					bad.append("%s: щелчок по кнопке звука — звук %s → %s, карточка %s" % [tagg, not was,
-						not IconButton.muted(), "открыта" if int(scr.open_idx) >= 0 else "ЗАКРЫЛАСЬ"])
+					for cc: Node in [sib] + sib.find_children("*", "Control", true, false):
+						var ctl := cc as Control
+						if ctl and ctl.is_visible_in_tree() and ctl.mouse_filter != Control.MOUSE_FILTER_IGNORE 							and ctl.get_global_rect().has_point(pt):
+							cover.append(str(ctl.name))
+				if not cover.is_empty():
+					bad.append("%s %s (окно %s): кнопку звука закрывает %s" % [("телефон " if ph else "ПК ") + mtag, st_name, scr.modal(), cover])
+				var was := IconButton.muted()
+				if st_name == "garage_open":
+					# 30.11 (внешняя проверка R4, R16.2): карточка Гаража — значки шапки поверх неё (game.py: ⚑, RU/EN, ◂, ⚙
+					# проверяются раньше click_garage). Настоящий щелчок по координатам кнопки звука: звук переключён,
+					# карточка не закрылась; клавиатура/чтец — только видимые пункты, не спрятанные под окном
+					var tagg := "%s garage_open" % (("телефон " if ph else "ПК ") + mtag)
+					for it: Control in A11y.kb_items():
+						if not it.is_visible_in_tree():
+							bad.append("%s: в обходе клавиатуры невидимый пункт %s" % [tagg, it.name])
+							continue
+						if not scr.is_ancestor_of(it):
+							continue
+						var hid := false
+						var ip := it.get_global_rect().get_center()
+						var top := it
+						while top.get_parent() != scr and top.get_parent() is Control:
+							top = top.get_parent() as Control
+						for k in range(top.get_index() + 1, scr.get_child_count()):
+							var sib := scr.get_child(k) as Control
+							if sib and sib.is_visible_in_tree() and sib.mouse_filter != Control.MOUSE_FILTER_IGNORE \
+									and sib.get_global_rect().has_point(ip):
+								hid = true
+						if hid:
+							bad.append("%s: пункт обхода %s под окном карточки" % [tagg, it.name])
+					await _click_slow(so.get_global_rect().get_center())
+					if IconButton.muted() == was or int(scr.open_idx) < 0:
+						bad.append("%s: щелчок по кнопке звука — звук %s → %s, карточка %s" % [tagg, not was,
+							not IconButton.muted(), "открыта" if int(scr.open_idx) >= 0 else "ЗАКРЫЛАСЬ"])
+					_stager.unstage(st_name)
+					continue
+				await _click_slow(so.get_global_rect().get_center())   # 1.12 (Q8): настоящий щелчок, не сигнал pressed
+				if IconButton.muted() == was:
+					bad.append("%s %s (окно %s): щелчок по кнопке звука не переключил звук" % [("телефон " if ph else "ПК ") + mtag,
+						st_name, scr.modal() if scr.has_method("modal") else "?"])
+				if scr.has_method("modal") and scr.modal() == null and st_name.begins_with("tech_"):
+					bad.append("%s %s: окно Гильдии закрылось от щелчка по кнопке звука" % [("телефон " if ph else "ПК ") + mtag, st_name])
+				if scr.has_method("close_notes"):
+					scr.close_notes()
+					scr.close_mini()
 				_stager.unstage(st_name)
-				continue
-			await _click_slow(so.get_global_rect().get_center())   # 1.12 (Q8): настоящий щелчок, не сигнал pressed
-			if IconButton.muted() == was:
-				bad.append("%s %s (окно %s): щелчок по кнопке звука не переключил звук" % ["телефон" if ph else "ПК",
-					st_name, scr.modal() if scr.has_method("modal") else "?"])
-			if scr.has_method("modal") and scr.modal() == null and st_name.begins_with("tech_"):
-				bad.append("%s %s: окно Гильдии закрылось от щелчка по кнопке звука" % ["телефон" if ph else "ПК", st_name])
-			if scr.has_method("close_notes"):
-				scr.close_notes()
-				scr.close_mini()
-			_stager.unstage(st_name)
 	Engine.time_scale = 1.0
 	if Share.dlg != null:                          # окна от состояний — закрыть (дальше идут проверки фокуса)
 		Share._close_dlg()
@@ -687,7 +700,7 @@ func head_plate_sweep(runner: Node) -> Array:
 	for ph: bool in [false, true]:
 		_settings(ph, 0, false, "ru")
 		var scr: Node = await _open_repair(["flat", 0])
-		for tx: int in [0, 2, 3]:
+		for tx: int in [0, 1, 2, 3]:
 			for ef: bool in [false, true]:
 				for lang: String in ["ru", "en"]:
 					for con: bool in [false, true]:
@@ -1439,7 +1452,7 @@ func barty_check(runner: Node) -> Dictionary:
 ## ремонт; "" — нет).
 func _barty_phase(scr: Node, phase: String, lines: Array, ph: bool, c: Array, note: String, out: Dictionary,
 		bad: PackedStringArray) -> void:
-	for tx: int in [0, 2, 3]:
+	for tx: int in [0, 1, 2, 3]:
 		for ef: bool in [false, true]:
 			for lang: String in ["ru", "en"]:
 				if ef and lang == "ru":
@@ -1594,7 +1607,7 @@ func _barty_guild(out: Dictionary, bad: PackedStringArray) -> void:
 			for st: Dictionary in scr.job["steps"]:
 				if str(st.get("ghost", "")) != "":
 					lines.append(st["ghost"])
-			for tx: int in [0, 2, 3]:
+			for tx: int in [0, 1, 2, 3]:
 				for ef: bool in [false, true]:
 					for lang: String in ["ru", "en"]:
 						if ef and lang == "ru":
@@ -1722,6 +1735,276 @@ static func _chair_drawn_rect(ch: ChairView) -> Rect2:
 		Vector2(used.size) * kk)
 
 
+## 1.12 (третья внешняя проверка, G2): «иначе нельзя» — подпись метки, которой свободного места нет вовсе (над меткой,
+## сдвиг, под меткой — всё на рамке Барти / «+ / −» / тексте шага): «<вид> <фаза> <задание>:<вариант>» — число случаев
+## печатается. 1.12: пусто.
+const SPOT_TIP_KNOWN: Array[String] = []
+
+
+## 1.12 (третья внешняя проверка, G2): подпись детали у метки на коляске (ui/spot_tips.gd) — задания × варианты × осмотр
+## / ремонт (каждый шаг) × RU/EN × 100/125/150 % × компьютер/телефон × все ракурсы поворота × ступени «+»: (1) слой
+## подписи выше рамки Барти (_mentor), текста шага (_deco) и «+ / −», касаний и фокуса не ловит; (2) подпись целиком в
+## экране и ниже шапки (y ≥ 56); (3) не на рамке Барти, «+ / −», тексте шага / заголовке фазы (прямоугольники считает
+## сама проверка) — либо свободного места не было вовсе (SpotTips.place с теми же препятствиями; SPOT_TIP_KNOWN, число —
+## в выводе). Телефон — ещё с самой высокой рамкой Барти у «+ / −» (реплика наставника, что туда переезжает). Порядок:
+## имя клиента под портретом рисуется ДО пузыря клиента (game.py 14726–14728: имя, потом _draw_client_bubble).
+## На старом коде (без ui/spot_tips.gd) подпись считается по-старому (HotspotButton._draw: над меткой, слой коляски).
+## Возврат: {bad, n, cases, how, known}.
+func spot_tip_check(runner: Node) -> Dictionary:
+	R = runner
+	var t0: int = UI._touch
+	var p0: int = UI._phone
+	var lang0 := Loc.code
+	var text0: int = Settings.a11y.get("text", 0)
+	var font0: bool = Settings.a11y.get("font", false)
+	var bad: PackedStringArray = []
+	var out := {"n": 0, "cases": 0, "how": {}, "known": {}}
+	var sts: GDScript = load("res://ui/spot_tips.gd") if ResourceLoader.exists("res://ui/spot_tips.gd") else null
+	Engine.time_scale = 25.0
+	SaveGame.reset()
+	SaveGame.tutorial_skipped = true
+	var quips: Array = []
+	for kind: String in Content.talk.get("barty", {}):
+		for ln: Variant in Content.talk["barty"][kind]:
+			quips.append(str(ln))
+	for ph: bool in [false, true]:
+		for c: Array in _job_cases():
+			_settings(ph, 0, false, "ru")
+			Nav.go("job", {"job": c[0], "variant": c[1]})
+			await R._frames(2)
+			var scr: Node = Nav.current
+			await _tip_phase(scr, "diagnose", ph, c, quips, sts, out, bad)
+			for pid: String in scr.job["parts"]:
+				scr.inspect_part(pid)
+			for i in scr.job["diagnosis"].size():
+				if scr.job["diagnosis"][i]["correct"]:
+					scr.choose_diagnosis(i)
+					break
+			await R._frames(2)
+			Nav.toast.timer = 0.0
+			scr = Nav.current
+			if scr.phase != "repair":
+				bad.append("подписи меток %s:%d: не перешли в ремонт" % [c[0], c[1]])
+				continue
+			await _tip_phase(scr, "repair", ph, c, quips, sts, out, bad)
+	_restore(t0, p0, lang0, text0, font0)
+	Nav.go("hub")
+	await R._frames(2)
+	out["bad"] = bad
+	return out
+
+
+func _tip_phase(scr: Node, phase: String, ph: bool, c: Array, quips: Array, sts: GDScript, out: Dictionary,
+		bad: PackedStringArray) -> void:
+	for tx: int in [0, 2, 3]:
+		for lang: String in ["ru", "en"]:
+			_settings(ph, tx, false, lang)
+			scr.rebuild()
+			await R._frames(1)
+			var tag := "%s %s %s %d%% %s:%d" % [phase, "телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx], c[0], c[1]]
+			out["cases"] = int(out["cases"]) + 1
+			var ch: ChairView = scr.chair
+			var m: SpeechBubble = scr._mentor
+			var tl: Variant = scr.get("tips")
+			# (1) слой подписи — выше рамки Барти, текста шага и «+ / −»; касаний и фокуса не ловит
+			var layer: Control = tl if tl is Control else ch
+			var over: Array = [["рамки Барти", m], ["текста шага", scr._deco]]
+			for nm: String in ["ZoomIn", "ZoomOut"]:
+				var z := scr.get_node_or_null(nm) as Control
+				if z != null:
+					over.append(["«%s»" % ("+" if nm == "ZoomIn" else "−"), z])
+			for o: Array in over:
+				if (o[1] as Node).get_index() > layer.get_index():
+					bad.append("%s: подпись метки рисуется под слоем %s (%d > %d)" % [tag, o[0], (o[1] as Node).get_index(),
+						layer.get_index()])
+			if tl is Control and ((tl as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE
+					or (tl as Control).focus_mode != Control.FOCUS_NONE):
+				bad.append("%s: слой подписей ловит касания или фокус" % tag)
+			# имя клиента — до пузыря клиента (хвостик пузыря поверх букв имени, как game.py)
+			var cn := scr.get_node_or_null("ClientName")
+			if cn == null or cn.get_index() > scr._client_bubble.get_index():
+				bad.append("%s: имя клиента рисуется после пузыря клиента (на хвостике)" % tag)
+			# состояния экрана: шаги ремонта (текст шага и реплика Барти шага); телефон — ещё самая высокая рамка у «+ / −»
+			var idx0: int = scr.step_idx
+			var line0 := m.line
+			var states: Array = []                       # [метка, шаг (−1 — как есть), реплика ("" — как есть)]
+			if phase == "repair":
+				for i in (scr.steps() as Array).size():
+					states.append(["шаг %d" % (i + 1), i, ""])
+			else:
+				states.append(["осмотр", -1, ""])
+			if ph:
+				var tall := ""
+				var th := 0.0
+				var cands: Array = quips.duplicate()
+				for st: Dictionary in scr.steps():
+					if str(st.get("ghost", "")) != "":
+						cands.append(st["ghost"])
+				for ln: String in cands:
+					m.line = ln
+					if m.moved() and (m.alt_layout()[0] as Rect2).size.y > th:
+						th = (m.alt_layout()[0] as Rect2).size.y
+						tall = ln
+				m.line = line0
+				if tall != "":
+					states.append(["самая высокая рамка Барти", 0 if phase == "repair" else -1, tall])
+			var sets: Array = []                         # [метка, препятствия проверки, препятствия экрана (tip_avoid)]
+			for s: Array in states:
+				if int(s[1]) >= 0:
+					scr.step_idx = int(s[1])
+					scr._set_step_ghost()
+				m.line = str(s[2]) if str(s[2]) != "" else (scr.ghost_text() if int(s[1]) >= 0 else line0)
+				var own: Array = _tip_obstacles(scr)
+				var scr_av: Array = scr.tip_avoid() if scr.has_method("tip_avoid") else []
+				sets.append([s[0], own, scr_av])
+			scr.step_idx = idx0
+			if phase == "repair":
+				scr._set_step_ghost()
+			m.line = line0
+			# ракурсы × ступени «+»
+			var z0 := ch.zoom_k
+			var yaw0 := ch.yaw
+			var tt0 := ch.t0
+			var n := maxi(1, int(ch.tt.get("n", 0)))
+			var wcache := {}
+			var k := 1.0
+			while k <= ChairView.ZOOM[1] + 0.001:
+				ch.zoom_k = k
+				ch.t0 = -1e9
+				for yi in n + 1:
+					ch.yaw = yaw0 if yi == n else yi * TAU / n
+					for sp: Array in ch.spots():
+						var pid: String = sp[0]
+						if not wcache.has(pid):
+							var lb := Loc.t(Content.part_name(pid))
+							wcache[pid] = UI.text_width(lb, 14) + 16
+						var w: float = wcache[pid]
+						var cc := Vector2(sp[1], sp[2])
+						var r := float(sp[3])
+						for s: Array in sets:
+							out["n"] = int(out["n"]) + 1
+							var tip: Rect2
+							var how := "по-старому"
+							if sts != null:
+								var d: Dictionary = sts.call("place", cc, r, w, s[2])
+								tip = d["rect"]
+								how = str(d["how"])
+							else:                    # старый код: HotspotButton._draw — над меткой, в пределах экрана
+								tip = Rect2(cc.x - floorf(w / 2.0), cc.y - r - 30, w, 22)
+								tip.position.x = clampf(tip.position.x, 0, UI.W - w)
+								tip.position.y = clampf(tip.position.y, 56, UI.H - 22)
+							var hw: Dictionary = out["how"]
+							hw[how] = int(hw.get(how, 0)) + 1
+							var where := "%s, %s, ×%.2f ракурс %s, метка %s «%s» %s" % [tag, s[0], k,
+								"старт" if yi == n else str(yi), pid, Loc.t(Content.part_name(pid)), _fmt_r(tip)]
+							# (2) в экране, ниже шапки
+							if tip.position.x < -0.01 or tip.end.x > UI.W + 0.01 or tip.position.y < 56 - 0.01 \
+									or tip.end.y > UI.H + 0.01:
+								bad.append("%s: подпись не целиком в экране / под шапкой" % where)
+							# (3) не на рамке Барти, «+ / −», тексте шага
+							var hits: PackedStringArray = []
+							for o: Array in s[1]:
+								if (o[1] as Rect2).has_area() and (o[1] as Rect2).intersects(tip):
+									hits.append("%s %s" % [o[0], _fmt_r(o[1])])
+							if hits.is_empty():
+								continue
+							var free := true
+							if sts != null:          # было ли свободное место при тех же препятствиях
+								free = bool((sts.call("place", cc, r, w, s[1]) as Dictionary)["free"])
+							var key := "%s %s %s:%d" % ["телефон" if ph else "ПК", phase, c[0], c[1]]
+							if not free and SPOT_TIP_KNOWN.has(key):
+								var kn: Dictionary = out["known"]
+								kn[key] = int(kn.get(key, 0)) + 1
+							else:
+								bad.append("%s: подпись на %s%s" % [where, ", ".join(hits),
+									"" if free else " (свободного места нет — не в списке «иначе нельзя»)"])
+				k *= ChairView.ZOOM[2]
+			ch.zoom_k = z0
+			ch.yaw = yaw0
+			ch.t0 = tt0
+
+
+## Что подпись метки не закрывает (считает проверка сама, не job.gd): рамка Барти (где нарисована), «+ / −», заголовок
+## фазы и точки шагов, текст шага / симптом, строка «Осмотри детали…», «ДИАГНОЗ» (телефон), заголовки колонки.
+func _tip_obstacles(scr: Node) -> Array:
+	var out: Array = []
+	var mb := _mentor_box(scr._mentor)
+	if mb.has_area():
+		out.append(["рамке Барти", mb])
+	for nm: String in ["ZoomIn", "ZoomOut"]:
+		var z := scr.get_node_or_null(nm) as Control
+		if z != null and z.is_visible_in_tree():
+			out.append(["«%s»" % ("+" if nm == "ZoomIn" else "−"), z.get_global_rect()])
+	var ph := UI.phone()
+	match str(scr.phase):
+		"diagnose":
+			out.append(["заголовке фазы", Rect2(360, 70, UI.text_width(Loc.t("ДИАГНОСТИКА"), 20, true), UI.line_height(20, true))])
+			var y := 100.0
+			for ln: String in UI.wrap_lines(Loc.t(scr.job["symptom"]), 560, 17):
+				out.append(["симптоме", Rect2(360, y, UI.text_width(ln, 17), UI.line_height(17))])
+				y += UI.line_height(17) + 2
+			var cr: Rect2 = scr.chair_rect()
+			var unlocked: bool = (scr.inspected as Dictionary).size() >= int(scr.inspect_req)
+			var tip := Loc.t("Улики собраны — выбери диагноз:") if unlocked else Loc.tf(
+				"Осмотри детали (тап по коляске или списку): {0}/{1}" if UI.touch() else
+				"Осмотри детали (клик по коляске или списку): {0}/{1}", [(scr.inspected as Dictionary).size(), scr.inspect_req])
+			out.append(["строке «Осмотри детали»", Rect2(360, cr.end.y + 4, minf(UI.text_width(tip, 15, not unlocked),
+				980 - 12 - 360), UI.line_height(15, not unlocked))])
+			if ph:
+				out.append(["«ДИАГНОЗ»", Rect2(24, cr.end.y + 4, UI.text_width(Loc.t("ДИАГНОЗ"), 16, true), UI.line_height(16, true))])
+			out.append(["заголовке колонки", Rect2(980, 70, UI.text_width(Loc.t("ОСМОТРЕТЬ"), 16, true), UI.line_height(16, true))])
+		"repair":
+			var n: int = (scr.steps() as Array).size()
+			var hs := Loc.tf("РЕМОНТ — шаг {0}/{1}", [scr.mini_safe_idx() + 1, n])
+			var hdr := Rect2(360, 70, UI.text_width(hs, 20, true), UI.line_height(20, true))
+			out.append(["заголовке фазы", hdr])
+			var at := Vector2(hdr.end.x + 22, hdr.get_center().y)          # точки шагов (_draw_step_dots)
+			var right: float = (scr.prev_rect() as Rect2).position.x - 18
+			var step := 22.0
+			var dots := true
+			if at.x + (n - 1) * 22 > right:
+				step = maxf(6.0, (right - at.x - 8) / maxf(1, n - 1))
+				dots = not (ph and step < 14.0)
+			if dots:
+				var rr := 7.0 if step >= 22 else maxf(3, int(step / 3))
+				out.append(["точках шагов", Rect2(at.x - rr - 7, at.y - rr - 6, roundf((n - 1) * step) + 2 * rr + 14, 2 * rr + 12)])
+			var instr := Loc.t(scr.cur_step().get("instr", ""))
+			var y := 100.0
+			if ph:
+				var sz: int = scr.instr_size(instr, -1, scr.ph_instr_room())
+				for ln: String in scr.instr_lines(instr, sz):
+					out.append(["тексте шага", Rect2(360, y, UI.text_width(ln, sz), UI.line_height(sz))])
+					y += UI.line_height(sz) + 2
+			else:
+				var sz: int = scr.instr_size(instr)
+				for ln: String in UI.wrap_lines(instr, scr.instr_width(), sz):
+					out.append(["тексте шага", Rect2(360, y, UI.text_width(ln, sz), UI.line_height(sz))])
+					y += UI.line_height(sz) + 2
+			out.append(["заголовке колонки", Rect2(980, 70, UI.text_width(Loc.t("ДЕТАЛЬ"), 16, true), UI.line_height(16, true))])
+	return out
+
+
+## Рамка наставника, как её рисует SpeechBubble._draw_mentor (под портретом / у «+ / −» / в колонке / внизу); не видна —
+## пусто. Считает проверка сама (на старом коде у SpeechBubble нет frame_rect).
+static func _mentor_box(m: SpeechBubble) -> Rect2:
+	if m == null or not m.is_visible_in_tree() or not m.shown():
+		return Rect2()
+	if m.side.size != Vector2.ZERO:
+		return Rect2(m.side.position, Vector2(m.side.size.x, float(m.side_layout()[0])))
+	if m.col.size != Vector2.ZERO:
+		var lay: Array = m.col_layout()
+		if bool(lay[5]):
+			return m.alt_layout()[0]
+		var box := m.col
+		if UI.phone() and bool(lay[4]):
+			var nl := UI.wrap_lines(Loc.t(m.line), lay[1], lay[2]).size()
+			if int(lay[3]) > 0:
+				nl = mini(nl, int(lay[3]))
+			box.size.y = clampf(nl * (UI.line_height(lay[2]) + 2) + 16, minf(72.0, m.col.size.y), m.col.size.y)
+		return box
+	return Rect2(120, m.top_y, 740, 86)
+
+
 static func _job_cases() -> Array:
 	var cases: Array = []
 	for job: Dictionary in Content.jobs:
@@ -1811,6 +2094,23 @@ func jobhead_check(runner: Node) -> Dictionary:
 								bar.title, _fmt_r(mp.box), scr._client_bubble.position.y])
 						_bubble_one(scr, key, bubble, seen_lines)
 						_toast_one(scr, tag, key, toast, unfit, bad, cover)
+	# 1.12 (третья внешняя проверка, G5): Гильдия (tech.gd) — та же шапка: сообщения (итог шага, пропуск, ошибки, прочие —
+	# tech_messages) не на кнопках, не ниже шапки, не обрезаны; ключи «Гильдия …» — отдельно в сводке
+	for ph: bool in [false, true]:
+		for tj: Dictionary in Content.tech_jobs:
+			_settings(ph, 0, false, "ru")
+			Nav.go("tech", {"job": tj["id"], "exam": false})
+			await R._frames(2)
+			var scr: Node = Nav.current
+			for tx: int in [0, 1, 2, 3]:
+				for ef: bool in [false, true]:
+					for lang: String in ["ru", "en"]:
+						_settings(ph, tx, ef, lang)
+						scr.rebuild()
+						await R._frames(2)
+						var key := ("телефон " if ph else "") + "Гильдия %s %d%% %s" % [lang, [100, 112, 125, 150][tx],
+							"лёгкий" if ef else "обычный"]
+						_toast_one(scr, "%s %s" % [key, tj["id"]], key, toast, unfit, bad, cover, tech_messages(scr.job))
 	# 30.11 (аудит, Б3): смена размера текста, языка и шрифта через окно настроек (там потолок 125 %) — после закрытия
 	# экран пересобран под действующий размер: телефон — высота текста шага, оба — множитель сборки = действующий
 	for ph: bool in [false, true]:
@@ -1945,6 +2245,35 @@ static func job_messages(job: Dictionary, back: Array = []) -> Array:
 	return out
 
 
+## Сообщения шапки Гильдии (tech.gd): итог шага, пропуск (step_skip — тем же текстом), ошибки (инструмент не тот,
+## неверный ответ спеки), прочие. [категория, текст, ошибка ли (видна «Я НЕ СОГЛАСЕН»)].
+static func tech_messages(job: Dictionary) -> Array:
+	var out: Array = []
+	for st: Dictionary in job.get("steps", []):
+		out.append(["итог шага", "Шаг выполнен. " + str(st.get("note", "")), false])
+		var tn: String = Content.tools[st["tool"]]["name"]
+		var sk := "%s: %s (%s)." % [Loc.t("Шаг пропущен — правильно"), Loc.t(st["instr"]), Loc.t(tn)]
+		var spec: Variant = st.get("spec")
+		if spec is Dictionary:
+			for o: Array in (spec as Dictionary)["options"]:
+				if o[1]:
+					sk += " " + Loc.t(o[0]) + "."
+				else:
+					out.append(["ошибка ремонта", o[2] if o.size() > 2 and str(o[2]) != "" else "Неверно. Перечитай мануал.", true])
+		if str(st.get("note", "")) != "":
+			sk += " " + Loc.t(st["note"])
+		out.append(["пропуск", sk, false])
+		out.append(["ошибка ремонта", Loc.fmt("Инструмент не тот. Нужен: {0}.", [tn]), true])
+	for msg: String in ["Сначала выбери инструмент внизу.", "Этот шаг уже выполнен.",
+			"Сначала открой мануал и сверься со спецификацией.",
+			"Ещё раз «назад» — покинуть ремонт (прогресс задания сбросится)." if UI.touch() else
+			"Ещё раз Esc — покинуть ремонт (прогресс задания сбросится).",
+			"Спасибо! Замечание отправляется разработчикам. Эта ошибка не засчитана.",
+			"Спасибо! Замечание сохранено — его проверят и поправят игру. Эта ошибка не засчитана."]:
+		out.append(["прочие", msg, false])
+	return out
+
+
 ## Что игра на самом деле показывает в шапке по «◂» (шаг назад) на каждый шаг: настоящий step_back() экрана, текст
 ## плашки (Nav.toast.text). Состояние экрана (шаг, фаза, сноска, Барти) — как было.
 func _step_back_msgs(scr: Node) -> Array:
@@ -1969,12 +2298,13 @@ func _step_back_msgs(scr: Node) -> Array:
 
 
 func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: PackedStringArray, bad: PackedStringArray,
-		_cover: Dictionary) -> void:
+		_cover: Dictionary, msgs: Array = []) -> void:
 	# шапка экрана задания (Toast.zone_layout, 30.11): 0 — сообщения в обычном виде (ошибки — при видимой «Я НЕ
 	# СОГЛАСЕН»), 2 — все при видимой «Я НЕ СОГЛАСЕН» (худший случай). Шаги а–д, настоящий px, что закрывает название.
 	var bar: TopBar = scr._bar
 	var pre := Loc.t("Шаг выполнен. ")
-	var back := _step_back_msgs(scr)
+	var back := _step_back_msgs(scr) if msgs.is_empty() else []      # msgs — Гильдия (tech_messages, G5)
+	var sk: Variant = scr.get("_skip")
 	for mode: int in [0, 2]:
 		var tkey: String = key if mode == 0 else key + " +спор"
 		if not toast.has(tkey):
@@ -1986,13 +2316,13 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 				continue
 			scr.dispute = {} if not err else {"kind": "repair", "job": scr.job["id"], "t": scr.t, "sent": false, "msg": ""}
 			scr._dispute_btn.visible = err
-			if scr._skip:
-				scr._skip.visible = not err
+			if sk:
+				sk.visible = not err
 			if UI.phone():
-				bar.right_edge = (scr._dispute_btn.position.x - 12) if err else (scr._skip.position.x - 12 if scr._skip
+				bar.right_edge = (scr._dispute_btn.position.x - 12) if err else (sk.position.x - 12 if sk
 					else UI.W - 204.0)
 			else:
-				bar.right_edge = (UI.W - 340 - 12.0) if err else (scr._skip.position.x - 12 if scr._skip else UI.W - 170.0)
+				bar.right_edge = (UI.W - 340 - 12.0) if err else (sk.position.x - 12 if sk else UI.W - 170.0)
 			Nav.toast.bounds = UI.phone_bounds(scr.toast_bounds())
 			var zn: Array = Nav.toast.zone()
 			if zn.is_empty():
@@ -2008,7 +2338,7 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 				if bc and bc.is_visible_in_tree() and bc.get_global_rect().position.y < 56:
 					btns.append([bc.name, bc.get_global_rect()])
 			(tk["w"] as Array).append(roundi(float(zn[1]) - float(zn[0])))
-			for m: Array in job_messages(scr.job, back):
+			for m: Array in (msgs if not msgs.is_empty() else job_messages(scr.job, back)):
 				if mode == 0 and bool(m[2]) != err:
 					continue
 				var msg := Loc.t(m[1])
@@ -2046,6 +2376,6 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 						_fmt_r(title_r)])
 	scr.dispute = {}
 	scr._dispute_btn.visible = false
-	if scr._skip:
-		scr._skip.visible = true
+	if sk:
+		sk.visible = true
 	Nav.toast.text = ""

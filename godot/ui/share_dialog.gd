@@ -290,7 +290,8 @@ func _draw() -> void:
 				if ui.get("kind") == "text":
 					st = "Не удалось скопировать — перепиши итог с экрана."
 				elif OS.has_feature("web"):
-					st = "Не удалось скопировать — выдели строку выше и нажми Ctrl+C."
+					st = "Не удалось скопировать — выдели строку выше и скопируй." if UI.touch() else \
+						"Не удалось скопировать — выдели строку выше и нажми Ctrl+C."   # 1.12 (G3): сенсорный — без клавиш
 				else:
 					st = "Буфер обмена недоступен — перепиши или сфотографируй код."
 			UI.draw_text_w(self, Loc.t(st), Vector2(x, y), w, 16, UI.GOOD if ok == true else (UI.GREY if ok == null else UI.AMBER), true)
@@ -439,8 +440,12 @@ class ShareField extends Control:
 		if v == _named:
 			return
 		_named = v
-		accessibility_name = Loc.t("Поле кода: печатай или Ctrl+V, Enter — применить" if key == "text"
-			else "Имя: печатай, Enter — скопировать") + (". " + v if v != "" else "")
+		var nm := "Поле кода: печатай или Ctrl+V, Enter — применить" if key == "text" else "Имя: печатай, Enter — скопировать"
+		if UI.touch():                        # 1.12 (третья внешняя проверка, G3): сенсорный — без клавиш, кнопка словами
+			nm = "Поле кода: печатай или вставь, потом кнопка ПРИМЕНИТЬ" if key == "text" else (
+				"Имя: печатай, потом кнопка СКОПИРОВАТЬ ССЫЛКУ" if OS.has_feature("web")
+				else "Имя: печатай, потом кнопка ПОКАЗАТЬ КОД ЗАДАНИЯ")
+		accessibility_name = Loc.t(nm) + (". " + v if v != "" else "")
 
 	var _named: String = ""
 

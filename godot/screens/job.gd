@@ -77,6 +77,9 @@ var ride: RideView
 var portrait: MagicPortrait
 var _deco: Control
 var _fx: Control
+var tips: SpotTips                       # 1.12 (G2): подписи меток деталей — верхний слой
+var _dr_key: Array = []
+var _dr: Array = []
 var _part_btns: Array[GameButton] = []
 var _diag_btns: Array[GameButton] = []
 var _client_bubble: SpeechBubble
@@ -488,6 +491,15 @@ func build() -> void:
 		_client_bubble.bottom = ToolPanel.ph_strip_top() - 8
 	_client_bubble.say(client_line)
 	_client_bubble.t0 = client_t - t + _client_bubble.t      # пересборка экрана — пузырь не выпрыгивает заново
+	# 1.12 (третья внешняя проверка, G2): имя клиента под портретом — до пузыря клиента (game.py draw_job: имя, потом
+	# _draw_client_bubble — хвостик пузыря поверх букв имени), не в _deco (тот над коляской)
+	var cn := Control.new()
+	cn.name = "ClientName"
+	cn.size = size
+	cn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cn.draw.connect(func() -> void:                          # E37.1: не на текст шага (x 360)
+		UI.draw_text_w(cn, Loc.t(job["client"]), Vector2(24, 266), 330, 16, UI.WHITE, true))
+	add_child(cn)
 	add_child(_client_bubble)
 	_mentor = SpeechBubble.make(SpeechBubble.Kind.MENTOR)
 	_mentor.job = job
@@ -576,6 +588,14 @@ func build() -> void:
 	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_note.draw.connect(_draw_step_note)
 	add_child(_note)
+	# 1.12 (третья внешняя проверка, G2): подпись детали у метки — над коляской, текстом шага, рамкой Барти и «+ / −»
+	# (место — SpotTips.place: над меткой → сдвиг → под меткой, в обход tip_avoid); касаний и фокуса не ловит
+	tips = SpotTips.new()
+	tips.size = size
+	tips.view = chair
+	tips.avoid = tip_avoid
+	chair.tips = tips
+	add_child(tips)
 	if _skip:
 		add_child(_skip)
 	_dispute_btn = GameButton.make(Rect2(UI.W - 192 - 8 - 176, 0, 176, 56) if UI.phone() else Rect2(UI.W - 340, 10, 176, 34),
@@ -1398,8 +1418,7 @@ func tick(dt: float) -> void:
 
 
 func _draw_deco() -> void:
-	UI.draw_text_w(_deco, Loc.t(job["client"]), Vector2(24, 266), 330, 16, UI.WHITE, true)   # E37.1: не на текст шага (x 360)
-	match phase:
+	match phase:                              # имя клиента — свой слой ClientName до пузыря клиента (G2)
 		"diagnose":
 			var cr := chair_rect()
 			UI.draw_text(_deco, Loc.t("ДИАГНОСТИКА"), Vector2(360, 70), 20, UI.CYAN, true)
@@ -1473,6 +1492,94 @@ func _draw_step_dots(n: int, at: Vector2, right: float) -> void:
 			UI.draw_ring(_deco, c, r, Color8(150, 150, 170), 1)
 		if i == step_idx:
 			UI.draw_ring(_deco, c, r + 3, UI.AMBER, 2)
+
+
+## 1.12 (третья внешняя проверка, G2): что подпись детали у метки (SpotTips) не закрывает — [[имя, Rect2]]: рамка Барти
+## (где нарисована), «+ / −», надписи _deco (заголовок фазы и точки шагов, текст шага / симптом, «Осмотри детали…»,
+## «ДИАГНОЗ», заголовок колонки). Проверка — selftest tips (свои прямоугольники).
+func tip_avoid() -> Array:
+	var out: Array = []
+	if _mentor != null:
+		var fr := _mentor.frame_rect()
+		if fr.has_area():
+			out.append(["рамка Барти", fr])
+	for z: Node in [get_node_or_null("ZoomIn"), get_node_or_null("ZoomOut")]:
+		if z is Control and (z as Control).visible:
+			out.append(["«+ / −»", Rect2((z as Control).position, (z as Control).size)])
+	out.append_array(deco_rects())
+	return out
+
+
+## Надписи _deco на экране (как _draw_deco): [[имя, Rect2]]; имя клиента сюда не входит (свой слой ClientName).
+func deco_rects() -> Array:
+	var key := [phase, step_idx, inspected.size(), chair_rect(), Settings.text_k(), Settings.easy_font(), Loc.code,
+		UI.phone(), UI.touch()]
+	if key == _dr_key:
+		return _dr
+	_dr_key = key
+	var out: Array = []
+	match phase:
+		"diagnose":
+			var cr := chair_rect()
+			out.append(["заголовок фазы", _text_rect(Loc.t("ДИАГНОСТИКА"), Vector2(360, 70), 20, true)])
+			out.append_array(_wrapped_rects("симптом", Loc.t(job["symptom"]), Vector2(360, 100), 560, 17))
+			var unlocked := inspected.size() >= inspect_req
+			var tip := Loc.t("Улики собраны — выбери диагноз:") if unlocked else Loc.tf(
+				"Осмотри детали (тап по коляске или списку): {0}/{1}" if UI.touch() else
+				"Осмотри детали (клик по коляске или списку): {0}/{1}", [inspected.size(), inspect_req])
+			var tl := _text_rect(tip, Vector2(360, cr.end.y + 4), 15, not unlocked)
+			tl.size.x = minf(tl.size.x, 980 - 12 - 360)
+			out.append(["строка «Осмотри детали»", tl])
+			if UI.phone():
+				out.append(["«ДИАГНОЗ»", _text_rect(Loc.t("ДИАГНОЗ"), Vector2(24, cr.end.y + 4), 16, true)])
+			out.append(["заголовок колонки", _text_rect(Loc.t("ОСМОТРЕТЬ"), Vector2(980, 70), 16, true)])
+		"repair":
+			var n := steps().size()
+			var hdr := _text_rect(Loc.tf("РЕМОНТ — шаг {0}/{1}", [mini_safe_idx() + 1, n]), Vector2(360, 70), 20, true)
+			out.append(["заголовок фазы", hdr])
+			var dots := _step_dots_rect(n, Vector2(hdr.end.x + 22, hdr.get_center().y), prev_rect().position.x - 18)
+			if dots.has_area():
+				out.append(["точки шагов", dots])
+			var instr := Loc.t(cur_step().get("instr", ""))
+			if UI.phone():
+				var sz := instr_size(instr, -1, ph_instr_room())
+				var y := INSTR_Y
+				for ln in instr_lines(instr, sz):
+					out.append(["текст шага", _text_rect(ln, Vector2(360, y), sz)])
+					y += UI.line_height(sz) + 2
+			else:
+				out.append_array(_wrapped_rects("текст шага", instr, Vector2(360, INSTR_Y), instr_width(), instr_size(instr)))
+			out.append(["заголовок колонки", _text_rect(Loc.t("ДЕТАЛЬ"), Vector2(980, 70), 16, true)])
+		"test":
+			out.append(["заголовок фазы", _text_rect(Loc.t("ТЕСТ-ДРАЙВ"), Vector2(360, 70), 20, true)])
+			var test := Loc.t(job.get("test", ""))
+			out.append_array(_wrapped_rects("задание проезда", test, Vector2(360, INSTR_Y), 560, instr_size(test, 560)))
+	_dr = out
+	return out
+
+
+static func _text_rect(s: String, at: Vector2, sz: float, bold: bool = false) -> Rect2:
+	return Rect2(at, Vector2(UI.text_width(s, sz, bold), UI.line_height(sz, bold)))
+
+
+static func _wrapped_rects(nm: String, s: String, at: Vector2, w: float, sz: float) -> Array:
+	var out: Array = []
+	var y := at.y
+	for ln in UI.wrap_lines(s, w, sz):
+		out.append([nm, _text_rect(ln, Vector2(at.x, y), sz)])
+		y += UI.line_height(sz) + 2
+	return out
+
+
+## Плашка точек шагов (_draw_step_dots): нет точек — пусто.
+func _step_dots_rect(n: int, at: Vector2, right: float) -> Rect2:
+	var step := 22.0
+	if at.x + (n - 1) * 22 > right:
+		step = maxf(6.0, (right - at.x - 8) / maxf(1, n - 1))
+		if UI.phone() and step < 14.0:
+			return Rect2()
+	var r := 7.0 if step >= 22 else maxf(3, int(step / 3))
+	return Rect2(at.x - r - 7, at.y - r - 6, roundf((n - 1) * step) + 2 * r + 14, 2 * r + 12)
 
 
 ## Поверх всего: зелёный кружок обучения у нужной детали, инструмент в руке у курсора, вспышка верного шага.

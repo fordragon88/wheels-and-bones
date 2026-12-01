@@ -687,6 +687,19 @@ func stage(name: String) -> void:
 				if ln.contains(name.substr(6)) and scr != null and "ghost_quip" in scr:
 					scr.ghost_quip = ln
 					scr.ghost_quip_until = float(scr.t) + 1e6
+	elif name.begins_with("tip:"):           # tip:<деталь>[@<ракурс 0…35>]: подпись метки детали без наведения (SpotTips.
+		var scr: Node = Nav.current          # force_pid; 1.12, третья внешняя проверка G2: снимки web_smoke barty)
+		if scr != null and scr.get("chair") is ChairView:
+			var arg := name.substr(4)
+			var ch: ChairView = scr.chair
+			if arg.contains("@"):
+				ch.yaw = int(arg.get_slice("@", 1)) * TAU / maxi(1, int(ch.tt.get("n", 36)))
+				ch.t0 = -1e9
+				arg = arg.get_slice("@", 0)
+			if scr.get("tips") is SpotTips:
+				(scr.tips as SpotTips).force_pid = arg
+			Frames.flush()
+			await _wait(0.5)
 	elif name.begins_with("zoom:"):          # zoom:<ступеней>: коляска на экране задания — «+» столько раз (без щелчка),
 		var scr: Node = Nav.current          # после step_/stepn_ (1.12, владелец 01.12: текст шага поверх коляски)
 		if scr != null and scr.get("chair") is ChairView:

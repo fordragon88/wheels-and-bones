@@ -278,11 +278,19 @@ def content_blocker(commit):
     return build_web.content_stale_msg(commit, ch) if ch else ""
 
 
+def content_flag_blocker(flags=None):
+    """1.12 (третья внешняя проверка, G4): godot/content собран с --no-frames или из незакоммиченных входов («dirty» в
+    его manifest.json) — причина с командой исправления; иначе "". flags — уже записанные (site_main.json)."""
+    fl = build_web.content_flags(CONTENT_MANIFEST) if flags is None else flags
+    return build_web.content_flags_msg(fl) if fl else ""
+
+
 def require_fresh_content(what):
-    """stage / rehearse: сборка из устаревшего godot/content — отказ до сборки (sync_content.py сами не запускаем:
-    кадры и звуки — долго; владелец/помощник запускает его явно)."""
+    """stage / rehearse: сборка из устаревшего godot/content (входы менялись после его коммита, или он собран с
+    --no-frames / из незакоммиченных правок) — отказ до сборки (sync_content.py сами не запускаем: кадры и звуки —
+    долго; владелец/помощник запускает его явно)."""
     cc = build_web.content_commit(CONTENT_MANIFEST)
-    b = content_blocker(cc)
+    b = "; ".join(x for x in (content_blocker(cc), content_flag_blocker()) if x)
     if b:
         raise SystemExit(f"{what} остановлен, ничего не собрано: {b}; затем снова {what}")
     return cc
@@ -302,7 +310,7 @@ def cmd_stage(a):
                 "pack": info["pack"], "engine": info["engine"], "counter": info.get("counter"),
                 "legacy": not a.no_legacy, "files": len(files), "bytes": total,
                 "godot_commit": git(ROOT, "rev-parse", "--short", "HEAD"), "dirty": code_dirty(),
-                "content_commit": content_c}
+                "content_commit": content_c, "content_flags": build_web.content_flags(CONTENT_MANIFEST)}
     json.dump(manifest, open(MANIFEST, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if not a.keep_build:
         restore_test_build()
@@ -647,6 +655,11 @@ def deploy_blockers(man):
         b = content_blocker(man["content_commit"])
         if b:
             out.append(b + "; затем stage и check")
+    # 1.12 (третья внешняя проверка, G4): godot/content был собран с --no-frames или из незакоммиченных входов —
+    # отметка при stage (site_main.json content_flags); stage до этой правки — по нынешнему godot/content/manifest.json
+    fb = content_flag_blocker(man.get("content_flags"))
+    if fb:
+        out.append(fb + "; затем stage и check")
     return out
 
 

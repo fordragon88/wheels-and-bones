@@ -801,6 +801,15 @@ def main():
     ap.add_argument("--no-frames", action="store_true")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
+    # 1.12 (третья внешняя проверка, G4): входы с незакоммиченными правками / новыми файлами — отметка «dirty» в
+    # manifest.json (release_web.py stage/rehearse/deploy откажутся: правки могли откатить); --no-frames — «no_frames»
+    # (кадры не обновлялись). Полный запуск на чистых входах этих полей не пишет. Сверка — build_web.content_dirty
+    # (по пути: в sys.path ниже встаёт корень, где свой build_web.py — pygame)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("godot_build_web", os.path.join(HERE, "build_web.py"))
+    bw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bw)
+    dirty = bw.content_dirty(ROOT)
     os.makedirs(DST, exist_ok=True)
     out = {}
     out["data"] = copy_tree(os.path.join(SRC, "data"), os.path.join(DST, "data"), lambda r: r.endswith(".json"))
@@ -817,6 +826,12 @@ def main():
         out["commit"] = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     except Exception:
         out["commit"] = "?"
+    if args.no_frames:
+        out["no_frames"] = True
+    if dirty:
+        out["dirty"] = True
+        out["dirty_files"] = dirty[:20]
+        print("! входы с незакоммиченными правками — godot/content помечен dirty (выпуск откажется):", dirty[:5])
     json.dump(out, open(os.path.join(DST, "manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("content:", json.dumps(out, ensure_ascii=False))
 

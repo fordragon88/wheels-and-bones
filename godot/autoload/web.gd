@@ -391,6 +391,7 @@ func state() -> Dictionary:
 	if UI.seen_on:                           # web_smoke jobhead (R6): нарисованные строки, подсказки и имена для чтеца
 		d["texts"] = UI.seen.keys()
 		d["tips"] = _tips()
+		d["sliders"] = _sliders()           # 1.12 (G7): ползунки громкости — web_smoke jobhead наводит и на них
 	if flag("compat"):                       # web_smoke migrate: прогресс и настройки — сверка с эталоном game.py
 		d["compat"] = SaveGame.compat_dump(Settings)
 	if scr != null:
@@ -522,6 +523,20 @@ func _tips() -> Array:
 				out.append(ctl.tooltip_text)
 			if str(ctl.accessibility_name) != "":
 				out.append(str(ctl.accessibility_name))
+	return out
+
+
+## Видимые ползунки громкости (VolSlider; в buttons их нет): [имя, x, y, w, h] в координатах холста.
+func _sliders() -> Array:
+	var out: Array = []
+	for r: Node in [Nav.host, Nav.overlay]:
+		if r == null:
+			continue
+		for c: Node in r.find_children("*", "Control", true, false):
+			var s := c as Control
+			if c is VolSlider and s.is_visible_in_tree():
+				var g := s.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, s.size)
+				out.append([str(s.name), roundf(g.position.x), roundf(g.position.y), roundf(g.size.x), roundf(g.size.y)])
 	return out
 
 

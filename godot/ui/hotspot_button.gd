@@ -66,6 +66,11 @@ func _process(_dt: float) -> void:
 		_pulse.queue_redraw()
 
 
+## Подпись детали показана: наведена (мышь / палец) или в фокусе с клавиатуры.
+func tip_on() -> bool:
+	return is_hovered() or (has_focus() and UI.kb_active)
+
+
 func _pulsing() -> bool:
 	return view != null and view.pulse and not view.inspected.has(pid) and Settings.glow_on()
 
@@ -88,8 +93,10 @@ func _draw() -> void:
 	UI.draw_ring(self, c, r, UI.GOOD if done else UI.AMBER, 2)
 	draw_circle(c, maxi(6, r - 3), Color8(14, 12, 20, 200), true, -1, true)
 	UI.draw_text(self, str(num), c, clampi(roundi(r * 0.95), 11, 21), UI.GOOD if done else UI.AMBER, true, 1)
-	if is_hovered() or (has_focus() and UI.kb_active):
+	if tip_on():
 		UI.draw_ring(self, c, r + 3, UI.WHITE, 2)
+		if view != null and view.tips != null:   # 1.12 (G2): подпись — на верхнем слое экрана (SpotTips), не здесь
+			return
 		var label := Loc.t(Content.part_name(pid))
 		var w := UI.text_width(label, 14) + 16
 		var tip := Rect2(c.x - floorf(w / 2.0), c.y - r - 30, w, 22)

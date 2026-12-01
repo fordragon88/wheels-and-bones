@@ -120,6 +120,28 @@ func _draw() -> void:
 		_draw_mentor()
 
 
+## 1.12 (третья внешняя проверка, G2): рамка наставника на экране, как её рисует _draw_mentor (под портретом / у «+ / −» /
+## в колонке / внизу); не видна — пусто. Подпись метки на коляске (SpotTips) её обходит.
+func frame_rect() -> Rect2:
+	if kind != Kind.MENTOR or not is_visible_in_tree() or not shown():
+		return Rect2()
+	var box := Rect2(120, top_y, 740, 86)
+	if side.size != Vector2.ZERO:
+		box = Rect2(side.position, Vector2(side.size.x, side_layout()[0]))
+	elif col.size != Vector2.ZERO:
+		var lay := col_layout()
+		if bool(lay[5]):
+			box = alt_layout()[0]
+		else:
+			box = col
+			if UI.phone() and bool(lay[4]):      # как _draw_mentor_col: поле по высоте реплики
+				var n := UI.wrap_lines(Loc.t(line), lay[1], lay[2]).size()
+				if int(lay[3]) > 0:
+					n = mini(n, int(lay[3]))
+				box.size.y = clampf(n * (UI.line_height(lay[2]) + 2) + 16, minf(72.0, col.size.y), col.size.y)
+	return Rect2(box.position + position, box.size)
+
+
 ## Пузырь клиента: [имя, текст, кегль, высота, строк не больше (0 — все)]; кегль 15 → 13 (телефон — до 11, потом
 ## строк — сколько влезет до bottom).
 func client_fit() -> Array:

@@ -19,7 +19,7 @@
   "Код или ссылка": "Code or link",
   "Имя": "Name",
   "Звук выключен. Включить": "Sound off. Turn on",
-  "Звук включён. Выключить": "Sound is on. Turn off",
+  "Звук включён. Выключить": "Sound on. Turn off",
   "Включить звук": "Turn sound on",
   "Выключить звук": "Turn sound off",
   "Включить звук (M)": "Turn sound on (M)",
@@ -29,5 +29,13 @@
   "Развернуть игру на весь экран браузера и обратно.": "Switch the game to full screen in the browser and back.",
   "Игра в окне или на весь экран.": "Play in a window or full screen.",
   "Игра читает вслух всё на экране: пункты, шаги, подсказки — для незрячих и слабовидящих. Говорит через экранный диктор или голос системы.": "The game reads everything on screen aloud — items, steps, hints — for blind and low-vision players. It speaks through your screen reader or the system voice.",
-  "Выключает или включает весь звук сразу.": "Turns all sound off or on at once."
+  "Выключает или включает весь звук сразу.": "Turns all sound off or on at once.",
+  "Озвучка выключена.": "Speech off.",
+  "Проведи пальцем — повернуть, кнопки плюс и минус — масштаб": "Swipe to rotate, plus and minus buttons to zoom",
+  "Проведи пальцем — повернуть": "Swipe to rotate",
+  "Не удалось скопировать — выдели строку выше и скопируй.": "Could not copy — select the line above and copy it.",
+  "Поле кода: печатай или вставь, потом кнопка ПРИМЕНИТЬ": "Code field: type or paste, then the APPLY button",
+  "Имя: печатай, потом кнопка СКОПИРОВАТЬ ССЫЛКУ": "Name: type it, then the COPY LINK button",
+  "Имя: печатай, потом кнопка ПОКАЗАТЬ КОД ЗАДАНИЯ": "Name: type it, then the SHOW ASSIGNMENT CODE button",
+  "Комментарий: печатай текст, потом кнопка ОТПРАВИТЬ": "Comment: type your text, then the SEND button"
 }

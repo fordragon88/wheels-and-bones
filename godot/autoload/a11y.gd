@@ -349,10 +349,11 @@ func key(k: InputEventKey) -> bool:
 
 
 ## F2: озвучка вкл/выкл (toggle_speech).
+## 1.12 (третья внешняя проверка, G3): на сенсорном экране (кнопка «Озвучка» в Настройках) — без клавиш F1 / F2.
 func toggle_speech() -> void:
 	Settings.a11y["speech_set"] = true
 	if Settings.a11y.get("on", false):
-		Speech.say_now(Loc.t("Озвучка выключена. F2 — включить."), true)
+		Speech.say_now(Loc.t("Озвучка выключена.") if UI.touch() else Loc.t("Озвучка выключена. F2 — включить."), true)
 		Settings.set_a11y("on", false)
 	else:
 		Settings.set_a11y("on", true)
@@ -361,7 +362,7 @@ func toggle_speech() -> void:
 			Nav.flash("Озвучка недоступна на этом компьютере.", UI.AMBER, 3.0)
 		else:
 			_sig = []                           # сразу рассказать, где мы
-			Speech.say(Loc.t("Озвучка включена.") + " " + Loc.t("F1 — справка по клавишам."), true)
+			Speech.say(Loc.t("Озвучка включена.") + ("" if UI.touch() else " " + Loc.t("F1 — справка по клавишам.")), true)
 
 
 ## T — весь экран: сводка и подписи элементов окна (a11y_screen_text — по тому, что нарисовано).

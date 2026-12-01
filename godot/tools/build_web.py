@@ -185,21 +185,75 @@ def content_commit(manifest=None):
         return ""
 
 
-def content_changed_since(commit, root=ROOT):
-    """Входы godot/content (CONTENT_INPUTS, кроме заметок .md), изменённые после commit: коммиты commit..HEAD,
-    незакоммиченное и новые файлы. Коммит неизвестен — одна строка-причина в скобках."""
-    def g(*a):
+def _git(root, *a):
+    """git -C root …: (код возврата, stdout, stderr); git не запустился — код −1."""
+    try:
         r = subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True, encoding="utf-8",
                            errors="replace", env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
-        return r.returncode, (r.stdout or "").strip()
+    except OSError as e:
+        return -1, "", str(e)
+    return r.returncode, (r.stdout or "").strip(), (r.stderr or "").strip()
+
+
+def _is_note(path):
+    """Заметка .md (в любом регистре: NOTES.MD) — не вход данных игры."""
+    return path.strip('"').lower().endswith(".md")
+
+
+def _inputs_changed(root, *diffs):
+    """Пути входов (CONTENT_INPUTS, кроме .md) из нескольких git-вызовов; переименования — как удаление + добавление
+    (--no-renames: «git mv a.json a.md» не прячет удалённый .json). Любой git с ненулевым кодом — одна строка-причина
+    в скобках (свежесть не проверить = устарело), а не «ничего не менялось»."""
+    out = []
+    for a in diffs:
+        code, so, se = _git(root, *a)
+        if code != 0:
+            return [f"(git {' '.join(a[:2])} … завершился с кодом {code}: {(se or 'без сообщения')[:200]} — "
+                    "свежесть данных не проверить)"]
+        out += [ln for ln in so.splitlines() if ln and not _is_note(ln)]
+    return sorted(set(out))
+
+
+def content_changed_since(commit, root=None):
+    """Входы godot/content (CONTENT_INPUTS, кроме заметок .md), изменённые после commit: коммиты commit..HEAD,
+    незакоммиченное и новые файлы. Коммит неизвестен или git с ошибкой — одна строка-причина в скобках."""
+    root = root or ROOT
     if not commit or commit == "?":
         return ["(в godot/content/manifest.json не записан коммит)"]
-    if g("cat-file", "-e", commit + "^{commit}")[0] != 0:
+    if _git(root, "cat-file", "-e", commit + "^{commit}")[0] != 0:
         return [f"(коммита {commit} из godot/content/manifest.json нет в истории)"]
-    out = "\n".join([g("diff", "--name-only", commit, "HEAD", "--", *CONTENT_INPUTS)[1],
-                     g("diff", "--name-only", "HEAD", "--", *CONTENT_INPUTS)[1],
-                     g("ls-files", "--others", "--exclude-standard", "--", *CONTENT_INPUTS)[1]])
-    return sorted(set(ln for ln in out.splitlines() if ln and not ln.rstrip('"').endswith(".md")))
+    return _inputs_changed(root, ("diff", "--name-only", "--no-renames", commit, "HEAD", "--", *CONTENT_INPUTS),
+                           ("diff", "--name-only", "--no-renames", "HEAD", "--", *CONTENT_INPUTS),
+                           ("ls-files", "--others", "--exclude-standard", "--", *CONTENT_INPUTS))
+
+
+def content_dirty(root=None):
+    """Незакоммиченные правки и новые файлы во входах godot/content (кроме .md) — sync_content.py пишет «dirty» в
+    manifest.json (1.12, третья внешняя проверка G4). git с ошибкой — тоже «грязно» (строка-причина)."""
+    return _inputs_changed(root or ROOT, ("diff", "--name-only", "--no-renames", "HEAD", "--", *CONTENT_INPUTS),
+                           ("ls-files", "--others", "--exclude-standard", "--", *CONTENT_INPUTS))
+
+
+def content_flags(manifest=None):
+    """Отметки godot/content/manifest.json, с которыми данные игры выкладывать нельзя (1.12, G4): синхронизация с
+    --no-frames (кадры поворота и петли не обновлялись) и из незакоммиченных входов («dirty»: их могли потом откатить).
+    Полный запуск sync_content.py на чистых входах их снимает. Причины; нет — []."""
+    try:
+        m = json.load(open(manifest or os.path.join(CONTENT, "manifest.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    if m.get("no_frames"):
+        out.append("godot/content собран с sync_content.py --no-frames (кадры поворота и петли не обновлялись)")
+    if m.get("dirty"):
+        out.append("godot/content собран из незакоммиченных правок входов"
+                   + (f" {m['dirty_files'][:5]}" if m.get("dirty_files") else "") + " (их могли откатить)")
+    return out
+
+
+def content_flags_msg(flags):
+    return "; ".join(flags) + (f". Обнови: закоммить правки входов ({', '.join(CONTENT_INPUTS)}), затем полный "
+                               f"{CONTENT_SYNC_CMD} (без --no-frames)")
 
 
 def content_stale_msg(commit, changed):
@@ -219,6 +273,9 @@ def ensure_content(force):
     ch = content_changed_since(cc)
     if ch:
         log("   ! " + content_stale_msg(cc, ch))
+    fl = content_flags()
+    if fl:                                   # 1.12 (G4): release_web.py stage/rehearse/deploy с ними откажется
+        log("   ! " + content_flags_msg(fl))
 
 
 def build_music():

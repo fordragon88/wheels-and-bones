@@ -233,7 +233,8 @@ var _named: String = ""
 func _text_name() -> void:
 	_named = text.text
 	var t := text.text.strip_edges()
-	text.accessibility_name = Loc.t("Комментарий: печатай текст, Enter — отправить") + (". " + text.text if t != "" else "")
+	text.accessibility_name = Loc.t("Комментарий: печатай текст, потом кнопка ОТПРАВИТЬ" if UI.touch()   # 1.12 (G3)
+		else "Комментарий: печатай текст, Enter — отправить") + (". " + text.text if t != "" else "")
 
 
 func _update() -> void:
