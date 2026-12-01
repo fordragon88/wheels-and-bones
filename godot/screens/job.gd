@@ -474,12 +474,6 @@ func build() -> void:
 		portrait.idle_t0 = _portrait_state[2]                # петля «живого» портрета — по тем же часам
 		portrait.enter_t = 0.0
 	add_child(portrait)
-	_deco = Control.new()
-	_deco.name = "Deco"
-	_deco.size = size
-	_deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_deco.draw.connect(_draw_deco)
-	add_child(_deco)
 	_after = null
 	if Figure.idle_loop(job["client_art"]) != "":           # Мартин после проезда — петлёй (_blit_portrait, с кадра 0)
 		var ac := chair_rect().get_center()
@@ -517,6 +511,14 @@ func build() -> void:
 	chair.part_pressed.connect(part_clicked)
 	chair.visible = not ride_done
 	add_child(chair)
+	# 1.12 (внешняя проверка 01.12; владелец 01.12: «текст шага поверх коляски, как в game.py» — draw_job рисует заголовок
+	# фазы, текст шага и точки шагов после коляски и меток): надписи экрана — над коляской, касаний не ловят (selftest barty)
+	_deco = Control.new()
+	_deco.name = "Deco"
+	_deco.size = size
+	_deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_deco.draw.connect(_draw_deco)
+	add_child(_deco)
 	# 1.12 (внешняя проверка 01.12, Q3; владелец 01.12: увеличенная «+» коляска заходит ПОД рамку Барти, метки — нет):
 	# наставник — над коляской (рамка и касания не ловит: метки под ней нажимаются; selftest barty)
 	add_child(_mentor)

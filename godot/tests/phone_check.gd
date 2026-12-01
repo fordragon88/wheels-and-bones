@@ -1461,6 +1461,14 @@ func _barty_phase(scr: Node, phase: String, lines: Array, ph: bool, c: Array, no
 				for mc: Node in [m] + m.find_children("*", "Control", true, false):
 					if (mc as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE:
 						bad.append("%s: %s ловит касания (метки под ним не нажмутся)" % [tag, mc.name])
+				# 1.12 (владелец 01.12: «текст шага поверх коляски, как в game.py»): заголовок фазы, текст шага / симптом /
+				# задание проезда (_deco) рисуются над коляской и её метками; слой не ловит касаний и не берёт фокус
+				var dc: Control = scr._deco
+				if ch != null and dc.get_index() < ch.get_index():
+					bad.append("%s: текст шага рисуется под коляской (индекс %d < %d)" % [tag, dc.get_index(), ch.get_index()])
+				for dn: Node in [dc] + dc.find_children("*", "Control", true, false):
+					if (dn as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE or (dn as Control).focus_mode != Control.FOCUS_NONE:
+						bad.append("%s: слой текста шага %s ловит касания или фокус" % [tag, dn.name])
 				var obst: Array = _barty_obstacles(scr)
 				var zoom_cache := {}
 				var line0 := m.line

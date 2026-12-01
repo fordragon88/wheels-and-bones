@@ -687,6 +687,12 @@ func stage(name: String) -> void:
 				if ln.contains(name.substr(6)) and scr != null and "ghost_quip" in scr:
 					scr.ghost_quip = ln
 					scr.ghost_quip_until = float(scr.t) + 1e6
+	elif name.begins_with("zoom:"):          # zoom:<ступеней>: коляска на экране задания — «+» столько раз (без щелчка),
+		var scr: Node = Nav.current          # после step_/stepn_ (1.12, владелец 01.12: текст шага поверх коляски)
+		if scr != null and scr.get("chair") is ChairView:
+			(scr.chair as ChairView).zoom(int(name.substr(5)))
+			Frames.flush()
+			await _wait(0.5)
 	elif name.begins_with("step_") or name.begins_with("stepn_"):   # step_<задание>_<вариант>_<шаг с 0>: шаг ремонта,
 		# его инструмент в руке — остаётся нажать деталь (web_smoke stepnote, 28.11); stepn_ — рука пуста, как в начале
 		# шага после прошлого (web_smoke barty, 1.12: на компьютере выросшая карточка инструмента прячет Барти)
