@@ -1,7 +1,8 @@
 extends Node
 ## Прогресс в формате save.json pygame-версии: done, garage [[id, звёзды]], exam_passed, seat_done, seat_quiz_ok,
 ## tutorial_skipped, ending_seen (+ assign — задание по ссылке: id, jobs, seat, from, title, done, errors, secs, active, sent;
-## пока задание активно, обычный прогресс не меняется). Перед заменой прогресса кодом — копия save.bak.json.
+## пока задание активно, обычный прогресс не меняется; assign_old — прежние задания по ссылке с результатами, только
+## в Godot-версии). Перед заменой прогресса кодом — копия save.bak.json.
 ## Запись: сначала копия прежнего файла (save.prev.json), потом новый — во временный файл и переименованием.
 ## Битый файл не затирается молча: копия save.json.bad (как в game.py).
 ## Браузер: хранение по ключам localStorage (Settings.store_*). Перед каждой записью хранимое перечитывается и
@@ -24,6 +25,12 @@ var seat_quiz_ok: bool = false
 var tutorial_skipped: bool = false
 var ending_seen: bool = false
 var assign: Dictionary = {}            # задание по ссылке ({} — нет)
+## Прежние задания по ссылке с результатами (их вытеснила другая ссылка — в этой или другой вкладке): состояния как
+## assign, по порядку (новые — в конце), не больше ASSIGN_KEEP. Та же ссылка снова — задание с места (start_assignment).
+## Внешняя проверка 06.12, C1: вкладка со старой ссылкой стирала из сохранения задание и результаты другой вкладки.
+var assign_old: Array = []
+const ASSIGN_KEEP := 8
+const ASSIGN_KEYS: Array[String] = ["id", "jobs", "seat", "from", "title", "done", "errors", "secs", "active", "sent"]
 var persist: bool = true
 var _extra: Dictionary = {}            # прочие ключи — обратно как были
 var _bak_mem: Variant = null           # тесты: копия прогресса в памяти
@@ -134,10 +141,26 @@ func apply_dict(d: Dictionary, main: bool = true) -> void:
 	gen = maxi(0, g) if g != null else 0
 	if main:
 		assign = assign_state(d.get("assign"))
+		assign_old = []                     # новый массив: reset_progress держит прежний
+		for e: Variant in _lst(d, "assign_old"):
+			var a := assign_state(e)
+			if a.is_empty() or (a["done"] as Dictionary).is_empty():
+				continue
+			if not assign.is_empty() and a["id"] == assign["id"]:
+				_add_results(assign, a)             # то же задание, что и текущее, — его результаты к текущему
+				continue
+			var i := _old_find(assign_old, a["id"])
+			if i >= 0:
+				_add_results(assign_old[i], a)
+				continue
+			a["active"] = false
+			assign_old.append(a)
+		while assign_old.size() > ASSIGN_KEEP:
+			assign_old.pop_front()
 	_extra.clear()
 	for k: String in d:
 		if not k in ["done", "garage", "exam_passed", "seat_done", "seat_quiz_ok", "tutorial_skipped", "ending_seen",
-				"assign", "gen"]:
+				"assign", "assign_old", "gen"]:
 			_extra[k] = d[k]
 	changed.emit()
 
@@ -162,15 +185,25 @@ func to_dict() -> Dictionary:
 	d["ending_seen"] = ending_seen
 	if not assign.is_empty():
 		var a := {}
-		for k: String in ["id", "jobs", "seat", "from", "title", "done", "errors", "secs", "active", "sent"]:
+		for k: String in ASSIGN_KEYS:
 			a[k] = assign[k]
 		d["assign"] = a
+	if not assign_old.is_empty():
+		var old: Array = []
+		for e: Dictionary in assign_old:
+			var a := {}
+			for k: String in ASSIGN_KEYS:
+				a[k] = e[k]
+			old.append(a)
+		d["assign_old"] = old
 	if Settings.store_ls():
 		d["gen"] = gen
 	return d
 
 
 func save() -> bool:
+	if fail_save_test:
+		return false
 	if persist and Settings.store_ls():
 		return _save_web()
 	changed.emit()
@@ -192,6 +225,17 @@ func save() -> bool:
 ## Браузер: перечитать хранимое, объединить со своим (merge_saves), прежний текст — в save.prev.json, записать.
 func _save_web() -> bool:
 	var old := Settings.store_read("save.json")
+	var text := _web_out(old)
+	if old != "" and old != text:
+		Settings.store_write("save.prev.json", old)
+	var ok := Settings.store_write("save.json", text)
+	_snapshot_base()
+	return ok
+
+
+## Браузер, перед записью: хранимый текст old + своё (merge_saves или замена) → текст для записи; в памяти — то, что
+## пишется. Отдельно от localStorage — чтобы проверка двух вкладок шла по этому же коду (tests/review_1206_check.gd).
+func _web_out(old: String) -> String:
 	var stored: Variant = Settings.parse_json(old)
 	var mine := to_dict()
 	var out: Dictionary
@@ -200,6 +244,9 @@ func _save_web() -> bool:
 		if _replace:
 			var sg: Variant = Settings.py_int((stored as Dictionary).get("gen")) if stored is Dictionary else null
 			out["gen"] = maxi(gen, sg if sg != null else 0) + 1
+		if stored is Dictionary:
+			out = out.duplicate(true)
+			_keep_assigns(out, stored, mine)   # сброс/код меняют прогресс, но не стирают чужие задания по ссылке (C1)
 	else:
 		out = merge_saves(stored, mine, _base, _fresh)
 	_replace = false
@@ -209,12 +256,9 @@ func _save_web() -> bool:
 	else:
 		changed.emit()
 	gen = int(out.get("gen", 0))
-	var text := JSON.stringify(to_dict(), "  ")
-	if old != "" and old != text:
-		Settings.store_write("save.prev.json", old)
-	var ok := Settings.store_write("save.json", text)
-	_snapshot_base()
-	return ok
+	var d := to_dict()
+	d["gen"] = gen                           # (в браузере to_dict и так пишет gen; здесь — и в проверке без localStorage)
+	return JSON.stringify(d, "  ")
 
 
 ## Что эта вкладка прочла/записала — глубокой копией: to_dict() отдаёт словари задания (done/errors/secs) по ссылке,
@@ -231,7 +275,16 @@ func _snapshot_base() -> void:
 ## gen: хранимое новее (сброс/код в другой вкладке) — к нему добавляется только своё новое (mine − base): пункты
 ## задания по ссылке с тем же id, которых не было в base, а если вкладка с прошлой записи открыла другую ссылку —
 ## своё задание целиком (обзор 26.11, E1); одинаковое — объединение целиком; своё новее — своё.
+## Задание по ссылке, которое при этом не стало текущим (хранимое или своё — с другим id), если в нём есть результаты,
+## уходит в «прежние задания» (assign_old) и вернётся той же ссылкой (C1, 06.12): запись вкладки со своей ссылкой
+## больше не стирает задание и результаты, записанные другой вкладкой по другой ссылке.
 static func merge_saves(stored: Dictionary, mine: Dictionary, base: Dictionary, fresh: Dictionary = {}) -> Dictionary:
+	var out := _merge_core(stored, mine, base, fresh)
+	_keep_assigns(out, stored, mine)
+	return out
+
+
+static func _merge_core(stored: Dictionary, mine: Dictionary, base: Dictionary, fresh: Dictionary) -> Dictionary:
 	var sg: Variant = Settings.py_int(stored.get("gen"))
 	var mg: Variant = Settings.py_int(mine.get("gen"))
 	var s_gen: int = sg if sg != null else 0
@@ -304,6 +357,68 @@ static func merge_saves(stored: Dictionary, mine: Dictionary, base: Dictionary, 
 			out["assign"] = a
 	out["gen"] = s_gen
 	return out
+
+
+## C1: задания по ссылке с результатами из хранимого и своего (текущие и прежние), кроме ставшего текущим в out, —
+## в out["assign_old"] (одно на id, результаты объединяются: первая попытка — какая встретилась раньше, хранимое
+## раньше своего); их результаты с тем же id, что у текущего, — к текущему (только недостающие пункты).
+static func _keep_assigns(out: Dictionary, stored: Dictionary, mine: Dictionary) -> void:
+	var cur: Variant = out.get("assign")
+	var cur_id: Variant = (cur as Dictionary).get("id") if cur is Dictionary else null
+	var old: Array = []
+	for c: Variant in _lst(stored, "assign_old") + _lst(mine, "assign_old") + [stored.get("assign"), mine.get("assign")]:
+		if not (c is Dictionary and c.get("id") is String and _has_results(c)):
+			continue
+		if c["id"] == cur_id:
+			_add_results(cur, c)
+			continue
+		var i := _old_find(old, c["id"])
+		var e: Dictionary = (c as Dictionary).duplicate(true)
+		if i >= 0:
+			e = old[i]
+			_add_results(e, c)
+			old.remove_at(i)                       # встретилось снова — ближе к концу (новее), вытесняется позже
+		e["active"] = false
+		old.append(e)
+	while old.size() > ASSIGN_KEEP:
+		old.pop_front()
+	if old.is_empty():
+		out.erase("assign_old")
+	else:
+		out["assign_old"] = old
+
+
+static func _has_results(a: Dictionary) -> bool:
+	var dn: Variant = a.get("done")
+	return (dn is Dictionary or dn is Array) and not dn.is_empty()
+
+
+static func _old_find(old: Array, id: Variant) -> int:
+	for i in old.size():
+		if old[i] is Dictionary and old[i].get("id") == id:
+			return i
+	return -1
+
+
+## Результаты src (тот же id) — к dst: только пункты, которых в dst нет (первая попытка не переписывается); «sent» — или.
+static func _add_results(dst: Dictionary, src: Dictionary) -> void:
+	var sd: Variant = src.get("done")
+	var dd: Variant = dst.get("done")
+	if not dd is Dictionary:
+		dd = {}
+		dst["done"] = dd
+	var keys: Array = (sd as Dictionary).keys() if sd is Dictionary else (sd as Array if sd is Array else [])
+	for k: Variant in keys:
+		if (dd as Dictionary).has(k):
+			continue
+		dd[k] = 1
+		for f: String in ["errors", "secs"]:
+			var sv: Variant = src.get(f)
+			if not dst.get(f) is Dictionary:
+				dst[f] = {}
+			if sv is Dictionary and (sv as Dictionary).has(k):
+				dst[f][k] = sv[k]
+	dst["sent"] = Settings.py_bool(dst.get("sent")) or Settings.py_bool(src.get("sent"))
 
 
 const FLAGS: Array[String] = ["exam_passed", "seat_quiz_ok", "tutorial_skipped", "ending_seen"]
@@ -437,9 +552,11 @@ func reset() -> void:
 ## «Сбросить прогресс» в настройках (reset_progress): задание по ссылке остаётся, как в game.py.
 func reset_progress() -> void:
 	var a := assign
+	var old := assign_old
 	var keep := gen
 	apply_dict({})
 	assign = a
+	assign_old = old                      # прежние задания по ссылке — тоже (C1)
 	gen = keep
 	_replace = true
 	Nav.hub_page = 0                     # как reset_progress в game.py
@@ -483,13 +600,29 @@ func assign_state(d: Variant) -> Dictionary:
 	return a
 
 
-## Войти в задание: тот же id (та же ссылка) — продолжить с места, другой — начать заново.
+## Войти в задание: тот же id (та же ссылка) — продолжить с места; другой — прежнее задание с результатами уходит в
+## assign_old, а новое берётся оттуда же с места (эту ссылку уже открывали) или начинается заново (C1, 06.12).
 func start_assignment(a: Dictionary) -> void:
 	if not assign.is_empty() and assign.get("id") == a["id"]:
 		assign["active"] = true
 	else:
-		assign = a.duplicate(true)
-		assign.merge({"done": {}, "errors": {}, "secs": {}, "active": true, "sent": false}, true)
+		if not assign.is_empty() and _has_results(assign):
+			var prev := assign.duplicate(true)
+			prev["active"] = false
+			var j := _old_find(assign_old, prev["id"])
+			if j >= 0:
+				assign_old.remove_at(j)
+			assign_old.append(prev)
+			while assign_old.size() > ASSIGN_KEEP:
+				assign_old.pop_front()
+		var i := _old_find(assign_old, a["id"])
+		if i >= 0:
+			assign = assign_old[i]
+			assign_old.remove_at(i)
+			assign["active"] = true
+		else:
+			assign = a.duplicate(true)
+			assign.merge({"done": {}, "errors": {}, "secs": {}, "active": true, "sent": false}, true)
 	Nav.hub_page = 0                     # как start_assignment в game.py
 	save()
 
@@ -542,6 +675,7 @@ func has_backup() -> bool:
 func backup_progress() -> void:
 	var d := to_dict()
 	d.erase("assign")
+	d.erase("assign_old")
 	if not persist:
 		_bak_mem = d
 		return
@@ -569,25 +703,40 @@ func apply_progress(p: Dictionary) -> void:
 	save()
 
 
-## «Вернуть прежний прогресс»: копия → текущий прогресс (задание не трогаем); копия удаляется.
-## false — копии нет или она повреждена (E31.2 в game.py): прогресс прежний, копия НЕ стирается.
-func restore_backup() -> bool:
+## «Вернуть прежний прогресс»: копия → текущий прогресс (задание не трогаем); копия удаляется только после удавшейся
+## записи. RESTORE_BAD — копии нет или она повреждена (E31.2 в game.py): прогресс прежний, копия НЕ стирается.
+## RESTORE_SAVE_FAIL — записать не удалось (место кончилось, нет доступа): в памяти всё как до нажатия, копия цела
+## (внешняя проверка 06.12, C2: раньше копия удалялась до записи, а игрок слышал «Прежний прогресс возвращён»).
+enum { RESTORE_OK, RESTORE_BAD, RESTORE_SAVE_FAIL }
+var fail_save_test: bool = false          # тесты: запись «не удалась» (save() → false, ничего не пишет)
+
+
+func restore_backup() -> int:
 	if not has_backup():
-		return false
-	var d: Variant
-	if not persist:
-		d = _bak_mem
-		_bak_mem = null
-	else:
-		d = Settings.parse_json(Settings.store_read("save.bak.json"))
-		if not d is Dictionary:
-			return false
-		Settings.store_remove("save.bak.json")
-	if d is Dictionary:
-		var keep := gen
-		apply_dict(d, false)
-		gen = keep
+		return RESTORE_BAD
+	var d: Variant = _bak_mem if not persist else Settings.parse_json(Settings.store_read("save.bak.json"))
+	if not d is Dictionary:
+		return RESTORE_BAD
+	var before := to_dict()
+	var keep := gen
+	var keep_base := _base.duplicate(true)
+	var keep_fresh := _fresh.duplicate(true)
+	var keep_replace := _replace
+	var keep_page: int = Nav.hub_page
+	apply_dict(d, false)
+	gen = keep
 	Nav.hub_page = 0                         # как _progress_reset_scene в game.py
 	_replace = true
-	save()
-	return true
+	if not save():
+		apply_dict(before, false)            # задание не трогали — остальное как было до нажатия
+		gen = keep
+		_base = keep_base
+		_fresh = keep_fresh
+		_replace = keep_replace
+		Nav.hub_page = keep_page
+		return RESTORE_SAVE_FAIL
+	if not persist:
+		_bak_mem = null
+	else:
+		Settings.store_remove("save.bak.json")
+	return RESTORE_OK

@@ -1230,7 +1230,9 @@ const engine = typeof Engine === 'function' ? new Engine(GODOT_CONFIG) : null;
   msg.textContent = wnbT('load');
   // Сторож загрузки: полоса не двигается STALL_S секунд (оборвался .wasm/.pck, а загрузчик Godot молча ждёт) или
   // загрузчик не дошёл до игры за LATE_S после того, как всё скачано, — сообщение и кнопка «Обновить страницу».
-  // До двух раз страница перезагружается сама (счётчик в sessionStorage, сброс — когда игра запустилась). Перезагрузка
+  // До двух раз страница перезагружается сама (счётчик в sessionStorage, сброс — когда игра запустилась). Счётчик не
+  // записался (sessionStorage запрещён: чтение/запись бросают) — автоповтора нет, сразу сообщение и кнопка: иначе
+  // страница перезагружалась бы без конца (внешняя проверка 06.12, C3). Перезагрузка
   // сначала обновляет index.html в кеше браузера (fetch cache: 'reload') — после выкладки новой версии старая страница
   // из кеша ссылалась на пакет, которого уже нет (500/404), и «Обновить» её бы не сменила. ?stall=N — порог (проверка).
   const qs = /[?&]stall=(\d+)/.exec(location.search);
@@ -1249,6 +1251,13 @@ const engine = typeof Engine === 'function' ? new Engine(GODOT_CONFIG) : null;
       setTimeout(go, 4000);
     } catch (e) { go(); }
   }
+  // Счётчик автоповторов +1 — и прочитать обратно: false — сохранить его негде, перезагружать самим нельзя
+  function bump() {
+    try {
+      sessionStorage.setItem(RKEY, String(tries + 1));
+      return sessionStorage.getItem(RKEY) === String(tries + 1);
+    } catch (e) { return false; }
+  }
   function showReload() {
     rel.textContent = wnbT('reload');
     rel.style.display = 'inline-block';
@@ -1257,23 +1266,23 @@ const engine = typeof Engine === 'function' ? new Engine(GODOT_CONFIG) : null;
   function fail(err, auto) {
     if (done || stopped) return;
     console.error(err);
-    if (auto && tries < AUTO) { stall(); return; }     // пакет не скачался (500/404 — старая страница из кеша?) — ещё раз
+    if (auto && tries < AUTO && bump()) { retry(); return; }  // пакет не скачался (500/404 — старая страница из кеша?) — ещё раз
     stopped = true;
     errBox.textContent = (err && err.message) ? err.message : String(err || 'An unknown error occurred.');
     errBox.style.display = 'block';
     msg.textContent = wnbT('fail');
     showReload();
   }
+  function retry() {
+    window.wnbLoad.stalled = true;
+    stopped = true;
+    msg.textContent = wnbT('retry');
+    hard();
+  }
   function stall() {
     if (done || stopped) return;
     window.wnbLoad.stalled = true;
-    if (tries < AUTO) {
-      stopped = true;
-      try { sessionStorage.setItem(RKEY, String(tries + 1)); } catch (e) {}
-      msg.textContent = wnbT('retry');
-      hard();
-      return;
-    }
+    if (tries < AUTO && bump()) { retry(); return; }
     stopped = true;
     msg.textContent = wnbT('stall');
     errBox.textContent = wnbT('hint');

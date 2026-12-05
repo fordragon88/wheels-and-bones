@@ -437,7 +437,7 @@ func _bak_bad() -> String:
 	Settings.store_write("save.bak.json", "{\"done\": [\"cast")   # оборванная копия
 	SaveGame.persist = true                      # путь хранилища (в --test обычно копия в памяти)
 	var saved := SaveGame.has_backup()
-	var ok := SaveGame.restore_backup() if saved else true
+	var ok := (SaveGame.restore_backup() != SaveGame.RESTORE_BAD) if saved else true   # C2 (06.12): итог — число
 	SaveGame.persist = p0
 	var left := Settings.store_has("save.bak.json")
 	if not saved or ok or not left or not SaveGame.done.has("flat"):

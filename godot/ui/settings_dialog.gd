@@ -260,7 +260,12 @@ func _share_action(k: String) -> void:
 		"share_link":
 			Share.copy_progress_link()
 		"share_restore":
-			if not SaveGame.restore_backup():      # E31.2 (game.py): копия повреждена — окно остаётся, честное сообщение
+			var r := SaveGame.restore_backup()
+			if r == SaveGame.RESTORE_SAVE_FAIL:    # C2 (06.12): запись не удалась — прогресс как был, копия цела
+				Audio.sfx("ghost")
+				Nav.flash(RESTORE_SAVE_FAIL_MSG, UI.BAD, 6.0)
+				return
+			if r != SaveGame.RESTORE_OK:           # E31.2 (game.py): копия повреждена — окно остаётся, честное сообщение
 				Audio.sfx("ghost")
 				Nav.flash(BAK_BAD_MSG, UI.BAD, 5.0)
 				return
@@ -432,6 +437,7 @@ func _help_zone() -> int:
 
 
 const BAK_BAD_MSG := "Копия прежнего прогресса повреждена — прогресс не изменился."
+const RESTORE_SAVE_FAIL_MSG := "Прогресс не сохранился — ничего не изменилось. Копия прежнего прогресса на месте, попробуй ещё раз."
 
 
 ## Громкость в процентах — округлением (round в game.py: 0,29 → 29 %, а не 28).

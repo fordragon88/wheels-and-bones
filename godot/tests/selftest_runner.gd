@@ -217,6 +217,7 @@ func _run() -> void:
 	fx_line += "; " + await _review_kb()
 	fx_line += "; " + await _review_web()
 	fx_line += "; " + await _review_port()
+	fx_line += "; " + await _review_1206()
 	# 30.11 (внешняя проверка R18.1): перевод проверяется и на телефонных/сенсорных проверках выше (раньше Loc.audit
 	# выключался до них — строки только телефонного режима мимо словаря EN)
 	Loc.audit = false
@@ -278,6 +279,16 @@ func _review_port() -> String:
 	add_child(rp)
 	var line: String = await rp.run(self)
 	rp.queue_free()
+	return line
+
+
+## Внешняя проверка 06.12: C1 (две вкладки с разными ссылками-заданиями), C2 («Вернуть прежний прогресс» при отказе
+## записи) — tests/review_1206_check.gd.
+func _review_1206() -> String:
+	var rc: Node = (load("res://tests/review_1206_check.gd") as GDScript).new()
+	add_child(rc)
+	var line: String = await rc.run(self)
+	rc.queue_free()
 	return line
 
 
@@ -2820,6 +2831,8 @@ func _only(what: String) -> void:
 			line = await _review_web()
 		"review-port":                       # перенос правок game.py 26.11 (tests/review_port_check.gd)
 			line = await _review_port()
+		"review-1206":                       # внешняя проверка 06.12: C1, C2 (tests/review_1206_check.gd)
+			line = await _review_1206()
 		"instr-sizes":                       # обзор 26.11, E22: инструкция ремонта — было/стало по всем шагам
 			var rw: Node = (load("res://tests/review_web_check.gd") as GDScript).new()
 			add_child(rw)

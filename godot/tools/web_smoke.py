@@ -2156,6 +2156,39 @@ async def sc_tabs(b):
     for p in (a, bq):
         p.check_console()
     await a.ctx.close()
+    # 5) внешняя проверка 06.12, C1: вкладки с РАЗНЫМИ ссылками-заданиями (flat от A и flat от B). B проходит flat и
+    # закрывается; A выходит из задания в обычную игру (запись) — раньше её запись заменяла в хранилище задание B вместе
+    # с результатом, и ссылка B начиналась заново. Теперь задание B — в «прежних» (assign_old), ссылка B — с места
+    link_a = "&jobs=flat&from=" + urllib.parse.quote("Учитель А")
+    link_b = "&jobs=flat&from=" + urllib.parse.quote("Учитель Б")
+    a = await new_page(b, "tabs_H", legacy=SKIP_SEED)
+    await a.boot(link_a)
+    st = await a.wait(lambda s: s.get("assign"), "A: задание по ссылке A", 15)
+    id_a = st.get("assign")
+    await to_hub(a)
+    bq = Page(a.ctx, await a.ctx.new_page(), "tabs_I")
+    await bq.boot(link_b)
+    st = await bq.wait(lambda s: s.get("assign") and s.get("assign") != id_a, "B: задание по ссылке B", 15)
+    id_b = st.get("assign")
+    await to_hub(bq)
+    st = await job_to_hub(bq, "flat")
+    check(st.get("assign") == id_b and "flat" in st.get("assign_done", []),
+          f"tabs: B ({id_b}) прошла flat своего задания ({st.get('assign_done')})")
+    await bq.pg.close()
+    await a.pg.bring_to_front()
+    await a.press("ExitAssign", wait=1200)
+    st = await a.wait(lambda s: not s.get("assign"), "A: вышла из задания", 10)
+    saved = json.loads(await a.pg.evaluate("localStorage.getItem('wnb-godot:save.json')") or "{}")
+    kept = [x for x in [saved.get("assign") or {}] + (saved.get("assign_old") or []) if x.get("id") == id_b]
+    c = Page(a.ctx, await a.ctx.new_page(), "tabs_J")
+    await c.boot(link_b)
+    st = await c.wait(lambda s: s.get("assign") == id_b, "C: ссылка B", 15)
+    check(bool(kept) and "flat" in (kept[0].get("done") or {}) and st and "flat" in st.get("assign_done", []),
+          f"tabs: A ({id_a}) вышла из своего задания — задание B с результатом не стёрто (в хранилище: "
+          f"{json.dumps(kept, ensure_ascii=False)[:160]}); ссылка B в новой вкладке — с места ({st and st.get('assign_done')})")
+    for p in (a, c):
+        p.check_console()
+    await a.ctx.close()
 
 
 # ?fill=1 — localStorage почти полон (обзор 26.11, E3): кусками всё меньше, пока пишется; свободно < 256 знаков
@@ -2326,6 +2359,52 @@ async def sc_loader(b):
           f"loader: файл движка 404 — два автоповтора, потом сообщение и кнопка «Обновить» ({s}, запросов .js {js['n']})")
     await p.shot("3_js404")
     await p.ctx.close()
+
+    # внешняя проверка 06.12, C3: sessionStorage запрещён (чтение и запись бросают) и движок не грузится — раньше
+    # счётчик автоповторов всегда 0, страница перезагружалась без конца, кнопки не было. Теперь: счётчик сохранить
+    # негде — автоповтора нет, сразу сообщение и кнопка; страница загружена конечное число раз и больше не грузится
+    js = {"n": 0, "index": 0}
+
+    async def hook_nos(r, path):
+        if re.search(r"/wnb-engine-[^/]*\.js$", path) and "worklet" not in path:
+            js["n"] += 1
+            await r.fulfill(status=404, body="not found")
+            return True
+        if path.endswith("/") or path.endswith("index.html"):
+            js["index"] += 1
+        return False
+    p = await new_page(b, "loader_nosession", hook=hook_nos)
+    await p.ctx.add_init_script(NOSS_JS)
+    p.allow += ["404", "Failed to load", "did not load", "Engine", "SecurityError", "insecure"]
+    await p.pg.goto(URL + "?test=1&stall=3")
+    t0 = time.time()
+    s = None
+    while time.time() - t0 < 60:
+        try:
+            s = await load_state(p)
+        except Exception:
+            s = None
+        if s and s.get("reload"):
+            break
+        await p.pg.wait_for_timeout(500)
+    n1 = js["index"]
+    await p.pg.wait_for_timeout(12000)                   # три порога сторожа (?stall=3) и fetch перед перезагрузкой
+    s2 = None
+    try:
+        s2 = await load_state(p)
+    except Exception:
+        pass
+    check(bool(s and s.get("reload")) and n1 <= AUTO_RELOADS + 1 and js["index"] == n1 and bool(s2 and s2.get("reload")),
+          f"loader: sessionStorage запрещён, файл движка 404 — после {n1} загрузок страницы сообщение и кнопка "
+          f"«Обновить» ({s}); за 12 с потом страница не перезагружалась (загрузок {js['index']}), кнопка на месте")
+    await p.shot("4_nosession")
+    await p.ctx.close()
+
+
+AUTO_RELOADS = 2                                         # автоповторов загрузки в web/shell.html (AUTO)
+# sessionStorage запрещён (как в рамке при запрете хранилища): геттер бросает SecurityError
+NOSS_JS = """Object.defineProperty(window, 'sessionStorage', { configurable: true,
+    get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });"""
 
 
 def frames_of(st, key):
@@ -5046,13 +5125,14 @@ async def sc_embed(b):
     srv = wrap_server(pages)
     info(f"embed: обёртка {WRAP} (блок {os.path.basename(EMBED_NEW)}: allow=\"{allow}\"), игра {GAME_PREFIX}")
     b2 = await partitioned_chromium(b) if CHROMIUM else (await partitioned_firefox(b) if BROWSER == "firefox" else None)
+    # WNB_EMBED_PARTS=own,fsdeny — только эти части (имена — без «embed_»); по умолчанию все
+    parts = [x for x in os.environ.get("WNB_EMBED_PARTS", "").split(",") if x]
     try:
-        await embed_desktop(b2 or b)
-        await embed_fs169(b2 or b)
-        await embed_links(b2 or b)
-        await embed_clip(b2 or b, noclip)
-        await embed_old(b2 or b)
-        await embed_phone(b2 or b)
+        for name, fn in (("desktop", embed_desktop), ("fs169", embed_fs169), ("links", embed_links),
+                         ("own", embed_own), ("fsdeny", embed_fsdeny), ("clip", lambda x: embed_clip(x, noclip)),
+                         ("old", embed_old), ("phone", embed_phone)):
+            if not parts or name in parts:
+                await fn(b2 or b)
     finally:
         if b2:
             await b2.close()
@@ -5407,6 +5487,85 @@ async def embed_links(b):
     check(st.get("share_dlg") == "", f"{q.name}: после перезагрузки тот же ?load= больше не спрашивает (wnb:load_seen в рамке)")
     q.check_console()
     await q.ctx.close()
+
+
+OWN_JS = """(() => ({own: Array.from(document.querySelectorAll('a.wnb-own')).map(a => a.href),
+  classic: Array.from(document.querySelectorAll('a')).filter(a => a.href.indexOf('/classic/') !== -1).map(a => a.href),
+  frame: document.getElementById('wnb-frame').src}))()"""
+
+
+def _qs(u):
+    return urllib.parse.parse_qs(urllib.parse.urlsplit(u).query)
+
+
+async def embed_own(b):
+    """Внешняя проверка 06.12, C4: ссылки «open the game on its own page» и «its own page» (FAQ) под игрой получают те
+    же параметры страницы, что и рамка (load, jobs, seat, from, title) — ученик со ссылкой-заданием попадает в задание,
+    а не в обычную игру. Постоянный адрес в разметке — запасной (скрипт не сработал); без параметров ссылки как есть;
+    ссылки на classic/ не меняются. По ссылкам не переходим — они ведут на настоящий сайт."""
+    blk = open(EMBED_NEW, encoding="utf-8").read()
+    links = re.findall(r'<a\b[^>]*class="wnb-own"[^>]*>', blk)
+    hrefs = [re.search(r'href="([^"]*)"', a).group(1) for a in links]
+    m = re.search(r'<iframe id="wnb-frame"[^>]*?\ssrc="([^"]*)"', blk)
+    row = re.search(r'<div style="display:flex[^>]*>(.*?)</div>', blk, re.S)
+    row_bad = re.findall(r"<(div|p|ul|ol|h\d|table|section|form|br)\b", row.group(1)) if row else ["нет ряда кнопок"]
+    check(len(links) == 3 and m and all(h == m.group(1) for h in hrefs) and not row_bad,
+          f"embed_own: в блоке три ссылки class=\"wnb-own\" (под игрой, FAQ, подсказка полного экрана) с постоянным "
+          f"адресом игры {hrefs}; в ряду кнопок только строчные элементы ({row_bad})")
+    p = await embed_page(b, "embed_own", w=1280, h=900, legacy=SKIP_SEED)
+    q = ("&jobs=flat,caster&seat=seat_elf&from=" + urllib.parse.quote("Анна П.") + "&title=" + urllib.parse.quote("Week 1"))
+    for query, what in ((q, "задание"), ("&load=P.TEST123", "?load=")):
+        await p.top.goto(WRAP + "?test=1" + query)
+        r = await p.top.evaluate(OWN_JS)
+        fq = _qs(r["frame"])
+        ok = len(r["own"]) == 3 and all(_qs(h) == fq and h.split("?")[0] == GAME_MAIN for h in r["own"])
+        check(ok and fq.get("jobs" if what == "задание" else "load") and not any("?" in h for h in r["classic"]),
+              f"{p.name}: {what} — ссылки «its own page» с теми же параметрами, что рамка ({r['frame'][len(GAME_PREFIX):]}): "
+              f"{[h[len(GAME_MAIN):] for h in r['own']]}; classic без параметров {r['classic']}")
+    await p.top.goto(WRAP)
+    r = await p.top.evaluate(OWN_JS)
+    check(r["own"] == [GAME_MAIN] * 3, f"{p.name}: без параметров страницы ссылки — постоянный адрес {r['own']}")
+    p.check_console()
+    await p.ctx.close()
+
+
+GAME_MAIN = "https://fordragon88.github.io/wheels-and-bones-web/"
+# Браузер отказал в полном экране (метод есть, Promise отклонён) — только у страницы-обёртки, не в рамке игры
+DENYFS_JS = """if (window.top === window) for (const k of ['requestFullscreen', 'webkitRequestFullscreen'])
+  if (Element.prototype[k]) Element.prototype[k] = function () {
+    return Promise.reject(new TypeError('Permissions check failed')); };"""
+FSMSG_JS = """(() => { const m = document.getElementById('wnb-fs-msg'), a = document.getElementById('wnb-fs-own'),
+  b = Array.from(document.querySelectorAll('button')).find(x => x.textContent.indexOf('Play fullscreen') !== -1);
+  if (!m || !a) return {disp: 'нет подсказки в блоке', text: '', href: '', role: '', x: 0, y: 0, w: 0, h: 0, bx: 0, by: 0,
+    vw: innerWidth, frame: '', fs: ''};
+  const r = m.getBoundingClientRect(), br = b.getBoundingClientRect();
+  return {disp: getComputedStyle(m).display, text: m.textContent, href: a.href, role: m.getAttribute('role'),
+          x: r.left, y: r.top, w: r.width, h: r.height, bx: br.right, by: br.bottom, vw: innerWidth,
+          frame: document.getElementById('wnb-frame').src,
+          fs: (document.fullscreenElement || document.webkitFullscreenElement || {}).id || ''}; })()"""
+
+
+async def embed_fsdeny(b):
+    """Внешняя проверка 06.12, C5: браузер отказал в полном экране (requestFullscreen есть, Promise отклонён) — раньше
+    «Play fullscreen» молча ничего не делал. Теперь под кнопкой подсказка со ссылкой открыть игру на отдельной странице
+    (адрес рамки с её параметрами); всплывающих окон нет (window.open из отказа заблокировали бы)."""
+    p = await embed_page(b, "embed_fsdeny", w=1280, h=900, legacy=SKIP_SEED)
+    await p.ctx.add_init_script(DENYFS_JS)
+    await p.top.goto(WRAP + "?test=1&jobs=flat&from=" + urllib.parse.quote("Teacher"))
+    r0 = await p.top.evaluate(FSMSG_JS)
+    n0 = len(p.ctx.pages)
+    await p.top.locator("button", has_text="Play fullscreen").click()
+    await p.top.wait_for_timeout(1000)
+    r = await p.top.evaluate(FSMSG_JS)
+    check(r0["disp"] == "none" and r["disp"] == "block" and r["h"] > 0 and r["w"] > 0 and r["y"] >= r0["by"] - 1
+          and r["x"] + r["w"] <= r["vw"] and r["href"] == r["frame"] and "jobs=flat" in r["href"] and r["fs"] == ""
+          and len(p.ctx.pages) == n0 and r["role"] == "status",
+          f"{p.name}: отказ полного экрана — под кнопкой подсказка «{r['text']}» ({r['disp']}, {r['x']:.0f},{r['y']:.0f} "
+          f"{r['w']:.0f}×{r['h']:.0f}; до нажатия {r0['disp']}), ссылка = адрес рамки с параметрами "
+          f"({r['href'][len(GAME_PREFIX):]}), новых окон {len(p.ctx.pages) - n0}, развёрнуто «{r['fs']}»")
+    await p.shot("1_fs_denied")
+    p.check_console()
+    await p.ctx.close()
 
 
 async def embed_clip(b, allow):
