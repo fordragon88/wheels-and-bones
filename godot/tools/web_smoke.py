@@ -5060,11 +5060,43 @@ async def sc_embed(b):
         srv.server_close()
 
 
+async def launch_firefox(bt, prefs):
+    """Тестовый Firefox с пробой запуска. 05.12: headless Firefox Playwright иногда (холодный старт) поднимается
+    «битым» на весь прогон — страницам не достаётся WebGL2 (игра: «Your browser is missing features… WebGL2»), а
+    закрытие контекста падает с «_maybeDontRestoreTabs … this._windows[aWindow.__SSi] is undefined»; следующий запуск
+    того же браузера — исправный (проба: пустая страница, getContext('webgl2'), закрыть контекст). Битый запуск
+    закрывается и повторяется (до трёх раз, с сообщением в журнале — не молча); четвёртый отдаётся как есть — тогда
+    сценарии упадут и покажут это."""
+    for attempt in range(4):
+        b = await bt.launch(firefox_user_prefs=prefs)
+        if attempt == 3:
+            return b
+        why = ""
+        try:
+            ctx = await b.new_context(viewport={"width": 1280, "height": 720})
+            pg = await ctx.new_page()
+            await pg.goto("about:blank")
+            if not await pg.evaluate("() => !!document.createElement('canvas').getContext('webgl2')"):
+                why = "страницам не достался WebGL2"
+            await ctx.close()
+        except Exception as e:
+            why = why or f"проба упала: {str(e)[:140]}"
+        if not why:
+            return b
+        print(f"  ..   Firefox запустился неисправным ({why}) — закрываю и запускаю заново (попытка {attempt + 2} из 4)",
+              flush=True)
+        try:
+            await b.close()
+        except Exception:
+            pass
+        await asyncio.sleep(3)
+
+
 async def partitioned_firefox(b):
     """Firefox, как у игроков: Total Cookie Protection (network.cookie.cookieBehavior = 5 — по умолчанию в Firefox)
     делит хранилище рамки по сайту верхнего уровня; профиль Playwright ставит другое значение."""
-    b2 = await b.browser_type.launch(firefox_user_prefs={"media.volume_scale": "0.0", "media.autoplay.default": 1,
-                                                         "network.cookie.cookieBehavior": 5})
+    b2 = await launch_firefox(b.browser_type, {"media.volume_scale": "0.0", "media.autoplay.default": 1,
+                                               "network.cookie.cookieBehavior": 5})
     info("embed: Firefox с Total Cookie Protection (cookieBehavior 5, как у игроков)")
     return b2
 
@@ -5553,8 +5585,7 @@ async def main(only):
         # Playwright сам добавляет --autoplay-policy=no-user-gesture-required — убираем (страницу он всё равно помечает
         # «нажатой», так что запрет автозапуска звука в этой проверке не виден)
         if BROWSER == "firefox":                           # звук — в ноль настройкой профиля (+ MUTE_JS в странице)
-            b = await pw.firefox.launch(firefox_user_prefs={"media.volume_scale": "0.0",
-                                                            "media.autoplay.default": 1})
+            b = await launch_firefox(pw.firefox, {"media.volume_scale": "0.0", "media.autoplay.default": 1})
         elif BROWSER == "webkit":
             b = await pw.webkit.launch()
         else:
