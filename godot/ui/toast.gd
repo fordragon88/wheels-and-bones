@@ -16,6 +16,9 @@ var label: Label                           # невидимая надпись �
 var note: String = ""                      # итог шага ремонта (сноска шага, по-русски), если сообщение — он
 var on_screen := false                     # true — итог шага ремонта: рисует экран задания (над коляской, в карточке
                                            # или полосе инструмента), не шапка (28.11)
+var shown_n := 0                           # номер показа (show_msg): то же сообщение, показанное снова, — новая раскладка
+var _lay_key: Array = []                   # экран задания (05.12, H3): раскладка, посчитанная при показе, и её ключ
+var _lay: Array = []
 
 
 func _init() -> void:
@@ -36,6 +39,7 @@ func show_msg(msg: String, col: Color, secs: float, is_sticky: bool) -> void:
 	on_screen = false
 	note = ""
 	t0 = t
+	shown_n += 1
 	label.text = Loc.t(msg)
 	queue_redraw()
 
@@ -296,6 +300,28 @@ func zone_layout(msg: String, zn: Array, ok_base: float = 13.0) -> Array:
 	return [Rect2(fx0, 1, x1 - fx0, ZONE_H), szm, cut, UI.line_height(szm), true, "е", UI.fs(szm)]
 
 
+## Сохранённая плашка r на экране задания ещё годится: в полосе шапки (от «назад» + GAP до W − 8, не ниже шапки),
+## не ближе GAP к видимой кнопке шапки (как zone(): кнопки с верхом выше 56) и название задания по-прежнему либо
+## свободно (в зоне — правее конца названия + 12), либо закрыто целиком (поверх — до конца названия: без кнопки спора
+## название может стать длиннее).
+func keep_ok(r: Rect2, over: bool, zn: Array) -> bool:
+	if r.position.x < float(zn[2]) - 0.5 or r.end.x > UI.W - 8.0 + 0.5 or r.position.y < 0.0 or r.end.y > 54.5:
+		return false
+	if (not over and r.position.x < float(zn[0]) - 0.5) or (over and r.end.x < float(zn[3]) - 0.5):
+		return false
+	var scr: Node = Nav.current
+	if scr == null:
+		return true
+	for c: Node in scr.find_children("*", "BaseButton", true, false):
+		var b := c as Control
+		if b == null or not b.is_visible_in_tree():
+			continue
+		var br := b.get_global_rect()
+		if br.position.y < 56 and br.end.y > 0 and br.grow(GAP - 0.5).intersects(r):
+			return false
+	return true
+
+
 ## Что показать на экране: на экране задания итог шага — «✔ » вместо «Шаг выполнен. » (30.11; чтецу — полностью).
 func display() -> String:
 	var m := Loc.t(text)
@@ -308,10 +334,22 @@ func display() -> String:
 
 ## Раскладка плашки: [прямоугольник (без въезда), кегль, строки, высота строки, поверх названия игры (на экране
 ## задания — поверх названия задания)].
+## Экран задания (05.12, четвёртая внешняя проверка H3): пока на экране то же сообщение (тот же показ, текст, язык,
+## размер текста, шрифт, экран), плашка стоит, как её разложили при показе, — не пересчитывается от того, что кнопка
+## шапки исчезла («Я НЕ СОГЛАСЕН» через 25 с) или вернулась («ПРОПУСТИТЬ ОБУЧЕНИЕ»): раньше она прыгала на сотни px и
+## переходила «в зоне ↔ поверх названия». Пересчёт (и новая раскладка запоминается) — только если сохранённая легла
+## бы на видимую кнопку шапки или вышла из полосы (кнопки шапки не закрывать никогда — правило владельца). Въезд от
+## пересчёта не начинается заново (t0 меняет только show_msg).
 func layout() -> Array:
 	var zn := zone()
 	if not zn.is_empty():
-		return zone_layout(display(), zn)
+		var key := [shown_n, text, Loc.code, Settings.text_k(), Settings.easy_font(), UI.phone(),
+			Nav.current.get_instance_id() if Nav.current != null else 0]
+		if key == _lay_key and keep_ok(_lay[0], bool(_lay[4]), zn):
+			return _lay
+		_lay = zone_layout(display(), zn)
+		_lay_key = key
+		return _lay
 	var msg := Loc.t(text)
 	var bd := band(text)
 	var x0: float = bd[0]
@@ -335,6 +373,8 @@ func _draw() -> void:
 	if not in_header():
 		return
 	var lay := layout()
+	if UI.seen_on:                             # 05.12 (H10): web_smoke — весь текст, не только строки по одной
+		UI.seen[display()] = true
 	var tsz: float = lay[1]
 	var lines: PackedStringArray = lay[2]
 	var lh: float = lay[3]

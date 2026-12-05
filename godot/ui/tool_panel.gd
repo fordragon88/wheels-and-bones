@@ -1002,27 +1002,45 @@ func _draw_big() -> void:
 			if UI.touch() else "Обучение: нужный инструмент обведён зелёным — возьми его, потом кликни деталь в зелёном кружке.")
 		_draw_block(Rect2(sr.position.x + 12, sr.position.y, sr.size.x - 24, sr.size.y), tt, 15, UI.GOOD)
 	else:
-		var hint := Loc.t("Выбери инструмент, потом коснись детали на коляске или в списке" if UI.touch() else
-			"Выбери инструмент, потом кликни деталь на коляске или в списке")
-		var bt := Loc.t("У деталей с книжкой есть сноска из мануала — коснись книжки; все сразу — кнопка «СНОСКИ МАНУАЛА» внизу справа."
-			if UI.touch() else "У деталей с книжкой есть сноска из мануала — наведи или кликни книжку; все сразу — кнопка «СНОСКИ МАНУАЛА» внизу справа.")
-		var book: bool = not Content.manual_notes.get(job_screen.job["id"], {}).is_empty()
-		var w := sr.size.x - 24
-		var room := sr.size.y - 6
-		var s := 14                               # обе надписи одним кеглем, 14 → 11, пока обе целиком в полосе
-		while s > 11:
-			var n := UI.wrap_lines(hint, w, s).size() + (UI.wrap_lines(bt, w - 24, s).size() if book else 0)
-			if n * (UI.line_height(s) + 2) - 2 <= room:
-				break
-			s -= 1
+		var hl := big_hint_layout()
+		var hint: String = hl["hint"]
+		var bt: String = hl["bt"]
+		var w: float = hl["w"]
+		var s: int = hl["s"]
+		var nh: int = hl["nh"]
+		var nb: int = hl["nb"]
 		var lh := UI.line_height(s) + 2
-		var nh := mini(UI.wrap_lines(hint, w, s).size(), maxi(1, int((room + 2) / lh) - (1 if book else 0)))
-		var nb := maxi(0, mini(UI.wrap_lines(bt, w - 24, s).size(), int((room + 2) / lh) - nh)) if book else 0
 		var y := sr.position.y + floorf((sr.size.y - ((nh + nb) * lh - 2)) / 2.0)
 		y = UI.draw_wrapped(_card, hint, Vector2(sr.position.x + 12, y), w, s, UI.GREY, false, 2, -1, nh)
 		if nb > 0:
 			BookIcon.draw_icon(_card, Vector2(sr.position.x + 21, y + floorf(UI.line_height(s) / 2.0)), 8, UI.CYAN)
 			UI.draw_wrapped(_card, bt, Vector2(sr.position.x + 36, y), w - 24, s, UI.CYAN, false, 2, -1, nb)
+
+
+## Телефон, ремонт без инструмента в руке: строка-подсказка над плитками — общая подсказка и (у задания со сносками)
+## фраза про книжки одним кеглем 14 → 11, пока обе целиком в полосе; не вошло и при 11 — строк сколько помещается, с
+## «…». Возврат {hint, bt, w (ширина общей; фразы — w − 24), s, nh, nb (строк рисуется)}.
+## 05.12 (четвёртая внешняя проверка, H6): фраза про сноски на телефоне — короче прежней (та при 125 и 150 % и дне 11
+## обрезалась «…» на «внизу справа»): смысл тот же — у детали с книжкой сноска, все сноски — «СНОСКИ МАНУАЛА».
+func big_hint_layout() -> Dictionary:
+	var sr := info_rect()
+	var hint := Loc.t("Выбери инструмент, потом коснись детали на коляске или в списке" if UI.touch() else
+		"Выбери инструмент, потом кликни деталь на коляске или в списке")
+	var bt := Loc.t("У детали с книжкой есть сноска — коснись книжки; все — «СНОСКИ МАНУАЛА» внизу справа."
+		if UI.touch() else "У детали с книжкой есть сноска — кликни книжку; все — «СНОСКИ МАНУАЛА» внизу справа.")
+	var book: bool = not Content.manual_notes.get(job_screen.job["id"], {}).is_empty()
+	var w := sr.size.x - 24
+	var room := sr.size.y - 6
+	var s := 14                               # обе надписи одним кеглем, 14 → 11, пока обе целиком в полосе
+	while s > 11:
+		var n := UI.wrap_lines(hint, w, s).size() + (UI.wrap_lines(bt, w - 24, s).size() if book else 0)
+		if n * (UI.line_height(s) + 2) - 2 <= room:
+			break
+		s -= 1
+	var lh := UI.line_height(s) + 2
+	var nh := mini(UI.wrap_lines(hint, w, s).size(), maxi(1, int((room + 2) / lh) - (1 if book else 0)))
+	var nb := maxi(0, mini(UI.wrap_lines(bt, w - 24, s).size(), int((room + 2) / lh) - nh)) if book else 0
+	return {"hint": hint, "bt": bt, "w": w, "s": s, "nh": nh, "nb": nb}
 
 
 ## Полоса: значок, жирное название («В РУКЕ: …» — янтарём), описание правее в 1–2 строки (кегль 13 → 11).

@@ -435,6 +435,8 @@ static func draw_wrapped(ci: CanvasItem, text: String, pos: Vector2, width: floa
 	var p0 := Prof.t0() if Prof.on else 0
 	var f := font(bold)
 	var px := fs(size)
+	if seen_on:                               # 05.12 (H10): и весь текст до переноса — web_smoke ищет упоминания клавиш
+		seen[text] = true                     # («клавиша | M» на двух строках по одной не находилось)
 	var lines := wrap_lines(text, width, size, bold)
 	if max_lines > 0 and lines.size() > max_lines:
 		lines = lines.slice(0, max_lines)

@@ -128,6 +128,24 @@ func _tech_shot(name: String) -> void:
 				_tech_do(scr, st["id"])
 			Nav.toast.timer = 0.0
 			await _wait(0.6)
+		"tech_failed_q_runin":               # 05.12 (H4): самый длинный разбор провала — обкатка без q_free (t_pulse6)
+			scr = await _tech_open("t_pulse6")
+			scr.select_tool(scr.step_by_id("q_runin")["tool"])
+			scr.op_clicked("q_runin")
+			await _wait(1.2)
+		"tech_spec_q_wear":                  # 05.12 (H7): спецификация с самым длинным вопросом (t_pulse6, q_wear)
+			scr = await _tech_open("t_pulse6")
+			for p: String in scr.job.get("manual", []):
+				scr.manual_viewed[p] = true
+			for st: Dictionary in scr.job["steps"]:
+				if st["id"] == "q_wear":
+					scr.manual_viewed[st["spec"]["manual"]] = true
+					scr.select_tool(st["tool"])
+					scr.op_clicked(st["id"])
+					break
+				_tech_do(scr, st["id"])
+			Nav.toast.timer = 0.0
+			await _wait(0.5)
 		"tech_failed":
 			scr = await _tech_open("t_battery")
 			var st: Dictionary = scr.step_by_id("p_disc_neg")

@@ -254,18 +254,24 @@ def embed_claim():
 BUILD_INPUTS = ["godot", "assets", "game.py", "build_web.py", "art_tests/web_splash.jpg"]
 
 
-def code_dirty():
-    """Незакоммиченные правки во входах сборки (кроме заметок .md) — сборка была бы не из того, что в истории."""
+def code_dirty(root=None):
+    """Незакоммиченные правки во входах сборки (кроме заметок .md) — сборка была бы не из того, что в истории.
+    05.12 (четвёртая внешняя проверка, H10): как build_web.content_changed_since — --no-renames (переименование =
+    удаление + добавление: «git mv godot/a.gd godot/a.md» не прячет удалённый .gd) и .md в любом регистре (NOTES.MD —
+    заметка: build_web._is_note). root — для проверки на временном репозитории (по умолчанию — worktree)."""
+    root = root or ROOT
     # имена без префикса статуса (git() обрезает пробелы вывода — «status --porcelain» терял бы первую букву)
-    out = git(ROOT, "diff", "--name-only", "HEAD", "--", *BUILD_INPUTS) + "\n" + \
-        git(ROOT, "ls-files", "--others", "--exclude-standard", "--", *BUILD_INPUTS)
-    return sorted(set(ln for ln in out.splitlines() if ln and not ln.rstrip('"').endswith(".md")))
+    out = git(root, "diff", "--name-only", "--no-renames", "HEAD", "--", *BUILD_INPUTS) + "\n" + \
+        git(root, "ls-files", "--others", "--exclude-standard", "--", *BUILD_INPUTS)
+    return sorted(set(ln for ln in out.splitlines() if ln and not build_web._is_note(ln)))
 
 
-def code_changed_since(commit):
-    """Входы сборки (кроме .md), изменённые после сборки site_main: коммиты после commit и незакоммиченное."""
-    out = git(ROOT, "diff", "--name-only", commit, "HEAD", "--", *BUILD_INPUTS)
-    return sorted(set([ln for ln in out.splitlines() if ln and not ln.rstrip('"').endswith(".md")] + code_dirty()))
+def code_changed_since(commit, root=None):
+    """Входы сборки (кроме .md), изменённые после сборки site_main: коммиты после commit и незакоммиченное
+    (--no-renames и .md в любом регистре — как code_dirty)."""
+    root = root or ROOT
+    out = git(root, "diff", "--name-only", "--no-renames", commit, "HEAD", "--", *BUILD_INPUTS)
+    return sorted(set([ln for ln in out.splitlines() if ln and not build_web._is_note(ln)] + code_dirty(root)))
 
 
 CONTENT_MANIFEST = os.path.join(GODOT, "content", "manifest.json")   # из какого коммита собран godot/content

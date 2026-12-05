@@ -212,6 +212,8 @@ func _run() -> void:
 	fx_line += "; " + await _barty_check()
 	fx_line += "; " + await _tips_check()
 	fx_line += "; " + await _heads_check()
+	fx_line += "; " + await _guild_fit_check()
+	fx_line += "; " + await _book_hint_check()
 	fx_line += "; " + await _review_kb()
 	fx_line += "; " + await _review_web()
 	fx_line += "; " + await _review_port()
@@ -324,6 +326,10 @@ func _jobhead_check() -> String:
 	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
 	add_child(pc)
 	var r: Dictionary = await pc.jobhead_check(self)
+	# 05.12 (четвёртая внешняя проверка, H3): плашка не скачет, когда «Я НЕ СОГЛАСЕН» появляется / исчезает через 25 с
+	var kp: Array = await pc.toast_keep_check(self)
+	for b: String in kp[1]:
+		err(b)
 	pc.write_out("jobhead.json", JSON.stringify({"bubble": r["bubble"], "toast": r["toast"], "unfit": r["unfit"]}, " ", true)
 		+ "\n")
 	pc.queue_free()
@@ -364,9 +370,9 @@ func _jobhead_check() -> String:
 	uf.sort()
 	for u: String in uf:
 		print("ШАПКА шаг д (самые мелкие первыми): " + u.substr(5))
-	return "ШАПКА ЭКРАНА ЗАДАНИЯ И ГИЛЬДИИ (название в шапке, сообщения — от конца названия до кнопок): нарушений %d (кнопки, обрубки названия); RU 125 %% — поверх названия %d из %d; шаг д (2 строки мельче P_MIN, не ниже 11 px) — %d; в зоне по центру экрана %d, сдвинуто к краю зоны %d (к левому %d, к правому %d; по видам — строки ШАПКА выше)" % [
+	return "ШАПКА ЭКРАНА ЗАДАНИЯ И ГИЛЬДИИ (название в шапке, сообщения — от конца названия до кнопок; Гильдия — и экзамен): нарушений %d (кнопки, обрубки названия); RU 125 %% — поверх названия %d из %d; шаг д (2 строки мельче P_MIN, не ниже 11 px) — %d; в зоне по центру экрана %d, сдвинуто к краю зоны %d (к левому %d, к правому %d; по видам — строки ШАПКА выше); плашка при «Я НЕ СОГЛАСЕН» (появилась в кадре ошибки / исчезла через 25 с; flat, brake, f5_charge, iris_tilt × ПК/телефон × RU/EN × 100/125/150 %%): сценариев %d, пересчитано (прежняя легла бы на кнопку) %d, нарушений %d" % [
 		r["bad"].size(), over_ru125, int(tt.get("ru 125% обычный", {}).get("n", 0)), r["unfit"].size(), n_mid, n_shift,
-		n_x0, n_shift - n_x0]
+		n_x0, n_shift - n_x0, kp[0], kp[2], kp[1].size()]
 
 
 ## Узкий пузырь наставника: реплика целиком; телефон — переезд к «+ / −» ни на что не ложится (phone_check.barty_check).
@@ -412,7 +418,7 @@ func _tips_check() -> String:
 	var ks: PackedStringArray = []
 	for k: String in kn:
 		ks.append("%s — %d" % [k, kn[k]])
-	return "ПОДПИСИ МЕТОК: подписей × состояний %d (%d сочетаний: задания × осмотр/ремонт по шагам × RU/EN × 100/125/150 %% × ПК/телефон × 36 ракурсов × ступени «+»; телефон — и с самой высокой рамкой Барти); где встали: %s; «иначе нельзя» — %d (%s); нарушений %d" % [
+	return "ПОДПИСИ МЕТОК: подписей × состояний %d (%d сочетаний: задания × осмотр/ремонт по шагам × RU/EN × 100/112/125/150 %% и «лёгкий» 125/150 %% × ПК/телефон × 36 ракурсов × ступени «+»; телефон — и с самой высокой рамкой Барти; строка в плашке по высоте — все 8 сочетаний размера и шрифта); где встали: %s; «иначе нельзя» — %d (%s); нарушений %d" % [
 		r["n"], r["cases"], ", ".join(hs), ks.size(), "; ".join(ks) if ks.size() else "нет", r["bad"].size()]
 
 
@@ -433,6 +439,34 @@ func _heads_check() -> String:
 			(", левое поле урезано: " + ", ".join(inf[k][2])) if not (inf[k][2] as Array).is_empty() else ""])
 	return "ЗАГОЛОВКИ КУЧЕК: плашек проверено %d (ПК/телефон × RU/EN × 100/112/125/150 %% × лёгкий × контраст), нарушений %d; над белым под альфой %d/255: %s" % [
 		r[0], r[1].size(), roundi(ToolPanel.HEAD_PLATE.a * 255), "; ".join(parts)]
+
+
+## Экран провала Гильдии и окно спецификации — текст в рамках (четвёртая внешняя проверка 05.12, H4, H7;
+## phone_check.guild_fit_check).
+func _guild_fit_check() -> String:
+	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
+	add_child(pc)
+	var r: Array = await pc.guild_fit_check(self)
+	pc.queue_free()
+	for b: String in r[2]:
+		err(b)
+	return "ГИЛЬДИЯ — ТЕКСТ В РАМКАХ: разбор провала (все шаги безопасности и лимит экзамена) — %d, спецификаций — %d (RU/EN × 100/112/125/150 %% × обычный/лёгкий × ПК/телефон), нарушений %d; мельчайший кегль разбора %d" % [
+		r[0], r[1], r[2].size(), r[3]]
+
+
+## Телефон: строка-подсказка над плитками без «…» (четвёртая внешняя проверка 05.12, H6; phone_check.book_hint_check).
+func _book_hint_check() -> String:
+	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
+	add_child(pc)
+	var r: Array = await pc.book_hint_check(self)
+	pc.queue_free()
+	for b: String in r[1]:
+		err(b)
+	var sz: PackedStringArray = []
+	for k: String in r[2]:
+		sz.append("%s — %d" % [k, r[2][k]])
+	return "СТРОКА-ПОДСКАЗКА НАД ПЛИТКАМИ (телефон, со сносками и без × касание/мышь × RU/EN × 100/112/125/150 %% × обычный/лёгкий): %d, обрезано «…» %d; кегль: %s" % [
+		r[0], r[1].size(), ", ".join(sz)]
 
 
 ## Плашка сообщений по размеру текста, не на кнопках шапки (phone_check.toast_check).
@@ -2815,6 +2849,10 @@ func _only(what: String) -> void:
 			line = await _barty_check()
 		"tips":                              # подписи меток на коляске, имя клиента (G2, 1.12)
 			line = await _tips_check()
+		"guildfit":                          # провал Гильдии и спецификация — текст в рамках (H4, H7, 05.12)
+			line = await _guild_fit_check()
+		"bookhint":                          # телефон: строка-подсказка над плитками без «…» (H6, 05.12)
+			line = await _book_hint_check()
 		"heads":                             # плашки заголовков кучек (R7, 1.12)
 			line = await _heads_check()
 		"phone-measure":

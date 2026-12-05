@@ -1012,6 +1012,28 @@ func note_dispute(kind: String, expected: String, got: String, msg: String) -> v
 	dispute = {"kind": kind, "job": job["id"], "title": job.get("title", ""), "phase": phase,
 		"variant": job.get("_variant"), "step": step, "expected": expected, "got": got, "msg": msg, "t": t,
 		"sent": false, "scene": "job"}
+	sync_head()                                # 05.12 (H3): «Я НЕ СОГЛАСЕН» — в кадре ошибки, до раскладки плашки
+
+
+## Шапка по «Я НЕ СОГЛАСЕН» (каждый кадр из tick и сразу при ошибке — note_dispute; 05.12, четвёртая внешняя
+## проверка H3: раньше кнопка спора появлялась кадром позже сообщения, и плашка в шапке раскладывалась дважды): кнопка
+## спора — на месте «ПРОПУСТИТЬ ОБУЧЕНИЕ», правый край названия задания.
+func sync_head() -> void:
+	if _dispute_btn == null or _bar == null:
+		return
+	var dv := dispute_visible()               # «Я НЕ СОГЛАСЕН» — в шапке на месте «КОЛЁСА И КОСТИ»
+	_dispute_btn.visible = dv
+	if _skip:
+		_skip.visible = not dv
+	_bar.brand = false                         # 30.11 (владелец): названия игры в шапке нет — зона сообщений (Toast.zone)
+	if UI.phone():
+		_bar.right_edge = (_dispute_btn.position.x - 12) if dv else (_skip.position.x - 12 if _skip else UI.W - 204.0)
+	else:
+		_bar.right_edge = (UI.W - 340 - 12.0) if dv else (_skip.position.x - 12 if _skip else UI.W - 170.0)
+	var bs := [_bar.brand, _bar.right_edge]
+	if bs != _bar_sig:
+		_bar_sig = bs
+		_bar.queue_redraw()
 
 
 func dispute_visible() -> bool:
@@ -1375,19 +1397,7 @@ func tick(dt: float) -> void:
 		if hero != "" and not Settings.calm():
 			Frames.want_loop(hero)             # пока читают «Тест-драйв» — подгрузить кадры проезда (браузер — с
 			                                   # начала задания, после кадров поворота: качаются по сети, как AnimWeb)
-	var dv := dispute_visible()               # «Я НЕ СОГЛАСЕН» — в шапке на месте «КОЛЁСА И КОСТИ»
-	_dispute_btn.visible = dv
-	if _skip:
-		_skip.visible = not dv
-	_bar.brand = false                         # 30.11 (владелец): названия игры в шапке нет — зона сообщений (Toast.zone)
-	if UI.phone():
-		_bar.right_edge = (_dispute_btn.position.x - 12) if dv else (_skip.position.x - 12 if _skip else UI.W - 204.0)
-	else:
-		_bar.right_edge = (UI.W - 340 - 12.0) if dv else (_skip.position.x - 12 if _skip else UI.W - 170.0)
-	var bs := [_bar.brand, _bar.right_edge]
-	if bs != _bar_sig:
-		_bar_sig = bs
-		_bar.queue_redraw()
+	sync_head()
 	_client_bubble.visible = not riding and not (tools != null and tools.note_rect().has_area()) \
 		and not (tools != null and tools.step_strip_on() and tools.info_rect().position.y < ToolPanel.ph_strip_top() - 8)
 	# телефон: сноска слева; итог шага поднял полосу на пузырь клиента

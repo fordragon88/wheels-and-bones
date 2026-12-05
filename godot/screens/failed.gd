@@ -29,6 +29,18 @@ func text_cap() -> float:
 	return 1.25                          # плотная раскладка (TEXT_CAP_SCENES в game.py)
 
 
+## Кегль разбора (05.12, четвёртая внешняя проверка H4): 19, как game.py, а если весь текст не входит в карточку
+## (220: поля 24 сверху и 14 снизу) — мельче, до 13 (дно, как у соседних плотных экранов). Раньше при 125/150 % (RU
+## обычный, EN «лёгкий» шрифт) последняя строка выходила на 12 px ниже красной рамки.
+const CARD_H := 220.0
+const MSG_PAD_TOP := 24.0
+const MSG_PAD_BOTTOM := 14.0
+
+
+func msg_size() -> int:
+	return UI.fit_wrapped_size(Loc.t(msg), 840 - 52, 19, CARD_H - MSG_PAD_TOP - MSG_PAD_BOTTOM, 13)
+
+
 func summary() -> String:
 	return Loc.t("ЭКЗАМЕН НЕ СДАН" if exam else "ПРОВАЛ. РАЗБОР ОШИБКИ") + ". " + Loc.t(msg)
 
@@ -96,10 +108,10 @@ func _draw_deco() -> void:
 		_bolts(Vector2(UI.W / 2.0 + 200, 330), minf(1.0, k * 1.2), 1.8)
 	var shake := int(14 * sin(st * 42) * maxf(0.0, 1 - st / 0.6)) if not Settings.calm() else 0
 	UI.draw_text(_deco, Loc.t("ЭКЗАМЕН НЕ СДАН" if exam else "ПРОВАЛ. РАЗБОР ОШИБКИ"), Vector2(UI.W / 2.0 + shake, 120), 46, UI.BAD, true, 1)
-	var card := Rect2(UI.W / 2.0 - 420, 190 + int(40 * (1 - UI.appear(st, 0.2))), 840, 220)
+	var card := Rect2(UI.W / 2.0 - 420, 190 + int(40 * (1 - UI.appear(st, 0.2))), 840, CARD_H)
 	_deco.draw_rect(card, Color8(40, 22, 26, 240))
 	UI.draw_round_rect(_deco, card, Color(0, 0, 0, 0), UI.BAD, 2, 10)
-	UI.draw_wrapped(_deco, Loc.t(msg), card.position + Vector2(26, 24), card.size.x - 52, 19, UI.WHITE)
+	UI.draw_wrapped(_deco, Loc.t(msg), card.position + Vector2(26, MSG_PAD_TOP), card.size.x - 52, msg_size(), UI.WHITE)
 	var brenna := "Бренна: «Пересдача — не позор. Позор — выдать человеку непроверенную коляску.»" if exam \
 		else "Бренна: «В мастерской ошибка стоит железа. На дороге — жизни. Заново, ученик.»"
 	UI.draw_wrapped(_deco, Loc.t(brenna), Vector2(card.position.x + 26, 432), card.size.x - 52, 18, UI.GHOST)

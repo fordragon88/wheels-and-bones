@@ -3869,6 +3869,9 @@ async def sc_stepnote(b):
 # 1.12 (вторая внешняя проверка, Q9): упоминания клавиш, которых на сенсорном экране нет
 # («Tab: sound» — имя ВКЛАДКИ окна настроек для чтеца, не клавиша)
 # 1.12 (третья внешняя проверка, G7): ещё Ctrl+… и стрелки «← →»
+# 05.12 (четвёртая внешняя проверка, H10): шаблон проверяет строки по одной, а UI.seen раньше держал только
+# нарисованные строки после переноса — «клавиша» в конце одной и «M» в начале следующей не находились. Теперь в texts
+# и весь текст до переноса (UI.draw_wrapped, плашка Toast) — упоминание клавиши ловится целиком.
 KEYS_TOUCH_RE = re.compile(r"\bF(?:1|2|11)\b|\bTab\b(?!:)|\bEnter\b|\bEsc\b|Alt\+Enter|\(M\)|клавиш\w* M\b|\bM key\b|"
                            r"Windows|\bCtrl\+|← ?→")
 # сводки экрана для чтеца (job.gd summary_full, tech.gd, hub.gd, a11y.gd — окна): клавиши в них оставлены (к телефону
@@ -4157,10 +4160,15 @@ async def sc_fixshots(b):
     out = os.path.join(SHOTS, "fixshots")
     os.makedirs(out, exist_ok=True)
     n = 0
+    # 05.12 (четвёртая внешняя проверка, H4, H7): разбор провала t_pulse6/q_runin (RU 150 % обычный, EN 150 % «лёгкий»)
+    # и спецификация t_pulse6/q_wear (EN 125 % «лёгкий», телефон и компьютер) — шестой элемент: «лёгкий» шрифт
     cases = (("pc", "en", 2, "garage_open", None), ("phone", "ru", 2, "step_f5_charge_0_3", "StepBack"),
              ("phone", "en", 2, "step_f5_charge_0_3", "StepBack"), ("pc", "en", 2, "settings_sound", None),
-             ("phone", "ru", 2, "settings_graphics", None), ("phone", "en", 2, "settings_graphics", None))
-    for view, lang, text, st_name, press in cases:
+             ("phone", "ru", 2, "settings_graphics", None), ("phone", "en", 2, "settings_graphics", None),
+             ("pc", "ru", 3, "tech_failed_q_runin", None, 0), ("phone", "en", 3, "tech_failed_q_runin", None, 1),
+             ("phone", "en", 2, "tech_spec_q_wear", None, 1), ("pc", "en", 2, "tech_spec_q_wear", None, 1))
+    for view, lang, text, st_name, press, *rest in cases:
+        font = rest[0] if rest else 0
         kw = dict(touch=True, mobile=True, w=780, h=360, dpr=3) if view == "phone" else dict(w=1280, h=720)
         p = await new_page(b, f"fx_{view}_{lang}_{st_name}", legacy=SKIP_SEED, **kw)
         p.allow.append("ERR_NO_BUFFER_SPACE")
@@ -4168,7 +4176,7 @@ async def sc_fixshots(b):
             await orient(p, kw["w"], kw["h"], True, kw["dpr"])
         await p.boot(f"&phone={1 if view == 'phone' else 0}")
         await title_ready(p)
-        for x in (f"set:lang={lang}", f"set:text={text}", "hub"):
+        for x in (f"set:lang={lang}", f"set:text={text}", f"set:font={font}", "hub"):
             await set_stage(p, x)
         if not await set_stage(p, st_name):
             check(False, f"{p.name}: состояние {st_name} не встало")
@@ -4181,7 +4189,8 @@ async def sc_fixshots(b):
             await p.pg.mouse.move(2, 400)
         await p.pg.wait_for_timeout(500)
         g, c, _ = await game_rect(p)
-        path = os.path.join(out, f"{view}_{lang}{(100, 112, 125, 150)[text]}_{st_name}{'_' + press if press else ''}.png")
+        path = os.path.join(out, f"{view}_{lang}{(100, 112, 125, 150)[text]}{'f' if font else ''}_{st_name}"
+                                 f"{'_' + press if press else ''}.png")
         await p.pg.screenshot(path=path, timeout=20000)
         Image.open(path).crop([round(v * kw.get("dpr", 1)) for v in (g[0], g[1], g[0] + g[2], g[1] + g[3])]).save(path)
         n += 1

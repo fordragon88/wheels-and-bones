@@ -691,6 +691,24 @@ func _done_text() -> String:
 func note_dispute(kind: String, expected: String, got: String, msg: String) -> void:
 	dispute = {"kind": kind, "job": job["id"], "title": job.get("title", ""), "phase": phase, "step": _done_text(),
 		"expected": expected, "got": got, "msg": msg, "t": t, "sent": false, "scene": "job"}
+	sync_head()                                # 05.12 (H3): «Я НЕ СОГЛАСЕН» — в кадре ошибки, до раскладки плашки
+
+
+## Шапка по «Я НЕ СОГЛАСЕН» (каждый кадр из tick и сразу при ошибке — note_dispute; 05.12, четвёртая внешняя
+## проверка H3): кнопка спора, правый край названия задания.
+func sync_head() -> void:
+	if _dispute_btn == null or _bar == null:
+		return
+	var dv := dispute_visible()
+	_dispute_btn.visible = dv
+	_bar.brand = false                         # 30.11 (владелец): названия игры в шапке нет — зона сообщений (Toast.zone)
+	if UI.phone():
+		_bar.right_edge = (_dispute_btn.position.x - 12) if dv else UI.W - 204.0
+	else:
+		_bar.right_edge = (UI.W - 352.0) if dv else UI.W - 170.0
+	if _bar_sig != [_bar.brand, _bar.right_edge]:   # шапка — только когда сменилась
+		_bar_sig = [_bar.brand, _bar.right_edge]
+		_bar.queue_redraw()
 
 
 func dispute_visible() -> bool:
@@ -838,16 +856,7 @@ func tick(dt: float) -> void:
 	if _mentor.say(ghost_text()) and _mentor.shown():
 		Audio.sfx("ghost")
 	_place_chair()
-	var dv := dispute_visible()
-	_dispute_btn.visible = dv
-	_bar.brand = false                         # 30.11 (владелец): названия игры в шапке нет — зона сообщений (Toast.zone)
-	if UI.phone():
-		_bar.right_edge = (_dispute_btn.position.x - 12) if dv else UI.W - 204.0
-	else:
-		_bar.right_edge = (UI.W - 352.0) if dv else UI.W - 170.0
-	if _bar_sig != [_bar.brand, _bar.right_edge]:   # шапка — только когда сменилась
-		_bar_sig = [_bar.brand, _bar.right_edge]
-		_bar.queue_redraw()
+	sync_head()
 	redraw_on(_deco, [phase, step_order.size(), done_steps.size(), mistakes, ride_done, ride.riding()])
 	if _fx and (_fx_on or _fx_wanted()):         # слой рисует только пока есть что (и один раз — стереть)
 		_fx.queue_redraw()

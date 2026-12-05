@@ -8,7 +8,8 @@ extends Control
 ## на свою метку. Свободного нет — где закрыто меньше всего (подпись всё равно сверху и читается целиком). Всегда
 ## целиком в экране и ниже шапки (y ≥ 56). Проверка — selftest --only tips (phone_check.spot_tip_check).
 
-const H := 22.0                  # высота подписи
+const H := 22.0                  # высота подписи — не меньше (крупный текст — выше: tip_h)
+const GAP_Y := 8.0               # от подписи до кружка метки (над и под)
 const TOP := 56.0                # ниже шапки
 const STEP := 8.0                # шаг сдвига по горизонтали
 
@@ -42,6 +43,12 @@ static func label_w(label: String) -> float:
 	return UI.text_width(label, 14) + 16
 
 
+## Высота подписи (05.12, четвёртая внешняя проверка H5): строка кегля 14 с полями 2 сверху и снизу, не меньше H
+## (было ровно 22 — при 150 % строка 25 px резала рамку: выносные буквы на нижней линии).
+static func tip_h() -> float:
+	return maxf(H, UI.line_height(14) + 4.0)
+
+
 ## Подпись метки pid при нынешнем ракурсе и масштабе: {rect, free, how, label}; метки нет — {}.
 func tip_for(pid: String) -> Dictionary:
 	if view == null:
@@ -70,10 +77,11 @@ static func place(c: Vector2, r: float, w: float, obst: Array) -> Dictionary:
 	var best := Rect2()
 	var best_cost := INF
 	var best_how := ""
+	var h := tip_h()
 	for side: int in 2:
-		var y := c.y - r - 30.0 if side == 0 else c.y + r + 8.0
+		var y := c.y - r - GAP_Y - h if side == 0 else c.y + r + GAP_Y     # над: при H = 22 — как было (c.y − r − 30)
 		for dx: float in offs:
-			var rc := Rect2(clampf(x0 + dx, 0.0, UI.W - w), clampf(y, TOP, UI.H - H), w, H)
+			var rc := Rect2(clampf(x0 + dx, 0.0, UI.W - w), clampf(y, TOP, UI.H - h), w, h)
 			var cost := 0.0
 			if rc.intersects(own):
 				cost += rc.intersection(own).get_area() + 1.0

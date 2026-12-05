@@ -37,5 +37,7 @@
   "Поле кода: печатай или вставь, потом кнопка ПРИМЕНИТЬ": "Code field: type or paste, then the APPLY button",
   "Имя: печатай, потом кнопка СКОПИРОВАТЬ ССЫЛКУ": "Name: type it, then the COPY LINK button",
   "Имя: печатай, потом кнопка ПОКАЗАТЬ КОД ЗАДАНИЯ": "Name: type it, then the SHOW ASSIGNMENT CODE button",
-  "Комментарий: печатай текст, потом кнопка ОТПРАВИТЬ": "Comment: type your text, then the SEND button"
+  "Комментарий: печатай текст, потом кнопка ОТПРАВИТЬ": "Comment: type your text, then the SEND button",
+  "У детали с книжкой есть сноска — коснись книжки; все — «СНОСКИ МАНУАЛА» внизу справа.": "A part with a book has a manual note — tap the book; all notes — MANUAL NOTES, bottom right.",
+  "У детали с книжкой есть сноска — кликни книжку; все — «СНОСКИ МАНУАЛА» внизу справа.": "A part with a book has a manual note — click the book; all notes — MANUAL NOTES, bottom right."
 }

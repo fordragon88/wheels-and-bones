@@ -41,9 +41,35 @@ func _prompt_bottom() -> float:
 	return P.position.y + 40 + UI.wrap_lines(Loc.t(spec()["prompt"]), P.size.x - 48, 20).size() * (UI.line_height(20) + 2)
 
 
+## Варианты: карточки 74 через 86 (как game.py). 05.12 (четвёртая внешняя проверка H7): длинный вопрос при крупном
+## тексте опускал их так, что последняя ложилась на «ОТКРЫТЬ МАНУАЛ» / «ПОЗЖЕ» (EN, «лёгкий», 125/150 %,
+## t_pulse6/q_wear: телефон +5 px, компьютер +1 px) — если не помещаются до верха кнопок − 8, зазор 8 и карточки ниже
+## ровно настолько, чтобы поместились (текст варианта — opt_size).
+const OPT_H := 74.0
+const OPT_STEP := 86.0
+const OPT_GAP_MIN := 8.0
+
+
+func buttons_top() -> float:
+	return P.end.y - (64.0 if UI.phone() else 60.0)      # «ОТКРЫТЬ МАНУАЛ» / «ПОЗЖЕ» (_ready)
+
+
 func option_rect(i: int) -> Rect2:
 	var top := maxf(P.position.y + 110, _prompt_bottom() + UI.line_height(15) + 16)
-	return Rect2(P.position.x + 24, top + i * 86, P.size.x - 48, 74)
+	var n: int = maxi(1, (spec()["options"] as Array).size())
+	var h := OPT_H
+	var stp := OPT_STEP
+	var room := buttons_top() - 8 - top
+	if (n - 1) * stp + h > room:
+		h = floorf((room - (n - 1) * OPT_GAP_MIN) / n)
+		stp = h + OPT_GAP_MIN
+	return Rect2(P.position.x + 24, top + i * stp, P.size.x - 48, h)
+
+
+## Кегль текста варианта i: 16, а если в карточку (поля 12 сверху и 4 снизу) не входит — мельче, до 12.
+func opt_size(i: int) -> int:
+	var r := option_rect(i)
+	return UI.fit_wrapped_size(Loc.t(spec()["options"][i][0]), r.size.x - 28, 16, r.size.y - 16, 12)
 
 
 func _ready() -> void:
@@ -116,4 +142,5 @@ func _draw_opt(b: GameButton, _r: Rect2) -> void:
 	var i: int = b.get_meta("i")
 	var r := Rect2(Vector2.ZERO, b.size)
 	UI.draw_round_rect(b, r, UI.PANEL, UI.CYAN if is_viewed() else UI.DIM, 2, 8)
-	UI.draw_wrapped(b, Loc.t(spec()["options"][i][0]), Vector2(14, 12), r.size.x - 28, 16, UI.WHITE if is_viewed() else UI.GREY)
+	UI.draw_wrapped(b, Loc.t(spec()["options"][i][0]), Vector2(14, 12), r.size.x - 28, opt_size(i),
+		UI.WHITE if is_viewed() else UI.GREY)
