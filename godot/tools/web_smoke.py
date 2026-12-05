@@ -5039,6 +5039,7 @@ async def sc_embed(b):
     b2 = await partitioned_chromium(b) if CHROMIUM else (await partitioned_firefox(b) if BROWSER == "firefox" else None)
     try:
         await embed_desktop(b2 or b)
+        await embed_fs169(b2 or b)
         await embed_links(b2 or b)
         await embed_clip(b2 or b, noclip)
         await embed_old(b2 or b)
@@ -5144,8 +5145,9 @@ async def embed_desktop(b):
     if fe == "wnb-wrap":
         ok, _ = await frame_fit(p, "«Play fullscreen» обёртки")
         await p.shot("2_wrap_fullscreen")
-        ex = await p.top.evaluate("getComputedStyle(document.getElementById('wnb-exit')).display")
-        check(ex == "block", f"{p.name}: кнопка обёртки «Exit fullscreen» видна ({ex})")
+        ex = await wrap_exit(p)
+        check(ex["disp"] == "block" and ex["y"] + ex["h"] <= 40,
+              f"{p.name}: кнопка обёртки «Exit fullscreen» сразу после входа видна у верхнего края ({ex})")
         st = await p.state()
         await p.press("Gear", wait=600)                    # игра принимает клики и в развёрнутой обёртке
         st = await p.wait(lambda s: s.get("settings"), "настройки в развёрнутой обёртке", 5)
@@ -5188,6 +5190,109 @@ async def embed_desktop(b):
         check(is_main and link.startswith(main_base), f"{p.name}: сборка для основного сайта — ссылки ведут на {main_base}")
     await p.shot("4_builder_link")
     await close_dialogs(p)
+    p.check_console()
+    await p.ctx.close()
+
+
+WRAP_EXIT_JS = """(() => { const x = document.getElementById('wnb-exit'), r = x.getBoundingClientRect();
+  const fe = document.fullscreenElement || document.webkitFullscreenElement;
+  return {disp: getComputedStyle(x).display, x: r.left, y: r.top, w: r.width, h: r.height, cls: x.className,
+          fs: fe ? fe.id || fe.tagName : '', vw: innerWidth, vh: innerHeight}; })()"""
+HIT_JS = """(pts) => pts.map(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.id || e.tagName : ''; })"""
+
+
+async def wrap_exit(p):
+    """Кнопка «Exit fullscreen» блока: display, место, класс; что развёрнуто."""
+    return await p.top.evaluate(WRAP_EXIT_JS)
+
+
+async def embed_fs169(b):
+    """Находка H1 (05.12): полный экран обёртки на экране 16:9 (1280×720 — рамка во весь экран). Кнопка «Exit
+    fullscreen» блока — у верхнего края по центру, видна 4 с после входа, потом скрыта и мышь не ловит (низ плиток
+    инструментов и ◀ ▶ гаража свободны); указатель у верхней кромки (полоска #wnb-edge) — снова видна, ушёл — скрыта;
+    нажатие выходит из полного экрана; сообщение exitfs из рамки тоже выходит; полоска не закрывает шапку игры."""
+    p = await embed_page(b, "embed_fs169", w=1280, h=720, legacy=SKIP_SEED)
+    await p.boot()
+    await p.into_view()
+    await p.top.mouse.move(5, 5)
+    await p.top.locator("button", has_text="Play fullscreen").click()
+    await p.top.wait_for_timeout(700)
+    ex = await wrap_exit(p)
+    if ex["fs"] != "wnb-wrap":
+        info(f"{p.name}: «Play fullscreen» обёртки без окна браузера не развернул ({ex['fs'] or 'ничего'}) — {BROWSER}; "
+             f"проверка кнопки выхода 16:9 пропущена")
+        await p.ctx.close()
+        return
+    fr = await p.frame_xy()
+    vw, vh = fr[4], fr[5]                     # Firefox без окна разворачивает на свой «экран» 1366×768 — тоже 16:9
+    k = vw / 1280
+    check(abs(fr[0]) < 1 and abs(fr[1]) < 1 and abs(fr[2] - vw) < 1 and abs(fr[3] - vh) < 1 and abs(vh - vw * 9 / 16) < 2,
+          f"{p.name}: рамка на весь экран 16:9 ({fr[0]:.0f},{fr[1]:.0f} {fr[2]:.0f}×{fr[3]:.0f}, окно {vw}×{vh})")
+    cx = ex["x"] + ex["w"] / 2
+    check(ex["disp"] == "block" and ex["w"] > 0 and ex["y"] >= 0 and ex["y"] + ex["h"] <= 40 and abs(cx - vw / 2) < 3,
+          f"{p.name}: сразу после входа кнопка выхода видна, у верхнего края по центру "
+          f"({ex['x']:.0f},{ex['y']:.0f} {ex['w']:.0f}×{ex['h']:.0f}, {ex['disp']})")
+    await p.shot("1_enter")
+    old = (ex["x"] + ex["w"] / 2, ex["y"] + ex["h"] / 2)
+    await p.top.mouse.move(vw / 2, vh / 2)
+    await p.top.wait_for_timeout(5000)
+    ex = await wrap_exit(p)
+    pts = [list(old)] + [[x * k, y * k] for x, y in ((627, 700), (640, 690), (640, 10), (100, 10), (1200, 10))]
+    hit = await p.top.evaluate(HIT_JS, pts)
+    check(ex["disp"] == "none", f"{p.name}: через 5 с кнопка выхода скрыта ({ex['disp']}, y {ex['y']:.0f})")
+    check(all(h == "wnb-frame" for h in hit),
+          f"{p.name}: через 5 с мышь у рамки: бывшее место кнопки, низ плиток (627,700) (640,690), шапка на y=10 "
+          f"(точки игры 1280×720, ×{k:.3f}) → "
+          f"{dict(zip(map(tuple, pts), hit))}")
+    await p.shot("2_after5s")
+    await p.top.mouse.move(vw / 2, 2)
+    await p.top.wait_for_timeout(500)
+    ex = await wrap_exit(p)
+    edge = (await p.top.evaluate(HIT_JS, [[300, 2]]))[0]
+    check(ex["disp"] == "block" and ex["y"] + ex["h"] <= 40,
+          f"{p.name}: указатель у верхней кромки (y=2) — кнопка снова видна ({ex['disp']}, полоска: {edge})")
+    await p.shot("3_edge")
+    await p.top.mouse.move(vw / 2, vh / 2)
+    await p.top.wait_for_timeout(400)
+    ex1 = await wrap_exit(p)
+    await p.top.wait_for_timeout(1100)
+    ex2 = await wrap_exit(p)
+    check(ex1["disp"] == "block" and ex2["disp"] == "none",
+          f"{p.name}: указатель ушёл — кнопка видна ещё ≈0,8 с (через 0,4 с: {ex1['disp']}), через 1,5 с скрыта "
+          f"({ex2['disp']})")
+    # нажатие на кнопку: указатель к верхней кромке → на кнопку → клик
+    await p.top.mouse.move(vw / 2, 2)
+    await p.top.wait_for_timeout(300)
+    ex = await wrap_exit(p)
+    if ex["disp"] == "block":
+        await p.top.mouse.move(ex["x"] + ex["w"] / 2, ex["y"] + ex["h"] / 2)
+        await p.top.wait_for_timeout(1200)
+        held = (await wrap_exit(p))["disp"]
+        await p.top.mouse.click(ex["x"] + ex["w"] / 2, ex["y"] + ex["h"] / 2)
+        await p.top.wait_for_timeout(800)
+        ex = await wrap_exit(p)
+        check(held == "block" and ex["fs"] == "",
+              f"{p.name}: указатель на кнопке — видна ({held}); нажатие выходит из полного экрана "
+              f"(развёрнуто: {ex['fs'] or 'ничего'})")
+    else:
+        check(False, f"{p.name}: кнопку выхода не удалось показать для нажатия ({ex})")
+        await p.top.evaluate("(async () => { try { await (document.exitFullscreen || document.webkitExitFullscreen)"
+                             ".call(document); } catch (e) {} })()")
+        await p.top.wait_for_timeout(800)
+    ex = await wrap_exit(p)
+    hit = await p.top.evaluate(HIT_JS, [[640, 2]])
+    check(ex["disp"] == "none" and "wnb-edge" not in hit,
+          f"{p.name}: вне полного экрана кнопки и полоски нет ({ex['disp']}, у верха рамки: {hit})")
+    # сообщение exitfs из рамки (кнопка выхода самой игры) — выходит из полного экрана обёртки
+    await p.into_view()
+    await p.top.locator("button", has_text="Play fullscreen").click()
+    await p.top.wait_for_timeout(800)
+    fs1 = (await wrap_exit(p))["fs"]
+    await p.pg.evaluate("window.parent.postMessage({wnb: 'exitfs'}, '*')")
+    await p.top.wait_for_timeout(800)
+    fs2 = (await wrap_exit(p))["fs"]
+    check(fs1 == "wnb-wrap" and fs2 == "", f"{p.name}: сообщение exitfs из рамки выходит из полного экрана "
+                                          f"({fs1 or 'ничего'} → {fs2 or 'ничего'})")
     p.check_console()
     await p.ctx.close()
 
