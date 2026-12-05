@@ -2302,7 +2302,8 @@ func _step_back_msgs(scr: Node) -> Array:
 func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: PackedStringArray, bad: PackedStringArray,
 		_cover: Dictionary, msgs: Array = []) -> void:
 	# шапка экрана задания (Toast.zone_layout, 30.11): 0 — сообщения в обычном виде (ошибки — при видимой «Я НЕ
-	# СОГЛАСЕН»), 2 — все при видимой «Я НЕ СОГЛАСЕН» (худший случай). Шаги а–д, настоящий px, что закрывает название.
+	# СОГЛАСЕН»), 2 — все при видимой «Я НЕ СОГЛАСЕН» (худший случай). Шаги а–д, настоящий px, что закрывает название;
+	# 05.12: в зоне (а/б) — по центру экрана («mid») или сдвинута к центру до края зоны («shift»).
 	var bar: TopBar = scr._bar
 	var pre := Loc.t("Шаг выполнен. ")
 	var back := _step_back_msgs(scr) if msgs.is_empty() else []      # msgs — Гильдия (tech_messages, G5)
@@ -2311,7 +2312,7 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 		var tkey: String = key if mode == 0 else key + " +спор"
 		if not toast.has(tkey):
 			toast[tkey] = {"n": 0, "а": 0, "б": 0, "в": 0, "г": 0, "д": 0, "е": 0, "px": [], "small": 0, "over13": 0,
-				"w": [], "cat": {}, "pok": 0, "dpx": []}
+				"w": [], "cat": {}, "pok": 0, "dpx": [], "mid": 0, "shift": 0}
 		var tk: Dictionary = toast[tkey]
 		for err: bool in [false, true]:
 			if mode == 2 and not err:
@@ -2367,6 +2368,23 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 				if step == "е":                            # 30.11 (R3/R13): не вошло и при 11 px — обрезано «…»
 					bad.append("%s%s: сообщение «%s» (%s) обрезано «…» (шаг е, %d px)" % [tag, " +спор" if mode == 2 else "",
 						msg.left(40), m[0], px])
+				if not bool(lay[4]):                       # 05.12 (владелец): в зоне (а/б) — по центру экрана, иначе
+					var zx0: float = zn[0]                 # ближе к центру внутри зоны (упёрта в край со стороны сдвига)
+					var zx1: float = zn[1]
+					var cx := floorf(UI.W / 2.0 - r.size.x / 2.0)    # где встала бы по центру
+					var inside := r.position.x >= zx0 - 1 and r.end.x <= zx1 + 1
+					var mid := absf(r.get_center().x - UI.W / 2.0) <= 1.0
+					var pin := (cx < zx0 and absf(r.position.x - zx0) <= 1.0) or (cx + r.size.x > zx1
+						and absf(r.end.x - zx1) <= 1.0)
+					if inside and mid:
+						tk["mid"] = int(tk["mid"]) + 1
+					elif inside and pin:
+						tk["shift"] = int(tk["shift"]) + 1
+						if cx < zx0:                           # сдвинута вправо — упёрта в левый край зоны (x0)
+							tk["shift_x0"] = int(tk.get("shift_x0", 0)) + 1
+					else:
+						bad.append("%s%s: сообщение «%s» %s в зоне [%d, %d] не по центру экрана (%d) и не у края со стороны сдвига" % [
+							tag, " +спор" if mode == 2 else "", msg.left(30), _fmt_r(r), zx0, zx1, UI.W / 2])
 				if r.end.y > 54.5 or (lay[2] as PackedStringArray).size() > 2:   # 30.11: никогда не ниже шапки
 					bad.append("%s: сообщение «%s» %s ниже шапки (%d строк)" % [tag, msg.left(30), _fmt_r(r),
 						(lay[2] as PackedStringArray).size()])
