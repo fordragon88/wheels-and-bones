@@ -5207,10 +5207,21 @@ async def wrap_exit(p):
 
 
 async def embed_fs169(b):
-    """Находка H1 (05.12): полный экран обёртки на экране 16:9 (1280×720 — рамка во весь экран). Кнопка «Exit
-    fullscreen» блока — у верхнего края по центру, видна 4 с после входа, потом скрыта и мышь не ловит (низ плиток
-    инструментов и ◀ ▶ гаража свободны); указатель у верхней кромки (полоска #wnb-edge) — снова видна, ушёл — скрыта;
-    нажатие выходит из полного экрана; сообщение exitfs из рамки тоже выходит; полоска не закрывает шапку игры."""
+    """Находка H1 (05.12): полный экран обёртки на экране 16:9 (1280×720 — рамка во весь экран). Кнопка выхода блока —
+    у верхнего края по центру: 4 с после входа — целиком («✖ Exit fullscreen (Esc)», класс wnb-show), потом — только
+    маленький крестик (владелец 05.12: «крестик, чтобы был просто наверху»; не выше 16 px — низ плиток инструментов,
+    ◀ ▶ гаража и шапка игры свободны); указатель у верхней кромки (полоска #wnb-edge) или на крестике — снова
+    целиком, ушёл — крестик; нажатие (и на крестик) выходит из полного экрана; сообщение exitfs из рамки — тоже.
+    Блок должен пережить WordPress (05.12: он завернул рамку в <p> из-за <div> внутри обёртки и переписал «&&» в
+    скрипте со знаками < >): внутри #wnb-wrap нет блочных тегов, в скриптах нет «<», «>» и переводов строк."""
+    blk = open(EMBED_NEW, encoding="utf-8").read()
+    wi = blk.find('<div id="wnb-wrap"')
+    wrap_html = blk[wi + 5:blk.find("</div></div>", wi)]
+    bad_tags = re.findall(r"<(div|p|ul|ol|h\d|table|section|form|br)\b", wrap_html)
+    bad_js = [i for i, s in enumerate(re.findall(r"<script>(.*?)</script>", blk, re.S)) if "<" in s or ">" in s or "\n" in s]
+    check(wi > 0 and not bad_tags and not bad_js,
+          f"embed_fs169: блок переживёт WordPress — внутри #wnb-wrap нет блочных тегов ({bad_tags}), в скриптах нет "
+          f"«<», «>» и переводов строк (скрипты с ними: {bad_js})")
     p = await embed_page(b, "embed_fs169", w=1280, h=720, legacy=SKIP_SEED)
     await p.boot()
     await p.into_view()
@@ -5229,53 +5240,55 @@ async def embed_fs169(b):
     check(abs(fr[0]) < 1 and abs(fr[1]) < 1 and abs(fr[2] - vw) < 1 and abs(fr[3] - vh) < 1 and abs(vh - vw * 9 / 16) < 2,
           f"{p.name}: рамка на весь экран 16:9 ({fr[0]:.0f},{fr[1]:.0f} {fr[2]:.0f}×{fr[3]:.0f}, окно {vw}×{vh})")
     cx = ex["x"] + ex["w"] / 2
-    check(ex["disp"] == "block" and ex["w"] > 0 and ex["y"] >= 0 and ex["y"] + ex["h"] <= 40 and abs(cx - vw / 2) < 3,
-          f"{p.name}: сразу после входа кнопка выхода видна, у верхнего края по центру "
-          f"({ex['x']:.0f},{ex['y']:.0f} {ex['w']:.0f}×{ex['h']:.0f}, {ex['disp']})")
+    check(ex["disp"] == "block" and ex["cls"] == "wnb-show" and ex["w"] > 120 and ex["y"] >= 0
+          and ex["y"] + ex["h"] <= 40 and abs(cx - vw / 2) < 3,
+          f"{p.name}: сразу после входа кнопка выхода видна целиком, у верхнего края по центру "
+          f"({ex['x']:.0f},{ex['y']:.0f} {ex['w']:.0f}×{ex['h']:.0f}, {ex['disp']}, «{ex['cls']}»)")
     await p.shot("1_enter")
     old = (ex["x"] + ex["w"] / 2, ex["y"] + ex["h"] / 2)
     await p.top.mouse.move(vw / 2, vh / 2)
     await p.top.wait_for_timeout(5000)
     ex = await wrap_exit(p)
-    pts = [list(old)] + [[x * k, y * k] for x, y in ((627, 700), (640, 690), (640, 10), (100, 10), (1200, 10))]
+    pts = [[x * k, y * k] for x, y in ((627, 700), (640, 690), (640, 24), (560, 10), (720, 10), (100, 10), (1200, 10))]
     hit = await p.top.evaluate(HIT_JS, pts)
-    check(ex["disp"] == "none", f"{p.name}: через 5 с кнопка выхода скрыта ({ex['disp']}, y {ex['y']:.0f})")
+    cx = ex["x"] + ex["w"] / 2
+    check(ex["disp"] == "block" and ex["cls"] == "" and 0 < ex["w"] <= 60 and ex["y"] >= 0 and ex["y"] + ex["h"] <= 16
+          and abs(cx - vw / 2) < 3,
+          f"{p.name}: через 5 с от кнопки выхода остался маленький крестик у верхнего края по центру "
+          f"({ex['x']:.0f},{ex['y']:.0f} {ex['w']:.0f}×{ex['h']:.0f}, {ex['disp']}, «{ex['cls']}»)")
     check(all(h == "wnb-frame" for h in hit),
-          f"{p.name}: через 5 с мышь у рамки: бывшее место кнопки, низ плиток (627,700) (640,690), шапка на y=10 "
+          f"{p.name}: через 5 с мышь у рамки: низ плиток (627,700) (640,690), под крестиком (640,24), шапка на y=10 "
           f"(точки игры 1280×720, ×{k:.3f}) → "
           f"{dict(zip(map(tuple, pts), hit))}")
     await p.shot("2_after5s")
-    await p.top.mouse.move(vw / 2, 2)
+    await p.top.mouse.move(300 * k, 2)
     await p.top.wait_for_timeout(500)
     ex = await wrap_exit(p)
-    edge = (await p.top.evaluate(HIT_JS, [[300, 2]]))[0]
-    check(ex["disp"] == "block" and ex["y"] + ex["h"] <= 40,
-          f"{p.name}: указатель у верхней кромки (y=2) — кнопка снова видна ({ex['disp']}, полоска: {edge})")
+    edge = (await p.top.evaluate(HIT_JS, [[300 * k, 2]]))[0]
+    check(ex["disp"] == "block" and ex["cls"] == "wnb-show" and ex["w"] > 120 and ex["y"] + ex["h"] <= 40
+          and edge == "wnb-edge",
+          f"{p.name}: указатель у верхней кромки (y=2) — кнопка снова целиком ({ex['w']:.0f}×{ex['h']:.0f}, "
+          f"«{ex['cls']}», полоска: {edge})")
     await p.shot("3_edge")
     await p.top.mouse.move(vw / 2, vh / 2)
     await p.top.wait_for_timeout(400)
     ex1 = await wrap_exit(p)
     await p.top.wait_for_timeout(1100)
     ex2 = await wrap_exit(p)
-    check(ex1["disp"] == "block" and ex2["disp"] == "none",
-          f"{p.name}: указатель ушёл — кнопка видна ещё ≈0,8 с (через 0,4 с: {ex1['disp']}), через 1,5 с скрыта "
-          f"({ex2['disp']})")
-    # нажатие на кнопку: указатель к верхней кромке → на кнопку → клик
-    await p.top.mouse.move(vw / 2, 2)
-    await p.top.wait_for_timeout(300)
+    check(ex1["cls"] == "wnb-show" and ex2["cls"] == "" and ex2["disp"] == "block" and ex2["w"] <= 60,
+          f"{p.name}: указатель ушёл — кнопка целиком ещё ≈0,8 с (через 0,4 с: «{ex1['cls']}»), через 1,5 с — снова "
+          f"крестик («{ex2['cls']}», {ex2['w']:.0f}×{ex2['h']:.0f})")
+    # указатель на крестик: раскрывается и держится; нажатие выходит из полного экрана
+    await p.top.mouse.move(ex2["x"] + ex2["w"] / 2, ex2["y"] + ex2["h"] / 2)
+    await p.top.wait_for_timeout(1200)
+    held = await wrap_exit(p)
+    await p.top.mouse.click(held["x"] + held["w"] / 2, held["y"] + held["h"] / 2)
+    await p.top.wait_for_timeout(800)
     ex = await wrap_exit(p)
-    if ex["disp"] == "block":
-        await p.top.mouse.move(ex["x"] + ex["w"] / 2, ex["y"] + ex["h"] / 2)
-        await p.top.wait_for_timeout(1200)
-        held = (await wrap_exit(p))["disp"]
-        await p.top.mouse.click(ex["x"] + ex["w"] / 2, ex["y"] + ex["h"] / 2)
-        await p.top.wait_for_timeout(800)
-        ex = await wrap_exit(p)
-        check(held == "block" and ex["fs"] == "",
-              f"{p.name}: указатель на кнопке — видна ({held}); нажатие выходит из полного экрана "
-              f"(развёрнуто: {ex['fs'] or 'ничего'})")
-    else:
-        check(False, f"{p.name}: кнопку выхода не удалось показать для нажатия ({ex})")
+    check(held["cls"] == "wnb-show" and held["w"] > 120 and ex["fs"] == "",
+          f"{p.name}: указатель на крестике — кнопка целиком («{held['cls']}», {held['w']:.0f} px) и держится; "
+          f"нажатие выходит из полного экрана (развёрнуто: {ex['fs'] or 'ничего'})")
+    if ex["fs"]:
         await p.top.evaluate("(async () => { try { await (document.exitFullscreen || document.webkitExitFullscreen)"
                              ".call(document); } catch (e) {} })()")
         await p.top.wait_for_timeout(800)
@@ -5293,6 +5306,18 @@ async def embed_fs169(b):
     fs2 = (await wrap_exit(p))["fs"]
     check(fs1 == "wnb-wrap" and fs2 == "", f"{p.name}: сообщение exitfs из рамки выходит из полного экрана "
                                           f"({fs1 or 'ничего'} → {fs2 or 'ничего'})")
+    # нажатие прямо по маленькому крестику (без наведения заранее — как касание на планшете) тоже выходит
+    await p.top.mouse.move(vw / 2, vh / 2)
+    await p.top.locator("button", has_text="Play fullscreen").click()
+    await p.top.mouse.move(vw / 2, vh / 2)
+    await p.top.wait_for_timeout(4800)
+    ex = await wrap_exit(p)
+    await p.top.mouse.click(ex["x"] + ex["w"] / 2, ex["y"] + ex["h"] / 2)
+    await p.top.wait_for_timeout(800)
+    fs3 = (await wrap_exit(p))["fs"]
+    check(ex["fs"] == "wnb-wrap" and ex["cls"] == "" and fs3 == "",
+          f"{p.name}: нажатие прямо по маленькому крестику («{ex['cls']}», {ex['w']:.0f}×{ex['h']:.0f}) выходит из "
+          f"полного экрана ({ex['fs'] or 'ничего'} → {fs3 or 'ничего'})")
     p.check_console()
     await p.ctx.close()
 
