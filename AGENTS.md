@@ -754,12 +754,55 @@ python i18n_work/build_lang.py       # перевод полон
 ## Журнал изменений
 Формат: `ГГГГ-ММ-ДД — агент/модель — что сделано (файлы)`. Новые записи — **сверху**.
 
+- 2026-12-06 (ночь) — Claude (Fable 5.2), ветка `godot-port` — **находки ChatGPT C1–C5 починены (95838c0), проверки
+  поправлены (3382a9c), репетиция на тестовом адресе обновлена; на основном сайте — прежняя сборка (99c3ca3, код
+  9b626af), выпуск ждёт команды владельца**. Владелец: «Да, чинить все». Код игры писал подагент (Opus), я читал diff
+  и гонял проверки; две правки в `web_smoke.py` (ниже) — мои.
+  - **C1** (`autoload/save_game.gd`): новое поле сохранения `assign_old` (до `ASSIGN_KEEP = 8` прежних заданий с
+    результатами, по id; только Godot-версия, в коды переноса и в копию прогресса не попадает). `merge_saves` =
+    прежняя логика (`_merge_core`) + `_keep_assigns`: задание с результатами, вытесненное другой вкладкой, не
+    теряется, а уходит в `assign_old`; `start_assignment` возвращает прежнее задание с места, если ту же ссылку
+    открыли снова. **Изменение поведения:** в одной вкладке «ссылка A → B → A» теперь продолжает A с места (в
+    `game.py` — заново); совпадает с обещанием в игре («та же ссылка вернёт его с места»). Владельцу сказано.
+  - **C2** (`save_game.gd` `restore_backup() -> int`: `RESTORE_OK / RESTORE_BAD / RESTORE_SAVE_FAIL`): копия
+    удаляется только после удавшейся записи; при отказе записи память откатывается, игрок видит новый текст
+    (`ui/settings_dialog.gd` `RESTORE_SAVE_FAIL_MSG`): «Прогресс не сохранился — ничего не изменилось. Копия прежнего
+    прогресса на месте, попробуй ещё раз.» / EN «Your progress could not be saved — nothing has changed. The backup
+    of your previous progress is still there; please try again.» — **текст ждёт утверждения владельца**. Тестовый флаг
+    `SaveGame.fail_save_test`.
+  - **C3** (`web/shell.html`): `bump()` пишет счётчик автоповторов в `sessionStorage` и читает обратно; не записался —
+    автоповтора нет, сразу сообщение и кнопка «Обновить страницу» (раньше — перезагрузка без конца: 4763 загрузки
+    страницы за минуту в проверке до правки).
+  - **C4, C5** (`web/wordpress_embed_godot.html`, 13 396 знаков; `WORDPRESS_CHANGES.md` пп. 12, 13): ссылкам «open
+    the game on its own page» и «its own page» дан `class="wnb-own"`, скрипт проброса параметров дописывает к ним те
+    же `load/jobs/seat/from/title`, что и рамке; под «Play fullscreen» — `<span id="wnb-fs-msg" role="status">` с
+    подсказкой при отказе браузера: «Your browser blocked full screen. Open the game on its own page instead.»
+    (**текст ждёт утверждения владельца**). **Блок на настоящей странице WordPress — прежний (5053e95); новый
+    владелец ещё не вставлял**; тестовая копия с адресом репетиции —
+    `tools\wordpress_test\wordpress_embed_TEST.html` (не в git), прежний рабочий — `wordpress_embed_PREVIOUS_working.html`.
+  - Новые проверки: `tests/review_1206_check.gd` (`--only review-1206`, входит в полную), `web_smoke.py`: `tabs`
+    часть 5, `loader` часть 4 (`loader_nosession`), `embed_own`, `embed_fsdeny`.
+  - Полная цепочка на 95838c0: самопроверка Godot OK (27/27 вариантов), `check_share` 0 расхождений, `save_fixtures`
+    225 полей / 0, pygame `--selftest` OK; Chromium 465 ok / 1 FAIL, Firefox 166 ok / 1 FAIL, WebKit 163 ok / 0 FAIL.
+    **Оба отказа — гонки в самих проверках, не в игре**: (1) `loader` часть 1 — опрос состояния попал на момент
+    перезагрузки страницы после «Обновить» («Execution context was destroyed»); (2) `embed_own` в Firefox —
+    «pageerror: Error in input stream» при уходе со страницы посреди загрузки движка (то же, что в `sc_store`
+    30.11). Правка 3382a9c: в части 1 опрос с пропуском сбоя (как в частях 2–4); в `embed_own` эта ошибка Firefox
+    отфильтрована. Повтор: Chromium `loader` 5 ok / 0 FAIL дважды, Firefox `loader,embed` 69 ok / 0 FAIL.
+  - Репетиция (код 3382a9c): `release_web.py check` 21 ok / 0 FAIL, `rehearse` 23 ok / 0 FAIL (живой smoke Godot
+    234 / 0, pygame 77 / 0); `web_deploy_test` a766d61, `wnb-e9f1ceec4b.pck`,
+    https://fordragon88.github.io/wheels-and-bones-test/rehearsal/.
+  - Известные ограничения починки: предел 8 прежних заданий; при откате сайта на старую сборку с открытой новой
+    вкладкой `assign_old` не объединяется; чтец экрана может не прочесть подсказку C5; старый Safari без Promise её
+    не покажет; отказ квоты `localStorage` для C2 вживую в браузере не воспроизводился (только тестовым флагом).
+  - Не проверено вживую: настоящий телефон/планшет, Safari, NVDA, геймпад; новый блок на настоящем WordPress.
+  - В прошлой записи исправлены два пути к отчёту ChatGPT, испорченные при вставке.
 - 2026-12-06 — Claude (Fable 5.2), ветка `godot-port` — **внешняя проверка другой моделью: ChatGPT (Codex CLI,
   gpt-6.2-astra, усилие medium) — 5 находок C1–C5, все подтверждены мной по коду; ничего не чинилось, ждёт решения
   владельца**. Владелец: «отправь чату GPT, чтобы он сделал аудит через кодекс, модель Astra, не очень большой effort».
-  - Задание `D:\wheels_and_bones	ools\external_review\prompt_2026-12-06_chatgpt.md` (код ad2a8c6 = сайт; раздел А —
+  - Задание `D:\wheels_and_bones\tools\external_review\prompt_2026-12-06_chatgpt.md` (код ad2a8c6 = сайт; раздел А —
     правки 08dc3e1..HEAD, раздел Б — свободный поиск, 3–4 направления на выбор), отчёт
-    `…6-12-06_chatgpteport.md`, доказательства `…\evidence\`. Запуск: `codex exec --skip-git-repo-check -m
+    `…\2026-12-06_chatgpt\report.md`, доказательства `…\evidence\`. Запуск: `codex exec --skip-git-repo-check -m
     gpt-6.2-astra -c model_reasoning_effort=medium -s workspace-write -C <папка отчёта> -o reply.txt "…" < /dev/null`,
     рядом сторож звука; 7,5 минуты, ≈82 тыс. токенов, в лимит не упёрся. Проект, сайт и ветки не тронуты (проверено).
   - **C1** (`autoload/save_game.gd` `merge_saves`, строки 273–285): две вкладки с РАЗНЫМИ ссылками-заданиями —
@@ -1909,7 +1952,7 @@ python i18n_work/build_lang.py       # перевод полон
   коммит eefd5b5; сборка из 5e4206a: `python godot/tools/build_web.py`, папка `godot/build/web` целиком, 124 МБ с кадрами).
   Pages отдаёт .wasm и .pck сжатыми (10,2 и 8,9 МБ). `WNB_URL=<адрес> python godot/tools/web_smoke.py --no-build --only
   boot,play,guild,perf` по живому адресу — 25 ok, 0 FAIL (локально полный прогон — 60 ok). Шаблоны экспорта: tpz в
-  `D:\Godot	emplates_dl\`, установлены только web_*. Pygame-тест в корне того же адреса не тронут (его выкладка
+  `D:\Godot\templates_dl\`, установлены только web_*. Pygame-тест в корне того же адреса не тронут (его выкладка
   подпапку `godot/` не стирает). Не проверено: настоящий телефон (замер владельца, `?fps=1`), звук на слух, iOS/Safari.
 - 2026-11-19 — Claude (Fable 5.2), ветка `godot-port` — **Godot: экспорт в браузер (шаг 5)**. Пресет
   `godot/export_presets.cfg` «Web» (однопоточный, Compatibility, своя страница `godot/web/shell.html`); сборка
@@ -3163,7 +3206,7 @@ python i18n_work/build_lang.py       # перевод полон
   рвало спинку — поэтому кадры только с оригинала) — `tripo_label.py m3 --dir art_tests/gen3d` → assets/models/chair_m3_ai*.json
   (детали и кружки). Рисунок chair_m3.png — кадр 0 (`art_from_turntable.py joystick`). Прежняя M3 — art_tests/tripo/bak_before_meshy/.
   Референсы для Meshy — `art_tests/meshy_prep.py` (6 колясок, фото производителей/дилеров, не в git), `meshy_fetch.py`.
-  Также пробовали локально Pixal3D / TRELLIS.2 (G:\models	rellis2, MIT) и Hunyuan3D 2.1 — Meshy по 4 фото лучше
+  Также пробовали локально Pixal3D / TRELLIS.2 (G:\models\trellis2, MIT) и Hunyuan3D 2.1 — Meshy по 4 фото лучше
   (art_tests/gen3d/*_preview.png, gen3d_preview.py / gen3d_colorize.py / gen3d_edit.py).
   (art_tests/*, assets/models/chair_m3_ai*.json, assets/turntable/chair_m3_*, assets/chair_m3.png, meshy_models/README.md)
 
