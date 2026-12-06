@@ -2301,7 +2301,17 @@ async def sc_loader(b):
     hang["on"] = False
     n_index = hang["index"]
     await p.pg.click("#wnb-reload")
-    st = await p.wait(lambda s: s.get("screen") == "title", "титул после «Обновить»", 90)
+    # страница в этот момент перезагружается: опрос состояния может попасть на смену документа («Execution context
+    # was destroyed», 06.12) — такой опрос пропускаем, как в частях 2–4
+    st, t0 = {}, time.time()
+    while time.time() - t0 < 90:
+        try:
+            st = await p.state()
+        except Exception:
+            st = {}
+        if st.get("screen") == "title":
+            break
+        await p.pg.wait_for_timeout(150)
     check(st.get("screen") == "title" and hang["index"] > n_index,
           f"loader: кнопка «Обновить страницу» перезагрузила страницу (index.html запрошен заново), игра запустилась")
     await p.ctx.close()
@@ -5525,6 +5535,10 @@ async def embed_own(b):
     await p.top.goto(WRAP)
     r = await p.top.evaluate(OWN_JS)
     check(r["own"] == [GAME_MAIN] * 3, f"{p.name}: без параметров страницы ссылки — постоянный адрес {r['own']}")
+    # три перехода подряд, игру в рамке не ждём (проверяются только ссылки): уход со страницы посреди загрузки движка
+    # Firefox показывает как «pageerror: Error in input stream» (отказ потока загрузчика Godot, см. sc_store 30.11) —
+    # к ссылкам не относится
+    p.errors = [e for e in p.errors if "Error in input stream" not in e]
     p.check_console()
     await p.ctx.close()
 
