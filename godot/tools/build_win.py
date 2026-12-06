@@ -2,6 +2,7 @@
 
     python godot/tools/build_win.py            # → godot/build/win/WheelsAndBones.exe (+ WheelsAndBones.console.exe)
     python godot/tools/build_win.py --check    # после сборки: запуск exe без звука, снимки экранов, сверка с проектом
+    python godot/tools/build_win.py --check --all   # то же по всем экранам tests/shots.gd (≈90, минут 10)
 
 Что делает:
   1. копирует проект в godot/build/win_stage/ (код, content целиком: картинки без ужатия, музыка и кадры — в пакете;
@@ -14,7 +15,7 @@ Godot_v4.7.2-stable_export_templates.tpz, D:/Godot/templates_dl/, контрол
 сохранения игрока не читаются и не пишутся), снимает экраны `--shots` в build/win/tests/shots/ и выходит; те же
 снимки снимаются из проекта (godot/tests/shots/) и сравниваются по пикселям.
 
-Ничего никуда не выкладывает. Значка у exe пока нет (application/modify_resources=false), подписи тоже.
+Ничего никуда не выкладывает. Значок exe — assets/icon.ico; цифровой подписи нет.
 """
 import os
 import shutil
@@ -52,6 +53,9 @@ def stage():
             shutil.copy2(s, d)
     for d in CODE_DIRS:
         bw.mirror(os.path.join(GODOT, d), os.path.join(STAGE, d))
+    ico = os.path.join(bw.ROOT, "assets", "icon.ico")    # значок exe — тот же, что у pygame-программы
+    if not bw.same(ico, os.path.join(STAGE, "icon.ico")):
+        shutil.copy2(ico, os.path.join(STAGE, "icon.ico"))
     # content/frames в проекте помечена .gdignore (редактор не импортирует 2,5 тыс. кадров) — но такую папку экспорт
     # не обходит, и кадры в пакет не попадают. В копии пометки нет, а у каждого кадра — «.import» с importer="keep":
     # Godot его не перекодирует и кладёт в пакет как есть (игра читает кадры сама: FileAccess → load_webp_from_buffer)
@@ -85,6 +89,14 @@ def export():
         log(f"   {fn:32} {os.path.getsize(os.path.join(OUT, fn)) / 1e6:8.1f} МБ")
 
 
+def all_shots():
+    """Все имена снимков — const ALL из tests/shots.gd."""
+    import re
+    src = open(os.path.join(GODOT, "tests", "shots.gd"), encoding="utf-8").read()
+    m = re.search(r"const ALL := \[(.*?)\]", src, re.S)
+    return re.findall(r'"([^"]+)"', m.group(1))
+
+
 def run_shots(cmd, cwd, out_dir, what):
     for fn in SHOTS:
         p = os.path.join(out_dir, fn + ".png")
@@ -92,7 +104,7 @@ def run_shots(cmd, cwd, out_dir, what):
             os.remove(p)
     t0 = time.time()
     r = subprocess.run(cmd + ["--audio-driver", "Dummy", "--", "--test", "--shots"] + SHOTS, cwd=cwd,
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=2400)
     got = [fn for fn in SHOTS if os.path.exists(os.path.join(out_dir, fn + ".png"))]
     log(f"   {what}: {time.time() - t0:.1f} с, код {r.returncode}, снимков {len(got)} из {len(SHOTS)}")
     out = (r.stdout or "") + (r.stderr or "")
@@ -104,6 +116,9 @@ def run_shots(cmd, cwd, out_dir, what):
 
 def check():
     from PIL import Image, ImageChops
+    global SHOTS
+    if "--all" in sys.argv:                              # все экраны (≈90), минут 10
+        SHOTS = all_shots()
     if not os.path.exists(EXE):
         raise SystemExit("нет " + EXE + " — сначала сборка")
     console = EXE[:-4] + ".console.exe"
