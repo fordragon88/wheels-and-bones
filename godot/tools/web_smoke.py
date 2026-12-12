@@ -735,6 +735,93 @@ async def sc_nostore(b):
     await q.ctx.close()
 
 
+ASSIGN_WORDS = ("in one sitting", "за один раз")
+CODE_WORDS = ("copy your code", "скопируй код")
+QUOTA_JS = """(() => { const orig = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+        if (String(k).indexOf('wnb-godot:save') === 0) throw new DOMException('quota', 'QuotaExceededError');
+        return orig.apply(this, arguments); };
+    return true; })()"""
+
+
+async def sc_nostore2(b):
+    """Внешние проверки 12.12 (X8, J3, X2) — в настоящем браузере.
+    1) Ссылка учителя при закрытом хранилище: ученик жмёт на карточку сразу, пока горит «Задание от …», — при входе в
+       ремонт показано предупреждение ДЛЯ ЗАДАНИЯ («пройди за один раз»; совет «скопируй код» заданию не помогает),
+       один раз за запуск; задание проходится.
+    2) Новичок не пропускает обучение (титул → вступление → обучающий ремонт, мимо мастерской): обычное
+       предупреждение при входе в ремонт.
+    3) Хранилище работало, а потом запись стала отказывать (место кончилось): признак wnbState.volatile появляется,
+       в мастерской — предупреждение (раньше отказ был молчаливым)."""
+    allow = ["SecurityError", "insecure", "IndexedDB", "не записан", "at: push_warning", "denied", "QuotaExceeded",
+             "quota"]
+    p = await new_page(b, "nostore_assign")
+    await p.ctx.add_init_script(NOSTORE_JS)
+    p.allow += allow
+    await p.boot("&jobs=flat,caster&from=" + urllib.parse.quote("Анна"))
+    await p.wait(lambda s: bool(s.get("assign")), "задание из ссылки", 20)
+    await title_ready(p)
+    await p.press("Start", wait=300)
+    await p.wait(lambda s: s.get("screen") == "hub", "мастерская задания", 15)
+    await p.press("Card_flat", wait=200)                    # сразу, пока горит «Задание от Анна…»
+    await p.wait(lambda s: s.get("screen") == "job", "ремонт из задания", 15)
+    seen = await _toasts(p, 3.0)
+    warn = [t for t in seen if any(w in t for w in ASSIGN_WORDS)]
+    wrong = [t for t in seen if any(w in t for w in CODE_WORDS)]
+    check(len(warn) == 1 and not wrong,
+          f"{p.name}: вход в ремонт сразу после «Начать» — предупреждение для задания («за один раз»), без совета "
+          f"«скопируй код»: {[t[:70] for t in (warn or seen)]}, лишних {len(wrong)}")
+    await p.shot("1_job_warning")
+    st = await follow_hints(p, lambda s: s.get("phase") == "test", 240)
+    await p.press("TestDrive")
+    await p.wait(lambda s: s.get("ride_done"), "проезд закончился", 40)
+    await p.press("TestDrive", wait=50)
+    await p.wait(lambda s: s.get("screen") == "result", "итог", 15)
+    await p.press("ToHub", wait=1200)
+    st = await p.wait(lambda s: s.get("screen") == "hub", "в мастерскую", 15)
+    again = [t for t in await _toasts(p, 8.0) if any(w in t for w in ASSIGN_WORDS + VOLATILE_WORDS)]
+    check("flat" in st.get("assign_done", []) and not again,
+          f"{p.name}: пункт задания пройден ({st.get('assign_done')}), второй раз предупреждение не показано ({again})")
+    p.check_console()
+    await p.ctx.close()
+
+    q = await new_page(b, "nostore_tutorial")
+    await q.ctx.add_init_script(NOSTORE_JS)
+    q.allow += allow
+    await q.boot()
+    await title_ready(q)
+    await q.press("Start", wait=800)
+    await q.wait(lambda s: s.get("screen") == "intro", "вступление", 15)
+    await follow_hints(q, lambda s: s.get("screen") == "job", 60)
+    seen = await _toasts(q, 3.0)
+    warn = [t for t in seen if any(w in t for w in VOLATILE_WORDS)]
+    check(len(warn) == 1 and any(w in warn[0] for w in CODE_WORDS),
+          f"{q.name}: обучение без мастерской — предупреждение при входе в первый ремонт: {[t[:70] for t in (warn or seen)]}")
+    await q.shot("1_tutorial_warning")
+    q.check_console()
+    await q.ctx.close()
+
+    r = await new_page(b, "storefail", legacy=SKIP_SEED)
+    r.allow += allow
+    await r.boot()
+    await title_ready(r)
+    st0 = await r.state()
+    await r.press("Start", wait=1200)
+    await r.wait(lambda s: s.get("screen") == "hub", "мастерская", 15)
+    early = [t for t in await _toasts(r, 2.0) if any(w in t for w in VOLATILE_WORDS)]
+    ok = await r.pg.evaluate(QUOTA_JS)                      # с этого момента запись сохранения отказывает
+    st = await job_to_hub(r, "flat")                        # итог ремонта не записался
+    seen = await _toasts(r, 12.0)
+    warn = [t for t in seen if any(w in t for w in VOLATILE_WORDS)]
+    st = await r.state()
+    check(ok and st0.get("volatile") is False and not early and st.get("volatile") is True and len(warn) == 1,
+          f"{r.name}: запись стала отказывать после запуска — признак «не сохранится» {st0.get('volatile')} → "
+          f"{st.get('volatile')}, предупреждение в мастерской: {[t[:70] for t in (warn or seen)]} (до отказа: {early})")
+    await r.shot("1_hub_after_fail")
+    r.check_console()
+    await r.ctx.close()
+
+
 async def sc_gllost(b):
     """Аудит 12.12 (W3): браузер отнял графику (webglcontextlost). Раньше — английский alert движка и чёрный холст.
     Теперь: alert нет, поверх холста окно с сообщением и кнопкой «Обновить страницу» (в фокусе), текст — и в живой
@@ -5936,7 +6023,7 @@ SCENARIOS = {"boot": sc_boot, "play": sc_play, "links": sc_links, "migrate": sc_
              "prof": sc_prof, "screens": sc_screens, "tabs": sc_tabs, "store": sc_store, "loader": sc_loader,
              "netfail": sc_netfail, "fsexit": sc_fsexit, "res": sc_resparam, "zoom": sc_zoom, "assign": sc_assign,
              "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "headmsg": sc_headmsg, "barty": sc_barty, "fixshots": sc_fixshots, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
-             "embed": sc_embed, "counter": sc_counter, "nostore": sc_nostore, "gllost": sc_gllost}
+             "embed": sc_embed, "counter": sc_counter, "nostore": sc_nostore, "nostore2": sc_nostore2, "gllost": sc_gllost}
 TIMEOUT ={"screens": 5400, "phonetext": 7200, "embed": 1800,            # все экраны × 4 прохода — долго
            # a11y — 7 загрузок игры подряд (calm, kb_order, 4 × calm_*, перезагрузка): под нагрузкой (Firefox, 29.11)
            # не уложились в 600 с (TimeoutError на calm_unset); проверки те же, ждём дольше
