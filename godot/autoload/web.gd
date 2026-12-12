@@ -370,6 +370,7 @@ func state() -> Dictionary:
 		"lang": Loc.code, "calm": Settings.calm(), "sound": Settings.vol.get("on", true),
 		"done": SaveGame.done.keys(), "assign": SaveGame.assign.get("id", "") if SaveGame.assign_on() else "",
 		"assign_done": (SaveGame.assign.get("done", {}) as Dictionary).keys() if SaveGame.assign_on() else [],
+		"assign_sent": SaveGame.assign.get("sent", false) == true, "assign_sending": Share.sending(),   # итог в таблицу (J5, 12.12)
 		"toast": Nav.toast.text if Nav.toast.active() else "", "speech": Speech.last(),
 		"help": Nav.help != null, "touch": UI.touch(), "phone": UI.phone(),
 		"share_dlg": Share.dlg.ui.get("mode", "") if Share.dlg != null else "",

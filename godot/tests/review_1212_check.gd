@@ -12,6 +12,9 @@ extends Node
 ## сразу при входе в работу; X2 — отказ записи в браузере после запуска; I.2 — предупреждение в сводке титула; X1 —
 ## код прогресса не грузится без записанной копии; X6 — годность .tmp/копии, восстановление без перезаписи источника,
 ## усечённая запись; J6 — фокус в мастерской при задании только на посадку. Файлы — во временной папке системы.
+## J5 (tools/audit_1212/fixes/brief_send.md) — «Отправить в таблицу»: «отправлен» и sent только по исходу запроса
+## (подмена Feedback.track_test; время ускорено — Share.send_tick), и настоящий HTTPRequest на локальный сервер
+## 127.0.0.1 (TCPServer в самой проверке; в таблицу ничего не уходит).
 ## Гильдия (VD4/VP3) — phone_check.guild_fit_check («--only guildfit»).
 
 var R: Node
@@ -71,6 +74,13 @@ func run(runner: Node) -> String:
 	await _s1_save_fail()
 	done.append("нет save.json — прогресс из .tmp / save.prev.json без перезаписи источника, пустой словарь — негоден, "
 		+ "усечённая запись не портит файл, отказ записи — сообщение раз (S1, X6)")
+	await _j5_send()
+	done.append("итог в таблицу — «отправлен» только по исходу: успех, отказ, нет ответа 12 с, поздний успех, повтор "
+		+ "байт в байт, второе нажатие не шлёт, окно закрыто, задание сменилось, итог изменился — новый запрос, исход "
+		+ "устаревшего не в счёт (J5)")
+	await _j5_http()
+	done.append("то же через HTTPRequest на локальный сервер 127.0.0.1: 200, 500, поздний ответ, устаревший итог убран из "
+		+ "очереди, нет сети (J5)")
 	Settings.store_dir = sp0
 	Share.resume_asked = rs0
 	_rm_tree(_tmp_root())
@@ -869,4 +879,446 @@ func _s1_save_fail() -> void:
 		_fail("S1: после записи save.json/save.prev.json не те")
 	_rm_tree(dir)
 	SaveGame.save_fail_told = told0
+	SaveGame.reset()
+
+
+# ---- J5: «Отправить в таблицу» — подтверждение по настоящему исходу ----
+const J5_OK := "Итог отправлен в таблицу."
+const J5_NO := "Не отправилось — нет связи. Скопируй код результата."
+
+
+## Задание (пройденный пункт — есть результат), окно итога открыто, память отправки чистая.
+func _j5_fresh(jobs: Array = ["flat"]) -> void:
+	Share._close_dlg()
+	SaveGame.reset()
+	SaveGame.tutorial_skipped = true
+	SaveGame.start_assignment(_assign_of(jobs))
+	SaveGame.assign["done"][jobs[0]] = true
+	SaveGame.assign["errors"][jobs[0]] = 1
+	SaveGame.assign["secs"][jobs[0]] = 42
+	Share._send_body.clear()
+	Share._sending.clear()
+	Share.open({"mode": "summary"})
+	await _frames(1)
+
+
+## Пункт задания доделан (как _j5_fresh) — итог изменился.
+func _j5_done(k: String) -> void:
+	SaveGame.assign["done"][k] = true
+	SaveGame.assign["errors"][k] = 0
+	SaveGame.assign["secs"][k] = 30
+
+
+func _j5_outbox() -> Array:
+	var p := Feedback.outbox
+	var d: Variant = Settings.parse_json(FileAccess.get_file_as_string(p)) if FileAccess.file_exists(p) else []
+	return (d as Array).map(func(x: Variant) -> String: return str((x as Dictionary).get("uid", ""))) if d is Array else []
+
+
+func _j5_btn() -> GameButton:
+	return Share.dlg.get_node_or_null("Btn_send") as GameButton if Share.dlg != null and is_instance_valid(Share.dlg) else null
+
+
+## Кнопка: [есть, доступна, подпись]. Окно закрыто — [false, false, ""].
+func _j5_btn_state() -> Array:
+	var b := _j5_btn()
+	return [b != null, b != null and b.enabled, b.label if b != null else ""]
+
+
+## Нажатие «ОТПРАВИТЬ В ТАБЛИЦУ» — как кнопка (ShareDialog.action → Share.dlg_action: send_result и пересборка).
+## Без ожидания кадра: исход «успех» иначе придёт уже в этом кадре (Share._process) — до проверки «пока идёт».
+func _j5_press() -> void:
+	Share.dlg.action("send")
+
+
+## Последнее сообщение после n0: [показано, текст, цвет, звук].
+func _j5_toast(n0: int) -> Array:
+	return [Nav.toast.shown_n > n0, Nav.toast.text, Nav.toast.color, str(Audio.last_sfx[0])]
+
+
+func _j5_body(i: int) -> String:
+	return Feedback.py_dumps(Feedback.captured[i])
+
+
+func _j5_send() -> void:
+	var lang0 := Loc.code
+	Loc.set_lang("ru")
+	var tt0 := Feedback.track_test
+	if not Share.can_send():
+		_fail("J5: в игре не задан адрес таблицы — кнопки «ОТПРАВИТЬ В ТАБЛИЦУ» нет, проверить нечего")
+		return
+	var c0 := Feedback.captured.size()
+	# 0. без сети и без подмены (url пуст) — как раньше: сразу «отправлен», запрос в captured
+	Feedback.track_test = ""
+	await _j5_fresh()
+	_j5_press()
+	if Feedback.captured.size() != c0 + 1 or not SaveGame.assign["sent"] or Nav.toast.text != J5_OK or _j5_btn_state()[1]:
+		_fail("J5 без сети (тесты): запросов %d, sent %s, сообщение «%s», кнопка %s" % [Feedback.captured.size() - c0,
+			SaveGame.assign["sent"], Nav.toast.text, _j5_btn_state()])
+	# 1. успех: пока идёт — кнопка недоступна, подпись прежняя, сообщений нет, второе нажатие не шлёт; исход — «отправлен»
+	Feedback.track_test = "ok"
+	await _j5_fresh()
+	var n0 := Nav.toast.shown_n
+	c0 = Feedback.captured.size()
+	_j5_press()
+	var bs := _j5_btn_state()
+	if Feedback.captured.size() != c0 + 1 or SaveGame.assign["sent"] or not Share.sending() or bs[1] \
+			or bs[2] != "ОТПРАВИТЬ В ТАБЛИЦУ" or Nav.toast.shown_n != n0:
+		_fail("J5 успех, до исхода: запросов %d, sent %s, идёт %s, кнопка %s, сообщений %d (ждали 1, false, true, недоступна "
+			% [Feedback.captured.size() - c0, SaveGame.assign["sent"], Share.sending(), bs, Nav.toast.shown_n - n0]
+			+ "«ОТПРАВИТЬ В ТАБЛИЦУ», 0)")
+	var st: Dictionary = Web.state()
+	if st.get("assign_sending") != true or st.get("assign_sent") != false:
+		_fail("J5 успех, до исхода: wnbState assign_sending %s, assign_sent %s" % [st.get("assign_sending"), st.get("assign_sent")])
+	Share.send_result()                               # мимо кнопки: идёт отправка — второй раз не шлёт
+	_j5_press()
+	if Feedback.captured.size() != c0 + 1:
+		_fail("J5 успех: второе нажатие во время отправки послало ещё %d" % (Feedback.captured.size() - c0 - 1))
+	Share.send_tick(0.1)
+	await _frames(1)
+	var t := _j5_toast(n0)
+	bs = _j5_btn_state()
+	if not SaveGame.assign["sent"] or not t[0] or t[1] != J5_OK or t[2] != UI.GOOD or t[3] != "ok" or bs[1] \
+			or bs[2] != "УЖЕ ОТПРАВЛЕНО" or Share.sending():
+		_fail("J5 успех: sent %s, сообщение %s, кнопка %s" % [SaveGame.assign["sent"], t, bs])
+	st = Web.state()
+	if st.get("assign_sending") != false or st.get("assign_sent") != true:
+		_fail("J5 успех: wnbState assign_sending %s, assign_sent %s" % [st.get("assign_sending"), st.get("assign_sent")])
+	# 2. отказ: жёлтое, sent нет, кнопка снова доступна; повтор — то же тело байт в байт
+	Feedback.track_test = "fail"
+	await _j5_fresh()
+	n0 = Nav.toast.shown_n
+	c0 = Feedback.captured.size()
+	_j5_press()
+	Share.send_tick(0.1)
+	await _frames(1)
+	t = _j5_toast(n0)
+	bs = _j5_btn_state()
+	if SaveGame.assign["sent"] or not t[0] or t[1] != J5_NO or t[2] != UI.AMBER or t[3] != "bad" or not bs[1] \
+			or bs[2] != "ОТПРАВИТЬ В ТАБЛИЦУ" or Share.sending():
+		_fail("J5 отказ: sent %s, сообщение %s, кнопка %s" % [SaveGame.assign["sent"], t, bs])
+	Feedback.track_test = "ok"
+	_j5_press()
+	if Feedback.captured.size() != c0 + 2:
+		_fail("J5 отказ: повторное нажатие — запросов %d (ждали 2)" % (Feedback.captured.size() - c0))
+	elif _j5_body(c0) != _j5_body(c0 + 1):
+		_fail("J5 отказ: тело повтора не то же:\n    %s\n    %s" % [_j5_body(c0).left(200), _j5_body(c0 + 1).left(200)])
+	Share.send_tick(0.1)
+	if not SaveGame.assign["sent"] or Nav.toast.text != J5_OK:
+		_fail("J5 отказ → повтор: sent %s, сообщение «%s»" % [SaveGame.assign["sent"], Nav.toast.text])
+	# 3. нет ответа: до 12 с — тихо, в 12 с — жёлтое, кнопка доступна; потом поздний успех — «отправлен»
+	Feedback.track_test = "wait"
+	await _j5_fresh()
+	n0 = Nav.toast.shown_n
+	c0 = Feedback.captured.size()
+	_j5_press()
+	var uid: String = Feedback.captured[c0]["uid"]
+	Share.send_tick(11.0)
+	if Nav.toast.shown_n != n0 or not Share.sending():
+		_fail("J5 нет ответа: через 11 с — сообщение «%s» или отправка не идёт (%s)" % [Nav.toast.text, Share.sending()])
+	Share.send_tick(1.5)
+	await _frames(1)
+	t = _j5_toast(n0)
+	bs = _j5_btn_state()
+	if SaveGame.assign["sent"] or not t[0] or t[1] != J5_NO or t[2] != UI.AMBER or t[3] != "bad" or not bs[1] or Share.sending():
+		_fail("J5 нет ответа 12 с: sent %s, сообщение %s, кнопка %s" % [SaveGame.assign["sent"], t, bs])
+	n0 = Nav.toast.shown_n
+	Feedback.track_set_test(uid, "ok")                # поздний успех (медленная сеть)
+	Share.send_tick(0.5)
+	await _frames(1)
+	t = _j5_toast(n0)
+	bs = _j5_btn_state()
+	if not SaveGame.assign["sent"] or not t[0] or t[1] != J5_OK or t[2] != UI.GOOD or bs[1] or bs[2] != "УЖЕ ОТПРАВЛЕНО":
+		_fail("J5 поздний успех: sent %s, сообщение %s, кнопка %s" % [SaveGame.assign["sent"], t, bs])
+	if Feedback.captured.size() != c0 + 1:
+		_fail("J5 поздний успех: запросов %d (ждали 1)" % (Feedback.captured.size() - c0))
+	# 4. нет ответа → нажал снова, пока прежний запрос идёт: нового нет, ждём прежний (до 12 с); его отказ после
+	# «нет ответа» — без второго сообщения; дальше нажатие — новый запрос, то же тело
+	Feedback.track_test = "wait"
+	await _j5_fresh()
+	c0 = Feedback.captured.size()
+	_j5_press()
+	uid = Feedback.captured[c0]["uid"]
+	Share.send_tick(12.5)
+	_j5_press()
+	bs = _j5_btn_state()
+	if Feedback.captured.size() != c0 + 1 or not Share.sending() or bs[1]:
+		_fail("J5 повтор при идущем запросе: запросов %d (ждали 1), идёт %s, кнопка %s" % [Feedback.captured.size() - c0,
+			Share.sending(), bs])
+	n0 = Nav.toast.shown_n
+	Share.send_tick(12.5)
+	if Nav.toast.shown_n != n0 + 1 or Nav.toast.text != J5_NO:
+		_fail("J5 повтор при идущем запросе: через 12 с — «%s» (показов %d)" % [Nav.toast.text, Nav.toast.shown_n - n0])
+	n0 = Nav.toast.shown_n
+	Feedback.track_set_test(uid, "fail")
+	Share.send_tick(0.1)
+	await _frames(1)
+	if Nav.toast.shown_n != n0 or Share._sending.has(uid) or not _j5_btn_state()[1] or SaveGame.assign["sent"]:
+		_fail("J5 отказ после «нет ответа»: сообщений %d, ещё ждём %s, кнопка %s" % [Nav.toast.shown_n - n0,
+			Share._sending.has(uid), _j5_btn_state()])
+	Feedback.track_test = "ok"
+	_j5_press()
+	if Feedback.captured.size() != c0 + 2 or _j5_body(c0) != _j5_body(c0 + 1):
+		_fail("J5 повтор после отказа: запросов %d, тела одинаковы %s" % [Feedback.captured.size() - c0,
+			Feedback.captured.size() == c0 + 2 and _j5_body(c0) == _j5_body(c0 + 1)])
+	Share.send_tick(0.1)
+	if not SaveGame.assign["sent"]:
+		_fail("J5 повтор после отказа: sent не отмечен")
+	# 5. окно закрыли и ушли на другой экран до ответа — исход всё равно обработан
+	Feedback.track_test = "wait"
+	await _j5_fresh()
+	c0 = Feedback.captured.size()
+	_j5_press()
+	uid = Feedback.captured[c0]["uid"]
+	Share.close()
+	Nav.go("seating")
+	await _frames(2)
+	n0 = Nav.toast.shown_n
+	Feedback.track_set_test(uid, "ok")
+	Share.send_tick(0.1)
+	await _frames(1)
+	if not SaveGame.assign["sent"] or Nav.toast.shown_n <= n0 or Nav.toast.text != J5_OK or Share.dlg != null:
+		_fail("J5 окно закрыто: sent %s, сообщение «%s», окно %s" % [SaveGame.assign["sent"], Nav.toast.text, Share.dlg])
+	Nav.toast.timer = 0.0
+	Nav.go("title")
+	await _frames(1)
+	# 6. до ответа ученик открыл другое задание — его не помечаем и молчим; успех — у прежнего (assign_old)
+	for fin: String in ["ok", "fail"]:
+		Feedback.track_test = "wait"
+		await _j5_fresh()
+		var id0: String = SaveGame.assign["id"]
+		c0 = Feedback.captured.size()
+		_j5_press()
+		uid = Feedback.captured[c0]["uid"]
+		Share.close()
+		SaveGame.start_assignment(_assign_of(["caster"]))
+		var id1: String = SaveGame.assign["id"]
+		n0 = Nav.toast.shown_n
+		Feedback.track_set_test(uid, fin)
+		Share.send_tick(0.1)
+		await _frames(1)
+		var old_sent: Variant = null
+		for e: Dictionary in SaveGame.assign_old:
+			if e["id"] == id0:
+				old_sent = e["sent"]
+		if id1 == id0 or SaveGame.assign["sent"] or Nav.toast.shown_n != n0 or old_sent != (fin == "ok"):
+			_fail("J5 задание сменилось (%s): новое помечено %s, сообщений %d, прежнее sent %s" % [fin, SaveGame.assign["sent"],
+				Nav.toast.shown_n - n0, old_sent])
+	# 7. итог изменился между нажатиями (окно итога — и до конца задания): отказ на «1 из 2», пункт доделан → новый
+	# запрос с обоими пунктами и другим uid, успех — sent
+	Feedback.track_test = "fail"
+	await _j5_fresh(["flat", "caster"])
+	c0 = Feedback.captured.size()
+	_j5_press()
+	Share.send_tick(0.1)
+	_j5_done("caster")
+	Feedback.track_test = "ok"
+	_j5_press()
+	if Feedback.captured.size() != c0 + 2:
+		_fail("J5 итог изменился: запросов %d (ждали 2)" % (Feedback.captured.size() - c0))
+	else:
+		var j0: Dictionary = Feedback.captured[c0]["jobs"]
+		var j1: Dictionary = Feedback.captured[c0 + 1]["jobs"]
+		if Feedback.captured[c0]["uid"] == Feedback.captured[c0 + 1]["uid"] or j0["caster"]["done"] \
+				or not (j1["flat"]["done"] and j1["caster"]["done"]):
+			_fail("J5 итог изменился: второй запрос не новый или не полный: %s → %s" % [_j5_body(c0).left(160),
+				_j5_body(c0 + 1).left(160)])
+	n0 = Nav.toast.shown_n
+	Share.send_tick(0.1)
+	if not SaveGame.assign["sent"] or Nav.toast.shown_n <= n0 or Nav.toast.text != J5_OK:
+		_fail("J5 итог изменился: sent %s, сообщение «%s»" % [SaveGame.assign["sent"], Nav.toast.text])
+	# 8. устаревший запрос: «нет ответа» на «1 из 2», пункт доделан, новый запрос (тоже ждёт); исход прежнего — не
+	# исход задания (ни sent, ни сообщения, кнопка держится новым); исход нового — sent и «отправлен»
+	Feedback.track_test = "wait"
+	await _j5_fresh(["flat", "caster"])
+	c0 = Feedback.captured.size()
+	_j5_press()
+	var uid0: String = Feedback.captured[c0]["uid"]
+	Share.send_tick(12.5)
+	_j5_done("caster")
+	_j5_press()
+	var uid1: String = Feedback.captured[-1]["uid"] if Feedback.captured.size() == c0 + 2 else ""
+	if uid1 == "" or uid1 == uid0 or not Share.sending() or _j5_btn_state()[1]:
+		_fail("J5 устаревший запрос: нового запроса нет (%d) или uid тот же, идёт %s, кнопка %s" % [
+			Feedback.captured.size() - c0, Share.sending(), _j5_btn_state()])
+	n0 = Nav.toast.shown_n
+	Feedback.track_set_test(uid0, "ok")
+	Share.send_tick(0.1)
+	await _frames(1)
+	if SaveGame.assign["sent"] or Nav.toast.shown_n != n0 or _j5_btn_state()[1] or Share._sending.has(uid0) \
+			or not Share.sending():
+		_fail("J5 устаревший запрос ответил «ok»: sent %s, сообщений %d, кнопка %s, прежний ещё ждётся %s, идёт %s" % [
+			SaveGame.assign["sent"], Nav.toast.shown_n - n0, _j5_btn_state(), Share._sending.has(uid0), Share.sending()])
+	if uid1 != "":
+		Feedback.track_set_test(uid1, "ok")
+		Share.send_tick(0.1)
+		await _frames(1)
+		if not SaveGame.assign["sent"] or Nav.toast.shown_n <= n0 or Nav.toast.text != J5_OK \
+				or _j5_btn_state()[2] != "УЖЕ ОТПРАВЛЕНО":
+			_fail("J5 новый запрос ответил «ok»: sent %s, сообщение «%s», кнопка %s" % [SaveGame.assign["sent"],
+				Nav.toast.text, _j5_btn_state()])
+	Share._close_dlg()
+	Share._send_body.clear()
+	Share._sending.clear()
+	Feedback.track_test = tt0
+	Nav.toast.timer = 0.0
+	if Loc.code != lang0:
+		Loc.set_lang(lang0)
+	SaveGame.reset()
+
+
+# ---- J5 на компьютере: настоящий HTTPRequest на локальный сервер (TCPServer здесь же, 127.0.0.1) ----
+var _srv: TCPServer
+var _srv_code := 200
+var _srv_hold := false                     # держать ответ (поздний ответ)
+var _srv_got: Array = []                   # тела запросов
+var _srv_peers: Array = []                 # [StreamPeerTCP, байты, ответить]
+
+
+func _srv_poll() -> void:
+	while _srv.is_connection_available():
+		_srv_peers.append([_srv.take_connection(), PackedByteArray(), false])
+	for pr: Array in _srv_peers.duplicate():
+		var c: StreamPeerTCP = pr[0]
+		c.poll()
+		var n := c.get_available_bytes()
+		if n > 0:
+			pr[1] = (pr[1] as PackedByteArray) + (c.get_data(n)[1] as PackedByteArray)
+		var raw: PackedByteArray = pr[1]
+		if not pr[2]:
+			var s := raw.get_string_from_ascii()
+			var i := s.find("\r\n\r\n")
+			if i < 0:
+				continue
+			var cl := 0
+			for ln: String in s.substr(0, i).split("\r\n"):
+				if ln.to_lower().begins_with("content-length:"):
+					cl = int(ln.split(":")[1].strip_edges())
+			if raw.size() < i + 4 + cl:
+				continue
+			_srv_got.append(raw.slice(i + 4, i + 4 + cl).get_string_from_ascii())
+			pr[2] = true
+		if _srv_hold:
+			continue
+		c.put_data(("HTTP/1.1 %d X\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok" % _srv_code).to_ascii_buffer())
+		c.disconnect_from_host()
+		_srv_peers.erase(pr)
+
+
+## Ждать (настоящие кадры) пока отправка не закончится или limit секунд.
+func _srv_wait(limit: float, until: Callable) -> void:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < limit * 1000.0:
+		_srv_poll()
+		if until.call():
+			return
+		await get_tree().process_frame
+
+
+func _j5_http() -> void:
+	var lang0 := Loc.code
+	Loc.set_lang("ru")
+	var url0 := Feedback.url
+	var tt0 := Feedback.track_test
+	var ob_path := Feedback.outbox
+	var ob0: Variant = FileAccess.get_file_as_string(ob_path) if FileAccess.file_exists(ob_path) else null
+	_srv = TCPServer.new()
+	if _srv.listen(0, "127.0.0.1") != OK:
+		_fail("J5 HTTP: локальный сервер не поднялся")
+		return
+	var port := _srv.get_local_port()
+	Feedback.track_test = ""
+	Feedback.url = "http://127.0.0.1:%d/exec" % port         # только локальный адрес — в таблицу ничего не уходит
+	var not_sending := func() -> bool: return not Share.sending()
+	# 200 → «отправлен», очередь пуста
+	_srv_code = 200
+	_srv_got.clear()
+	await _j5_fresh()
+	_j5_press()
+	await _srv_wait(8.0, not_sending)
+	if _srv_got.size() != 1 or not SaveGame.assign["sent"] or Nav.toast.text != J5_OK or _j5_btn_state()[2] != "УЖЕ ОТПРАВЛЕНО":
+		_fail("J5 HTTP 200: запросов %d, sent %s, сообщение «%s», кнопка %s" % [_srv_got.size(), SaveGame.assign["sent"],
+			Nav.toast.text, _j5_btn_state()])
+	# 500 → «не отправилось», sent нет; потом 200 — тот же запрос байт в байт
+	_srv_code = 500
+	_srv_got.clear()
+	await _j5_fresh()
+	_j5_press()
+	await _srv_wait(8.0, not_sending)
+	if _srv_got.size() != 1 or SaveGame.assign["sent"] or Nav.toast.text != J5_NO or not _j5_btn_state()[1]:
+		_fail("J5 HTTP 500: запросов %d, sent %s, сообщение «%s», кнопка %s" % [_srv_got.size(), SaveGame.assign["sent"],
+			Nav.toast.text, _j5_btn_state()])
+	_srv_code = 200
+	_j5_press()
+	await _srv_wait(8.0, not_sending)
+	if _srv_got.size() != 2 or _srv_got[0] != _srv_got[1] or not SaveGame.assign["sent"] or Nav.toast.text != J5_OK:
+		_fail("J5 HTTP 500 → 200: запросов %d, тела одинаковы %s, sent %s, сообщение «%s»" % [_srv_got.size(),
+			_srv_got.size() == 2 and _srv_got[0] == _srv_got[1], SaveGame.assign["sent"], Nav.toast.text])
+	# поздний ответ: сервер держит ответ, 12 с «прошли» (send_tick) — «не отправилось»; ответ пришёл — «отправлен»
+	_srv_got.clear()
+	_srv_hold = true
+	await _j5_fresh()
+	_j5_press()
+	await _srv_wait(5.0, func() -> bool: return _srv_got.size() == 1)
+	Share.send_tick(Share.SEND_WAIT)
+	await _frames(1)
+	if SaveGame.assign["sent"] or Nav.toast.text != J5_NO or not _j5_btn_state()[1]:
+		_fail("J5 HTTP нет ответа: sent %s, сообщение «%s», кнопка %s" % [SaveGame.assign["sent"], Nav.toast.text, _j5_btn_state()])
+	_j5_press()                                 # прежний запрос ещё идёт — нового нет
+	_srv_hold = false
+	await _srv_wait(8.0, func() -> bool: return SaveGame.assign["sent"])
+	if _srv_got.size() != 1 or not SaveGame.assign["sent"] or Nav.toast.text != J5_OK:
+		_fail("J5 HTTP поздний ответ: запросов %d, sent %s, сообщение «%s»" % [_srv_got.size(), SaveGame.assign["sent"],
+			Nav.toast.text])
+	# очередь: 500 на «1 из 2» (в очереди — он), пункт доделан, снова 500 — в очереди один запрос, новый; 200 — пусто
+	if FileAccess.file_exists(Feedback.outbox):
+		DirAccess.remove_absolute(Feedback.outbox)
+	_srv_code = 500
+	await _j5_fresh(["flat", "caster"])
+	_j5_press()
+	await _srv_wait(8.0, not_sending)
+	var q0 := _j5_outbox()
+	var uq0 := Share._cur_uid(SaveGame.assign["id"])
+	_j5_done("caster")
+	_j5_press()
+	await _srv_wait(8.0, not_sending)
+	var q1 := _j5_outbox()
+	var uq1 := Share._cur_uid(SaveGame.assign["id"])
+	_srv_code = 200
+	_j5_press()
+	await _srv_wait(8.0, not_sending)
+	var q2 := _j5_outbox()
+	if q0 != [uq0] or uq1 == uq0 or q1 != [uq1] or not q2.is_empty() or not SaveGame.assign["sent"]:
+		_fail("J5 HTTP очередь: после 500 %s (ждали [%s]), итог изменился и 500 — %s (ждали только [%s]), после 200 — %s, sent %s"
+			% [q0, uq0, q1, uq1, q2, SaveGame.assign["sent"]])
+	# нет сети (порт не слушает) → «не отправилось»
+	_srv.stop()
+	await _j5_fresh()
+	_j5_press()
+	var uid: String = Share._send_body[SaveGame.assign["id"]]["uid"]
+	var t0 := Time.get_ticks_msec()
+	await _srv_wait(25.0, func() -> bool: return Feedback.track_state(uid) != "wait")
+	var secs := (Time.get_ticks_msec() - t0) / 1000.0
+	await _frames(2)
+	if SaveGame.assign["sent"] or Nav.toast.text != J5_NO or Feedback.track_state(uid) != "fail":
+		_fail("J5 HTTP нет сети: sent %s, сообщение «%s», исход «%s» через %.1f с" % [SaveGame.assign["sent"], Nav.toast.text,
+			Feedback.track_state(uid), secs])
+	for pr: Array in _srv_peers:
+		(pr[0] as StreamPeerTCP).disconnect_from_host()
+	_srv_peers.clear()
+	Feedback.url = url0
+	Feedback.track_test = tt0
+	if ob0 == null:
+		if FileAccess.file_exists(ob_path):
+			DirAccess.remove_absolute(ob_path)
+	else:
+		var f := FileAccess.open(ob_path, FileAccess.WRITE)
+		if f:
+			f.store_string(str(ob0))
+	Share._close_dlg()
+	Share._send_body.clear()
+	Share._sending.clear()
+	Nav.toast.timer = 0.0
+	if Loc.code != lang0:
+		Loc.set_lang(lang0)
 	SaveGame.reset()

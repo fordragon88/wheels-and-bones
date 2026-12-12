@@ -188,7 +188,7 @@ func build() -> void:
 	for bs: Array in btn_specs():
 		var b := GameButton.make(bs[1], bs[2], bs[3])
 		b.name = "Btn_" + bs[0]
-		b.enabled = not (bs[0] == "send" and SaveGame.assign.get("sent", false))
+		b.enabled = not (bs[0] == "send" and (SaveGame.assign.get("sent", false) or Share.sending()))   # 12.12 (J5): и пока идёт отправка
 		b.update_a11y()
 		b.pressed.connect(action.bind(bs[0]))
 		add_child(b)

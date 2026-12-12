@@ -860,7 +860,7 @@ html, body, #canvas { overscroll-behavior: none; }
           load: 'Загружаю мастерскую…', start: 'Запуск…', fail: 'Игра не запустилась.',
           stall: 'Загрузка остановилась — похоже, прервалась сеть.', retry: 'Пробую ещё раз…',
           reload: 'Обновить страницу', hint: 'Если не помогает — проверь интернет и обнови страницу ещё раз.',
-          // gl — ждёт утверждения владельца (12.12)
+          // gl — утверждена владельцем 12.12
           gl: 'Браузер сбросил графику игры. Обнови страницу, чтобы продолжить.' },
     en: { phone: 'Turn your phone sideways to play', dev: 'Turn your device sideways to play',
           anyway: 'Play in portrait anyway', full: 'Fullscreen', exit: 'Exit fullscreen',
@@ -868,7 +868,7 @@ html, body, #canvas { overscroll-behavior: none; }
           load: 'Loading the workshop…', start: 'Starting…', fail: 'The game could not start.',
           stall: 'Loading has stopped — the connection seems to have dropped.', retry: 'Trying again…',
           reload: 'Reload', hint: 'If it does not help, check your connection and reload once more.',
-          // gl — ждёт утверждения владельца (12.12)
+          // gl — утверждена владельцем 12.12
           gl: "The browser reset the game's graphics. Reload the page to continue." }
   };
   var lang = '';
@@ -930,15 +930,27 @@ html, body, #canvas { overscroll-behavior: none; }
   // (autoload/feedback.gd py_dumps = json.dumps), fetch no-cors text/plain; сначала в очередь localStorage
   // «wnb:outbox» (общая с pygame-версией, последние 20), убирается после ответа сервера; нет сети — дошлёт wnbFlush
   // при следующем запуске.
+  // tag — итог задания («Отправить в таблицу», autoload/feedback.gd send_tracked): исход запроса — в wnbSent[tag]:
+  // 'wait' → 'ok' (fetch выполнился: no-cors, любой ответ сервера) или 'fail' (отказ сети, исключение в fetch); тело —
+  // в очередь, только если его там нет; пока прежний запрос с этим tag идёт — новый не создаётся (12.12, J5).
+  window.wnbSent = {};
   function wnbQ(f) { try { var q = JSON.parse(localStorage.getItem('wnb:outbox') || '[]'); q = f(q);
     localStorage.setItem('wnb:outbox', JSON.stringify(q.slice(-20))); } catch (e) {} }
-  function wnbPost(url, body) {
+  function wnbPost(url, body, tag) {
+    if (tag) window.wnbSent[tag] = 'wait';
     try { fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: body })
-            .then(function () { wnbQ(function (q) { var i = q.indexOf(body); if (i >= 0) q.splice(i, 1); return q; }); })
-            .catch(function () {}); } catch (e) {}
+            .then(function () { wnbQ(function (q) { var i = q.indexOf(body); if (i >= 0) q.splice(i, 1); return q; });
+                                if (tag) window.wnbSent[tag] = 'ok'; })
+            .catch(function () { if (tag) window.wnbSent[tag] = 'fail'; }); } catch (e) { if (tag) window.wnbSent[tag] = 'fail'; }
   }
-  window.wnbSend = function (url, body) { wnbQ(function (q) { q.push(body); return q; }); wnbPost(url, body); };
+  window.wnbSend = function (url, body, tag) {
+    if (tag && window.wnbSent[tag] === 'wait') return;
+    wnbQ(function (q) { if (!tag || q.indexOf(body) < 0) q.push(body); return q; });
+    wnbPost(url, body, tag);
+  };
   window.wnbQueue = function (body) { wnbQ(function (q) { if (q.indexOf(body) < 0) q.push(body); return q; }); };
+  // устаревший итог задания (итог с тех пор изменился, autoload/feedback.gd unqueue) — убрать из очереди
+  window.wnbUnqueue = function (body) { wnbQ(function (q) { var i = q.indexOf(body); if (i >= 0) q.splice(i, 1); return q; }); };
   window.wnbFlush = function (url) {
     try { JSON.parse(localStorage.getItem('wnb:outbox') || '[]').forEach(function (b) { wnbPost(url, b); }); } catch (e) {}
   };

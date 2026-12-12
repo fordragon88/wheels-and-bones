@@ -789,8 +789,32 @@ func _click_slow(pos: Vector2) -> void:
 ## левее него не помещается — их список). Возврат: [проверено, нарушения, не влезло, поверх названия].
 ## 1.12 (вторая внешняя проверка, Q8): ещё 125 % (браузер по умолчанию) и «лёгкий» шрифт (EN 125 %); экран задания
 ## flat — и с кнопкой «ПРОПУСТИТЬ ОБУЧЕНИЕ ▸» в шапке (обучение не пройдено).
-const TOAST_MSGS := ["Звук включён", "Звук выключен (M — включить)",
-	"Инструмент верный, но не та деталь. Сначала осмотри детали справа, выбери диагноз и только потом бери инструмент."]
+## 12.12 (brief_send, часть Б): и две плашки «браузер не хранит данные» (Settings.VOLATILE_FLASH и …_ASSIGN — длиннее
+## прежнего длинного; Nav.volatile_warn: мастерская, ремонт, Гильдия, примерка) — функцией: константы автозагрузки.
+static func toast_msgs() -> Array:
+	return ["Звук включён", "Звук выключен (M — включить)",
+		"Инструмент верный, но не та деталь. Сначала осмотри детали справа, выбери диагноз и только потом бери инструмент.",
+		Settings.VOLATILE_FLASH, Settings.VOLATILE_FLASH_ASSIGN]
+
+
+## 12.12 (часть Б): самый мелкий кегль плашек «не хранит» в проверке — [кегль, где, строк, раскладок] (печать — _vol_print).
+var vol_min: Dictionary = {}
+
+
+func _vol_note(check: String, msg_ru: String, px: int, where: String, nl: int) -> void:
+	if msg_ru != Settings.VOLATILE_FLASH and msg_ru != Settings.VOLATILE_FLASH_ASSIGN:
+		return
+	var k := check + " " + ("VOLATILE_FLASH" if msg_ru == Settings.VOLATILE_FLASH else "VOLATILE_FLASH_ASSIGN")
+	if not vol_min.has(k) or px < int(vol_min[k][0]):
+		vol_min[k] = [px, where, nl, int(vol_min[k][3]) if vol_min.has(k) else 0]
+	vol_min[k][3] = int(vol_min[k][3]) + 1
+
+
+func _vol_print(check: String) -> void:
+	for k: String in vol_min:
+		if k.begins_with(check + " "):
+			var v: Array = vol_min[k]
+			print("ПЛАШКА «НЕ ХРАНИТ» %s: раскладок %d, самый мелкий кегль %d px (%d строк) — %s" % [k, v[3], v[0], v[2], v[1]])
 ## 01.12: длинное сообщение — нарочно составное (не из словаря; в аудите перевода пропущено, AUDIT_SKIP в selftest_runner);
 ## раньше в нём было «Цель: Подъёмник сиденья» — по решению владельца 01.12 сообщения об ошибке деталь не называют.
 ## Плашка выше шапки, которую владелец решил оставить: начало строки «<вид> <язык> <размер>% <экран> «<сообщение>»».
@@ -859,7 +883,7 @@ func toast_check(runner: Node) -> Array:
 					var b := c as Control
 					if b and b.is_visible_in_tree() and b.get_global_rect().position.y < 56:
 						btns.append([b.name, b.get_global_rect()])
-				for msg: String in TOAST_MSGS:
+				for msg: String in toast_msgs():
 					Nav.toast.text = msg
 					var lay: Array = Nav.toast.layout()
 					var r: Rect2 = lay[0]
@@ -869,6 +893,7 @@ func toast_check(runner: Node) -> Array:
 					n += 1
 					var tag := "%s %s %d%%%s %s «%s»" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
 						" лёгкий" if cb[1] else "", name0, msg.left(20)]
+					_vol_note("toast", msg, int(lay[1]), tag, lines.size())
 					if r.position.x < -0.5 or r.end.x > UI.W + 0.5:
 						bad.append("%s: плашка за экраном %s" % [tag, _fmt_r(r)])
 					for b: Array in btns:
@@ -934,6 +959,7 @@ func toast_check(runner: Node) -> Array:
 	Settings.changed.emit("phone")
 	if skip_n == 0:
 		bad.append("плашка: ни одного экрана задания с «ПРОПУСТИТЬ ОБУЧЕНИЕ» в шапке")
+	_vol_print("toast")
 	return [n, bad, tall, over, skip_n]
 
 
@@ -2187,6 +2213,7 @@ func jobhead_check(runner: Node) -> Dictionary:
 	Nav.toast.timer = 0.0
 	Nav.go("hub")
 	await R._frames(2)
+	_vol_print("jobhead")
 	return {"bad": bad, "bubble": bubble, "toast": toast, "unfit": unfit, "cover": cover}
 
 
@@ -2275,7 +2302,8 @@ static func job_messages(job: Dictionary, back: Array = []) -> Array:
 	for msg: String in ["Сначала выбери инструмент внизу.", "Это первый шаг.", "Крупнее нельзя.", "Мельче нельзя.",
 			"Ещё раз Esc — покинуть ремонт (прогресс задания сбросится).", "Звук выключен (M — включить)", "Звук включён",
 			"Спасибо! Замечание отправляется разработчикам. Эта ошибка не засчитана.",
-			"Спасибо! Замечание сохранено — его проверят и поправят игру. Эта ошибка не засчитана."]:
+			"Спасибо! Замечание сохранено — его проверят и поправят игру. Эта ошибка не засчитана.",
+			Settings.VOLATILE_FLASH, Settings.VOLATILE_FLASH_ASSIGN]:      # 12.12: плашки «не хранит» (Nav.volatile_warn)
 		out.append(["прочие", msg, false])
 	return out
 
@@ -2305,7 +2333,8 @@ static func tech_messages(job: Dictionary) -> Array:
 			"Ещё раз «назад» — покинуть ремонт (прогресс задания сбросится)." if UI.touch() else
 			"Ещё раз Esc — покинуть ремонт (прогресс задания сбросится).",
 			"Спасибо! Замечание отправляется разработчикам. Эта ошибка не засчитана.",
-			"Спасибо! Замечание сохранено — его проверят и поправят игру. Эта ошибка не засчитана."]:
+			"Спасибо! Замечание сохранено — его проверят и поправят игру. Эта ошибка не засчитана.",
+			Settings.VOLATILE_FLASH, Settings.VOLATILE_FLASH_ASSIGN]:      # 12.12: плашки «не хранит» (Nav.volatile_warn)
 		out.append(["прочие", msg, false])
 	return out
 
@@ -2392,6 +2421,8 @@ func _toast_one(scr: Node, tag: String, key: String, toast: Dictionary, unfit: P
 				var step: String = lay[5]
 				var px: int = lay[6]
 				tk["n"] = int(tk["n"]) + 1
+				_vol_note("jobhead", str(m[1]), px, "%s%s, шаг %s" % [tag, " +спор" if mode == 2 else "", step],
+					(lay[2] as PackedStringArray).size())
 				tk[step] = int(tk[step]) + 1
 				(tk["px"] as Array).append(px)
 				if px < pok:

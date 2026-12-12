@@ -19,6 +19,7 @@ var _crc_table: PackedInt64Array = []
 
 func _ready() -> void:
 	test_mode = OS.get_cmdline_user_args().has("--test")
+	set_process(false)                    # _process — только пока ждём исхода отправки итога (send_tick)
 
 
 func cfg(key: String, fallback: Variant) -> Variant:
@@ -732,17 +733,130 @@ func result_payload() -> Dictionary:
 
 
 ## «Отправить в таблицу»: тот же канал, что у замечаний (очередь, досылка); один раз на задание.
+## 12.12 (внешняя проверка, J5): «отправлен» и sent — только по настоящему исходу запроса (Feedback.send_tracked):
+## нет ответа за SEND_WAIT с или отказ — «не отправилось», sent не трогаем, кнопка снова доступна; поздний успех —
+## sent и «отправлен». Запрос собирается один раз на итог и живёт в памяти (_send_body): повтор того же итога — то же
+## тело байт в байт (тот же uid и time: скрипт таблицы повторы не отсеивает); пока прежний запрос идёт — новый не
+## создаётся. Итог изменился — новый запрос, прежний убран из очереди, исход прежнего не учитывается.
+## Исход относится к заданию, а не к окну (send_tick, _send_outcome). Тесты без сети (url пуст и нет подмены
+## Feedback.track_test) — как раньше: сразу «отправлен», запрос — в Feedback.captured.
 func send_result() -> void:
 	var a := SaveGame.assign
-	if a.is_empty() or not can_send() or a.get("sent", false):
+	if a.is_empty() or not can_send() or a.get("sent", false) or sending():
 		return
-	var sent_now := Feedback.send(result_payload())
-	a["sent"] = true
-	SaveGame.save()
-	Audio.sfx("ok")
-	var ok := sent_now or Feedback.url == ""         # в тестах — в памяти (как headless в game.py)
-	Nav.flash("Итог отправлен в таблицу." if ok else "Не отправилось — нет связи. Скопируй код результата.",
-		UI.GOOD if ok else UI.AMBER, 4.0)
+	if Feedback.url == "" and Feedback.track_test == "":    # в тестах — в памяти (как headless в game.py)
+		Feedback.send(result_payload())
+		a["sent"] = true
+		SaveGame.save()
+		Audio.sfx("ok")
+		Nav.flash("Итог отправлен в таблицу.", UI.GOOD, 4.0)
+		return
+	var id: String = a.get("id", "")
+	# тот же итог — прежний запрос байт в байт; итог изменился (окно итога открывается и до конца задания: добавились
+	# пункты, сменился язык) — новый запрос (uid, time), прежний убираем из очереди: устаревший итог не должен дойти
+	var fresh := result_payload()
+	var old: Dictionary = _send_body.get(id, {})
+	if old.is_empty() or not _same_result(old, fresh):
+		if not old.is_empty():
+			Feedback.unqueue(old)
+		fresh["uid"] = Feedback.new_uid()
+		_send_body[id] = fresh
+	var p: Dictionary = _send_body[id]
+	var uid: String = p["uid"]
+	if _sending.has(uid):                            # прежний запрос ещё идёт (после «нет ответа») — ждём его исхода
+		_sending[uid]["t"] = 0.0
+		_sending[uid]["told"] = false
+	elif Feedback.send_tracked(p):
+		_sending[uid] = {"id": id, "t": 0.0, "age": 0.0, "told": false}
+	else:
+		_send_outcome(id, false)
+		return
+	set_process(true)
+
+
+const SEND_WAIT := 12.0                    # с: столько ждём ответа на «Отправить в таблицу», дальше — «не отправилось»
+const SEND_LATE := 60.0                    # с: столько всего ждём позднего ответа (браузер; у HTTPRequest timeout 20 с)
+var _send_body: Dictionary = {}            # id задания → запрос итога (с uid и time) — только в памяти, не в сохранении
+var _sending: Dictionary = {}              # uid → {"id", "t" (с от нажатия), "age" (с от запроса), "told" (сказано «нет ответа»)}
+
+
+## Идёт отправка итога текущего задания (кнопка недоступна; после «нет ответа» — уже нет). Смотрим только текущий
+## запрос задания: устаревший (итог с тех пор изменился) кнопку не держит.
+func sending() -> bool:
+	var id: String = SaveGame.assign.get("id", "")
+	var uid := _cur_uid(id)
+	return uid != "" and _sending.has(uid) and not _sending[uid]["told"]
+
+
+## uid текущего запроса итога задания id ("" — не собирался).
+func _cur_uid(id: String) -> String:
+	return str((_send_body.get(id, {}) as Dictionary).get("uid", ""))
+
+
+## Тот же итог: запросы совпадают без time и uid.
+static func _same_result(a: Dictionary, b: Dictionary) -> bool:
+	var x := a.duplicate()
+	var y := b.duplicate()
+	for k: String in ["time", "uid"]:
+		x.erase(k)
+		y.erase(k)
+	return Feedback.py_dumps(x) == Feedback.py_dumps(y)
+
+
+func _process(dt: float) -> void:
+	send_tick(dt)
+
+
+## Ждать исхода отправки итога (тесты зовут с большим dt — «время ускорено»).
+func send_tick(dt: float) -> void:
+	for uid: String in _sending.keys():
+		var s: Dictionary = _sending[uid]
+		s["t"] += dt
+		s["age"] += dt
+		var st := Feedback.track_state(uid)
+		if uid != _cur_uid(s["id"]):                 # устаревший запрос (итог изменился): его исход — не исход задания
+			if st == "ok" or st == "fail" or s["age"] >= SEND_LATE:
+				_sending.erase(uid)
+		elif st == "ok" or st == "fail":
+			_sending.erase(uid)
+			if st == "ok" or not s["told"]:          # отказ после «нет ответа» — второй раз не говорим
+				_send_outcome(s["id"], st == "ok")
+		elif not s["told"] and s["t"] >= SEND_WAIT:
+			s["told"] = true
+			_send_outcome(s["id"], false)
+		elif s["told"] and s["age"] >= SEND_LATE:   # минуту без ответа — больше не ждём (очередь дошлёт при следующем запуске)
+			_sending.erase(uid)
+	if _sending.is_empty():
+		set_process(false)
+
+
+## Исход отправки итога задания id: сообщение, sent (+ сохранение), пересборка открытого окна итога. Ученик уже в
+## другом задании — текущее не трогаем и молчим; успех помечаем у того же задания среди прежних (assign_old).
+func _send_outcome(id: String, ok: bool) -> void:
+	var a := SaveGame.assign
+	if a.is_empty() or a.get("id", "") != id:
+		if ok:
+			for e: Dictionary in SaveGame.assign_old:
+				if e.get("id", "") == id and not e.get("sent", false):
+					e["sent"] = true
+					SaveGame.save()
+		_send_dlg_refresh()
+		return
+	if ok:
+		if not a.get("sent", false):
+			a["sent"] = true
+			SaveGame.save()
+		Audio.sfx("ok")
+		Nav.flash("Итог отправлен в таблицу.", UI.GOOD, 4.0)
+	else:
+		Audio.sfx("bad")
+		Nav.flash("Не отправилось — нет связи. Скопируй код результата.", UI.AMBER, 4.0)
+	_send_dlg_refresh()
+
+
+func _send_dlg_refresh() -> void:
+	if dlg != null and is_instance_valid(dlg) and dlg.mode() == "summary":
+		dlg.build()
 
 
 func _builder_assign(ui: Dictionary) -> Dictionary:

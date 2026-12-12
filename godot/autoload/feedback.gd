@@ -16,6 +16,8 @@ var key: String = "wnb-feedback-1"
 var captured: Array = []                  # тестовый режим: что ушло бы в сеть
 var _http: HTTPRequest
 var _busy: Dictionary = {}                # uid → true, пока идёт отправка
+var _track: Dictionary = {}               # итог задания (send_tracked): uid → исход "wait" / "ok" / "fail"
+var track_test: String = ""               # тесты без сети: исход send_tracked — "ok", "fail", "wait" (пусто — нет подмены)
 
 var outbox := "user://feedback_outbox.json"   # тесты (--test) — своя очередь, очередь игрока не трогаем
 const LOG := "user://feedback.json"
@@ -78,6 +80,71 @@ func _web_send(p: Dictionary) -> bool:
 	var r: Variant = JavaScriptBridge.eval("window.wnbSend ? (wnbSend(%s, %s), 'ok') : 'no'" % [JSON.stringify(url),
 		JSON.stringify(py_dumps(p))], true)
 	return str(r) == "ok"
+
+
+## Итог задания («Отправить в таблицу», Share.send_result; 12.12, J5): тот же запрос и та же очередь, что у send, но
+## с исходом — track_state(uid). p — с готовым uid (повтор — то же тело байт в байт). Пока запрос с этим uid не
+## завершился, новый не создаётся; в очередь тело попадает, только если его там нет. false — запрос не ушёл (страница
+## без wnbSend). Исход: браузер — fetch выполнился (no-cors: любой ответ сервера) / отказ (wnbSent в web/shell.html);
+## компьютер — HTTPRequest: RESULT_SUCCESS и код 200–399 (как в _post) / иначе.
+func send_tracked(p: Dictionary) -> bool:
+	var uid: String = p["uid"]
+	if track_state(uid) == "wait":
+		return true
+	if not _track.has(uid):
+		_log(p)
+	if track_test != "":                         # тесты: исход подменён, запрос — в captured
+		captured.append(p.duplicate())
+		_track[uid] = track_test
+		return true
+	if url == "":
+		captured.append(p.duplicate())
+		return false
+	if OS.has_feature("web"):
+		var r: Variant = JavaScriptBridge.eval("window.wnbSend ? (wnbSend(%s, %s, %s), 'ok') : 'no'" % [
+			JSON.stringify(url), JSON.stringify(py_dumps(p)), JSON.stringify(uid)], true)
+		if str(r) != "ok":
+			return false
+		_track[uid] = "wait"
+		return true
+	_outbox_change(func(q: Array) -> Array:
+		return q if q.any(func(x: Variant) -> bool: return x is Dictionary and x.get("uid") == uid) else q + [p.duplicate()])
+	_track[uid] = "wait"
+	_post(p)
+	return true
+
+
+## Убрать из очереди устаревший запрос итога (Share.send_result: итог изменился) — чтобы не дошёл потом сам.
+## Браузер — очередь страницы (wnbUnqueue), компьютер — своя очередь по uid. Уже идущий запрос не отменяется.
+func unqueue(p: Dictionary) -> void:
+	if url == "" or track_test != "":
+		return
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.wnbUnqueue && wnbUnqueue(%s)" % JSON.stringify(py_dumps(p)), true)
+		return
+	var uid: String = p.get("uid", "")
+	_outbox_change(func(q: Array) -> Array: return q.filter(func(x: Variant) -> bool:
+		return not (x is Dictionary and x.get("uid") == uid)))
+
+
+## Исход send_tracked: "" (не отправлялся), "wait", "ok", "fail". Браузер — опрос wnbSent страницы.
+func track_state(uid: String) -> String:
+	var st: String = _track.get(uid, "")
+	if st == "wait" and track_test == "" and url != "" and OS.has_feature("web"):
+		var r := str(JavaScriptBridge.eval("(window.wnbSent && window.wnbSent[%s]) || ''" % JSON.stringify(uid), true))
+		if r == "ok" or r == "fail":
+			_track[uid] = r
+			st = r
+	return st
+
+
+## Тесты: исход запроса (например, «поздний успех» после «нет ответа»).
+func track_set_test(uid: String, st: String) -> void:
+	_track[uid] = st
+
+
+func new_uid() -> String:
+	return _uid()
 
 
 ## json.dumps(x) Python по умолчанию: разделители «, » и «: », не-ASCII и управляющие — \uXXXX (суррогатные пары
@@ -171,7 +238,10 @@ func _post(p: Dictionary) -> void:
 	var uid: String = p["uid"]
 	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
 		_busy.erase(uid)
-		if result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 400:
+		var ok := result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 400
+		if _track.has(uid):                      # итог задания (send_tracked) — исход для Share
+			_track[uid] = "ok" if ok else "fail"
+		if ok:
 			_outbox_change(func(q: Array) -> Array: return q.filter(func(x: Variant) -> bool:
 				return not (x is Dictionary and x.get("uid") == uid)))
 		http.queue_free())

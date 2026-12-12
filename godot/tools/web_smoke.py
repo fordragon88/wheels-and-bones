@@ -2201,6 +2201,271 @@ async def sc_feedback(b):
     await feedback_phone(b, ref)
 
 
+SENT_WORDS = ("Results sent to the spreadsheet.", "Итог отправлен в таблицу.")
+UNSENT_WORDS = ("Not sent — no connection.", "Не отправилось — нет связи.")
+
+
+async def fb_route(p):
+    """Перехват адреса таблицы на странице p (наружу — ничего): p.fb — запросы по порядку; p.fb_mode[0] — что ответить:
+    "ok" (200), "abort" (нет сети), "hang" (держать без ответа, пока не p.fb_go.set(), потом 200)."""
+    furl = json.load(open(os.path.join(build_web.OUT, "..", "..", "content", "data", "game_consts.json"),
+                          encoding="utf-8"))["feedback_url"]
+    p.fb, p.fb_mode, p.furl, p.fb_go = [], ["ok"], furl, asyncio.Event()
+
+    async def route(r):
+        rq = r.request
+        mode = p.fb_mode[0]
+        p.fb.append({"method": rq.method, "url": rq.url, "body": rq.post_data, "mode": mode})
+        try:
+            if mode == "hang":
+                await p.fb_go.wait()
+                mode = "ok"
+            if mode == "ok":
+                await r.fulfill(status=200, body="ok")
+            else:
+                await r.abort("internetdisconnected")
+        except Exception:
+            pass                                          # страница уже закрыта
+    host = urllib.parse.urlsplit(furl).netloc
+    await p.ctx.route(lambda u: urllib.parse.urlsplit(u).netloc == host, route)   # раньше общего «наружу — abort»
+
+
+async def wait_toast(p, words, secs):
+    """Дождаться плашки с одним из слов: (состояние, через сколько секунд) или ({}, secs)."""
+    t0 = time.time()
+    while time.time() - t0 < secs:
+        st = await p.state()
+        if any(w in st.get("toast", "") for w in words):
+            return st, time.time() - t0
+        await p.pg.wait_for_timeout(150)
+    return {}, secs
+
+
+async def toast_gone(p, secs=12):
+    """Дождаться, пока плашка погаснет (живёт max(заданное, 2,5 + 0,07 с на знак) — «Не отправилось…» около 6 с):
+    следующая плашка с тем же текстом будет заведомо новой."""
+    await p.wait(lambda s: not s.get("toast"), "плашка погасла", secs, quiet=True)
+
+
+async def assign_summary(p, ru=False):
+    """Задание учителя из одного пункта (flat) по ссылке → пройдено → открыто окно итога задания."""
+    await p.boot("&jobs=flat&from=" + urllib.parse.quote("Анна"))
+    await p.wait(lambda s: bool(s.get("assign")), "задание из ссылки", 20)
+    await title_ready(p)
+    if ru:
+        await p.press("Lang", wait=500)                   # браузер стартует по-английски — русский кнопкой
+    await p.press("Start", wait=1200)
+    await p.wait(lambda s: s.get("screen") == "hub", "мастерская задания", 15)
+    await job_to_hub(p, "flat")
+    await p.wait(lambda s: s.get("share_dlg") == "summary", "окно итога задания", 15)
+    await p.pg.wait_for_timeout(900)                      # окно встало на место
+    return await p.state()
+
+
+def _has(st, words):
+    return any(w in st.get("toast", "") for w in words)
+
+
+async def sc_sendresult(b):
+    """Внешняя проверка 12.12 (J5): «ОТПРАВИТЬ В ТАБЛИЦУ» в итоге задания учителя — сообщение по настоящему исходу.
+    Раньше «Итог отправлен в таблицу.» и «УЖЕ ОТПРАВЛЕНО» появлялись сразу после нажатия, даже без сети.
+    1) Нет сети: «Не отправилось…», итог не помечен отправленным, запрос ждёт в очереди страницы; сеть вернулась —
+       повторное нажатие шлёт ТО ЖЕ тело (байт в байт: таблица повторы не отсеивает), «Итог отправлен…», очередь
+       пуста; «УЖЕ ОТПРАВЛЕНО» ничего не шлёт; после перезагрузки — по-прежнему отправлено, нового запроса нет.
+    2) Сервер молчит: пока идёт отправка, второе нажатие ничего не шлёт; через ~12 с — «Не отправилось…»; повторное
+       нажатие при ещё не завершённом запросе нового не создаёт; ответ пришёл — «Итог отправлен…».
+    3) Хранилище закрыто и сети нет (ровно случай находки — в очереди ничего не остаётся): «Не отправилось…»; повтор
+       тем же телом, сервер молчит дольше 12 с, а потом отвечает — итог помечается отправленным сам, без нажатий.
+    4) Итог изменился между попытками (окно итога открывается и до конца задания: сделан 1 пункт из 2, отправка не
+       удалась, потом задание доделано): уходит НОВЫЙ итог с обоими пунктами, а не прежний неполный; прежний убран
+       из очереди страницы.
+    В настоящую таблицу ничего не уходит: адрес перехвачен (fb_route)."""
+    p = await new_page(b, "send_fail", legacy=SKIP_SEED)
+    await fb_route(p)
+    p.allow += ["ERR_INTERNET_DISCONNECTED"]              # ожидаемо: «нет сети» для запроса в таблицу
+    st = await assign_summary(p, ru=True)
+    names = [x[0] for x in st.get("buttons", [])]
+    check("Btn_send" in names and st.get("assign_sent") is False and st.get("assign_sending") is False and not p.fb,
+          f"{p.name}: окно итога с кнопкой отправки; до нажатия — не отправлено ({st.get('assign_sent')}), отправка "
+          f"не идёт ({st.get('assign_sending')}), запросов {len(p.fb)}")
+    p.fb_mode[0] = "abort"
+    await p.press("Btn_send", wait=100)
+    st, dt = await wait_toast(p, UNSENT_WORDS + SENT_WORDS, 8)
+    s = st or await p.state()
+    check(len(p.fb) == 1 and _has(s, UNSENT_WORDS) and s.get("assign_sent") is False,
+          f"{p.name}: сети нет — «{s.get('toast', '')[:52]}» (через {dt:.1f} с), итог не помечен отправленным "
+          f"({s.get('assign_sent')}), запросов {len(p.fb)}")
+    try:
+        d = json.loads(p.fb[0]["body"]) if p.fb else {}
+    except Exception:
+        d = {}
+    check(p.fb and p.fb[0]["url"] == p.furl and p.fb[0]["method"] == "POST" and d.get("type") == "result"
+          and d.get("kind") == "result" and bool(d.get("uid")) and bool(d.get("assignment")) and d.get("from") == "Анна"
+          and d.get("platform") == "godot-web" and "flat" in (d.get("jobs") or {}),
+          f"{p.name}: запрос — итог задания в таблицу учителя (тип {d.get('type')}, задание {d.get('assignment')}, от "
+          f"«{d.get('from')}», пункты {list((d.get('jobs') or {}).keys())}, uid {'есть' if d.get('uid') else 'НЕТ'})")
+    await p.pg.wait_for_timeout(500)
+    s = await p.state()
+    q = json.loads(await p.pg.evaluate("localStorage.getItem('wnb:outbox') || '[]'"))
+    check(s.get("assign_sending") is False and len(p.fb) == 1 and q == [p.fb[0]["body"]],
+          f"{p.name}: отправка закончена ({s.get('assign_sending')}), неотправленный итог ждёт в очереди страницы "
+          f"({len(q)} — дошлётся при следующем запуске)")
+    await p.shot("1_unsent")
+    p.fb_mode[0] = "ok"
+    await toast_gone(p)                                   # прежняя плашка погасла — следующая будет новой
+    await p.press("Btn_send", wait=100)
+    st, dt = await wait_toast(p, SENT_WORDS + UNSENT_WORDS, 8)
+    s = st or await p.state()
+    same = len(p.fb) == 2 and p.fb[1]["body"] == p.fb[0]["body"]
+    check(same and _has(s, SENT_WORDS),
+          f"{p.name}: сеть вернулась — повторное нажатие: «{s.get('toast', '')[:40]}» (через {dt:.1f} с), запросов "
+          f"{len(p.fb)}, тело то же байт в байт: {same}")
+    await p.pg.wait_for_timeout(700)
+    s = await p.state()
+    q = await p.pg.evaluate("localStorage.getItem('wnb:outbox') || '[]'")
+    check(s.get("assign_sent") is True and s.get("assign_sending") is False and q == "[]",
+          f"{p.name}: итог помечен отправленным ({s.get('assign_sent')}), очередь страницы пуста ({q[:40]})")
+    await p.shot("2_sent")
+    n = len(p.fb)
+    await p.press("Btn_send", wait=900)                   # «УЖЕ ОТПРАВЛЕНО» — нажатие ничего не шлёт
+    check(len(p.fb) == n, f"{p.name}: «УЖЕ ОТПРАВЛЕНО» — нажатие ничего не шлёт (запросов {len(p.fb)})")
+    await p.pg.reload()
+    await p.wait(lambda s: s.get("screen") in ("title", "hub"), "перезагрузка", 60)
+    await p.pg.wait_for_timeout(3000)
+    s = await p.state()
+    check(s.get("assign_sent") is True and len(p.fb) == n,
+          f"{p.name}: после перезагрузки итог по-прежнему отправлен ({s.get('assign_sent')}), новых запросов нет "
+          f"({len(p.fb) - n})")
+    p.check_console()
+    await p.ctx.close()
+
+    h = await new_page(b, "send_hang", legacy=SKIP_SEED)
+    await fb_route(h)
+    await assign_summary(h)
+    h.fb_mode[0] = "hang"
+    t0 = time.time()
+    await h.press("Btn_send", wait=800)
+    s1 = await h.state()
+    await h.press("Btn_send", wait=800)                   # идёт отправка — второе нажатие ничего не шлёт
+    s2 = await h.state()
+    check(len(h.fb) == 1 and s1.get("assign_sending") is True and s2.get("assign_sending") is True
+          and s2.get("assign_sent") is False and not _has(s2, SENT_WORDS + UNSENT_WORDS),
+          f"{h.name}: сервер молчит — идёт отправка ({s1.get('assign_sending')}, {s2.get('assign_sending')}), второе "
+          f"нажатие ничего не шлёт (запросов {len(h.fb)}), сообщений об исходе пока нет («{s2.get('toast', '')[:30]}»)")
+    await h.shot("1_sending")
+    st, _ = await wait_toast(h, UNSENT_WORDS + SENT_WORDS, 22)
+    dt = time.time() - t0
+    s = st or await h.state()
+    check(_has(s, UNSENT_WORDS) and 9.0 <= dt <= 17.0 and s.get("assign_sent") is False,
+          f"{h.name}: ответа нет — через {dt:.1f} с (ждали около 12) «{s.get('toast', '')[:40]}», итог не помечен "
+          f"отправленным ({s.get('assign_sent')})")
+    await h.pg.wait_for_timeout(500)
+    s = await h.state()
+    check(s.get("assign_sending") is False, f"{h.name}: кнопка снова доступна — отправка не идёт ({s.get('assign_sending')})")
+    await h.shot("2_no_answer")
+    await h.press("Btn_send", wait=800)                   # прежний запрос ещё висит — новый не создаётся
+    s = await h.state()
+    check(len(h.fb) == 1 and s.get("assign_sending") is True,
+          f"{h.name}: повторное нажатие при незавершённом запросе — нового запроса нет ({len(h.fb)}), снова ждём "
+          f"исхода ({s.get('assign_sending')})")
+    h.fb_go.set()                                         # сервер наконец ответил
+    st, dt = await wait_toast(h, SENT_WORDS, 8)
+    await h.pg.wait_for_timeout(500)
+    s = await h.state()
+    check(bool(st) and s.get("assign_sent") is True and s.get("assign_sending") is False and len(h.fb) == 1,
+          f"{h.name}: ответ пришёл — «{st.get('toast', '')[:40]}» (через {dt:.1f} с), отправлено: {s.get('assign_sent')}, "
+          f"запросов всего {len(h.fb)}")
+    await h.shot("3_answered")
+    h.check_console()
+    await h.ctx.close()
+
+    n = await new_page(b, "send_nostore")
+    await n.ctx.add_init_script(NOSTORE_JS)
+    await fb_route(n)
+    n.allow += ["SecurityError", "insecure", "IndexedDB", "не записан", "at: push_warning", "denied",
+                "ERR_INTERNET_DISCONNECTED"]
+    await assign_summary(n)
+    n.fb_mode[0] = "abort"
+    await n.press("Btn_send", wait=100)
+    st, dt = await wait_toast(n, UNSENT_WORDS + SENT_WORDS, 8)
+    s = st or await n.state()
+    check(len(n.fb) == 1 and _has(s, UNSENT_WORDS) and s.get("assign_sent") is False,
+          f"{n.name}: хранилище закрыто и сети нет — «{s.get('toast', '')[:52]}» (через {dt:.1f} с), итог не помечен "
+          f"отправленным ({s.get('assign_sent')}); раньше здесь было «Итог отправлен», а итог пропадал")
+    await n.shot("1_unsent")
+    n.fb_mode[0] = "hang"
+    await toast_gone(n)
+    t0 = time.time()
+    await n.press("Btn_send", wait=100)
+    st, _ = await wait_toast(n, UNSENT_WORDS + SENT_WORDS, 22)
+    dt = time.time() - t0
+    s = st or await n.state()
+    same = len(n.fb) == 2 and n.fb[1]["body"] == n.fb[0]["body"]
+    check(same and _has(s, UNSENT_WORDS) and 9.0 <= dt <= 17.0,
+          f"{n.name}: повтор тем же телом ({same}, запросов {len(n.fb)}), сервер молчит — через {dt:.1f} с "
+          f"«{s.get('toast', '')[:40]}»")
+    await toast_gone(n)                                   # плашка погасла; игрок больше ничего не нажимает
+    n.fb_go.set()                                         # ответ всё-таки пришёл — с опозданием
+    st, dt = await wait_toast(n, SENT_WORDS, 8)
+    await n.pg.wait_for_timeout(500)
+    s = await n.state()
+    check(bool(st) and s.get("assign_sent") is True and s.get("assign_sending") is False and len(n.fb) == 2,
+          f"{n.name}: поздний ответ — итог помечен отправленным сам («{st.get('toast', '')[:40]}», через {dt:.1f} с; "
+          f"отправлено: {s.get('assign_sent')}, запросов всего {len(n.fb)})")
+    await n.shot("2_late_answer")
+    n.check_console()
+    await n.ctx.close()
+
+    c = await new_page(b, "send_changed", legacy=SKIP_SEED)
+    await fb_route(c)
+    c.allow += ["ERR_INTERNET_DISCONNECTED"]
+    await c.boot("&jobs=flat,caster&from=" + urllib.parse.quote("Анна"))
+    await c.wait(lambda s: bool(s.get("assign")), "задание из ссылки", 20)
+    await title_ready(c)
+    await c.press("Lang", wait=500)
+    await c.press("Start", wait=1200)
+    await c.wait(lambda s: s.get("screen") == "hub", "мастерская задания", 15)
+    await job_to_hub(c, "flat")
+    await c.pg.wait_for_timeout(900)
+    await c.press("Summary", wait=900)                    # «ИТОГ ЗАДАНИЯ — что уже сделано»: окно итога до конца задания
+    await c.wait(lambda s: s.get("share_dlg") == "summary", "окно итога до конца задания", 10)
+    await c.pg.wait_for_timeout(600)
+    c.fb_mode[0] = "abort"
+    await c.press("Btn_send", wait=100)
+    st, dt = await wait_toast(c, UNSENT_WORDS + SENT_WORDS, 8)
+    s = st or await c.state()
+    await c.pg.wait_for_timeout(500)
+    q = json.loads(await c.pg.evaluate("localStorage.getItem('wnb:outbox') || '[]'"))
+    d1 = json.loads(c.fb[0]["body"]) if c.fb else {}
+    part = bool((d1.get("jobs") or {}).get("flat", {}).get("done")) and not (d1.get("jobs") or {}).get("caster", {}).get("done")
+    check(len(c.fb) == 1 and _has(s, UNSENT_WORDS) and part and q == [c.fb[0]["body"]],
+          f"{c.name}: сделан 1 пункт из 2, сети нет — «{s.get('toast', '')[:40]}», в запросе неполный итог ({part}), он "
+          f"ждёт в очереди ({len(q)})")
+    await c.shot("1_partial_unsent")
+    await c.press("Btn_close", wait=700)
+    await job_to_hub(c, "caster")
+    await c.wait(lambda s: s.get("share_dlg") == "summary", "окно итога после второго пункта", 15)
+    await c.pg.wait_for_timeout(900)
+    c.fb_mode[0] = "ok"
+    await c.press("Btn_send", wait=100)
+    st, dt = await wait_toast(c, SENT_WORDS + UNSENT_WORDS, 8)
+    s = st or await c.state()
+    await c.pg.wait_for_timeout(700)
+    d2 = json.loads(c.fb[1]["body"]) if len(c.fb) > 1 else {}
+    full = all((d2.get("jobs") or {}).get(k, {}).get("done") for k in ("flat", "caster"))
+    check(len(c.fb) == 2 and _has(s, SENT_WORDS) and full and d2.get("uid") and d2.get("uid") != d1.get("uid"),
+          f"{c.name}: задание доделано, сеть есть — «{s.get('toast', '')[:40]}», ушёл НОВЫЙ итог с обоими пунктами "
+          f"({full}), а не прежний неполный (uid другой: {d2.get('uid') != d1.get('uid')}); запросов {len(c.fb)}")
+    s = await c.state()
+    q = await c.pg.evaluate("localStorage.getItem('wnb:outbox') || '[]'")
+    check(s.get("assign_sent") is True and q == "[]",
+          f"{c.name}: итог помечен отправленным ({s.get('assign_sent')}); прежний неполный итог убран из очереди "
+          f"страницы — позже сам не уйдёт ({q[:60]})")
+    await c.shot("2_full_sent")
+    c.check_console()
+    await c.ctx.close()
+
+
 async def text_state(p):
     return await p.pg.evaluate("window.wnbText ? window.wnbText.state() : null")
 
@@ -6023,7 +6288,7 @@ SCENARIOS = {"boot": sc_boot, "play": sc_play, "links": sc_links, "migrate": sc_
              "prof": sc_prof, "screens": sc_screens, "tabs": sc_tabs, "store": sc_store, "loader": sc_loader,
              "netfail": sc_netfail, "fsexit": sc_fsexit, "res": sc_resparam, "zoom": sc_zoom, "assign": sc_assign,
              "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "headmsg": sc_headmsg, "barty": sc_barty, "fixshots": sc_fixshots, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
-             "embed": sc_embed, "counter": sc_counter, "nostore": sc_nostore, "nostore2": sc_nostore2, "gllost": sc_gllost}
+             "embed": sc_embed, "counter": sc_counter, "nostore": sc_nostore, "nostore2": sc_nostore2, "sendresult": sc_sendresult, "gllost": sc_gllost}
 TIMEOUT ={"screens": 5400, "phonetext": 7200, "embed": 1800,            # все экраны × 4 прохода — долго
            # a11y — 7 загрузок игры подряд (calm, kb_order, 4 × calm_*, перезагрузка): под нагрузкой (Firefox, 29.11)
            # не уложились в 600 с (TimeoutError на calm_unset); проверки те же, ждём дольше
