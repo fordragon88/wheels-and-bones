@@ -39,6 +39,8 @@ var _bak_mem: Variant = null           # тесты: копия прогресс
 var migrated: bool = false            # браузер: прогресс взят из pygame-версии (localStorage) в этом запуске
 var restored_prev: bool = false       # save.json был битый — прогресс восстановлен из save.prev.json (сообщение на титуле)
 const RESTORED_MSG := "Сохранение было повреждено — восстановлено из предыдущей копии."
+const SAVE_FAIL_MSG := "Прогресс не сохранился: нет доступа к папке сохранений."   # строка game.py (save_progress)
+var save_fail_told: bool = false      # сообщение SAVE_FAIL_MSG уже показано в этом запуске (S1, 12.12)
 var gen: int = 0                      # браузер: поколение сохранения (см. merge_saves)
 var _base: Dictionary = {}            # браузер: что эта вкладка последний раз прочла/записала (для «своего нового»)
 var _replace: bool = false            # следующая запись заменяет прогресс (сброс/код/копия): gen + 1, без объединения
@@ -48,9 +50,9 @@ var _fresh: Dictionary = {}           # браузер: пройдено с пр
 func _ready() -> void:
 	persist = not OS.get_cmdline_user_args().has("--test")
 	if persist:
-		if Settings.store_has("save.json"):
-			load_file(PATH)
-		elif OS.has_feature("web"):
+		if Settings.store_has("save.json") or not OS.has_feature("web"):
+			load_file(PATH)                      # компьютер: и без save.json — годный .tmp или копия (S1, 12.12)
+		else:
 			migrate_web()
 
 
@@ -80,6 +82,8 @@ func migrate_web() -> bool:
 func load_file(path: String) -> void:
 	var own := path == PATH
 	if not (Settings.store_has("save.json") if own else FileAccess.file_exists(path)):
+		if not OS.has_feature("web"):
+			_recover_missing(path, own)
 		return
 	var text := Settings.store_read("save.json") if own else FileAccess.get_file_as_string(path)
 	var data: Variant = Settings.parse_json(text)
@@ -102,6 +106,34 @@ func load_file(path: String) -> void:
 		restored_prev = true
 	else:
 		apply_dict(data)
+	_snapshot_base()
+	_fresh.clear()
+
+
+## Компьютер, save.json нет (аудит 12.12, S1): Godot на Windows при переименовании save.json.tmp → save.json сначала
+## удаляет цель — оборвалось питание или переименование не удалось, и save.json нет, а целы save.json.tmp (новое) и
+## save.prev.json (прежнее). Годный .tmp — прогресс из него; иначе годная копия — из неё и сообщение «восстановлено из
+## копии» (restored_prev). Взятое записывается как save.json. Ничего годного — пустой прогресс, как раньше.
+func _recover_missing(path: String, own: bool) -> void:
+	var text := Settings.good_json_file(path + ".tmp")
+	var from_prev := false
+	if text == "":
+		text = Settings.good_json_file(path.get_basename() + ".prev.json")
+		from_prev = true
+	if text == "":
+		return
+	if own:
+		Settings.store_write("save.json", text)
+	else:
+		var tmp := path + ".tmp"
+		var f := FileAccess.open(tmp, FileAccess.WRITE)
+		if f != null:
+			f.store_string(text)
+			f.close()
+			DirAccess.rename_absolute(tmp, path)
+	apply_dict(Settings.parse_json(text))
+	if from_prev:
+		restored_prev = true
 	_snapshot_base()
 	_fresh.clear()
 
@@ -210,16 +242,37 @@ func save() -> bool:
 	_replace = false
 	if not persist:
 		return true
-	if FileAccess.file_exists(PATH):
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(PATH), ProjectSettings.globalize_path(PREV))
-	var tmp := PATH + ".tmp"
+	return save_file(PATH)
+
+
+## Запись файлом (компьютер; PATH, проверка — другой путь): копия прежнего в <имя>.prev.json, новое — в .tmp и
+## переименованием. Не удалось (не открылся .tmp, не переименовался) — false и, раз за запуск, сообщение игроку
+## (как game.py save_progress; аудит 12.12, S1: раньше отказ видела только «Вернуть прежний прогресс»).
+func save_file(path: String) -> bool:
+	if FileAccess.file_exists(path):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(path),
+			ProjectSettings.globalize_path(path.get_basename() + ".prev.json"))
+	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_warning("save.json не записан: " + error_string(FileAccess.get_open_error()))
+		_save_failed()
 		return false
 	f.store_string(JSON.stringify(to_dict(), "  "))
 	f.close()
-	return DirAccess.rename_absolute(tmp, PATH) == OK
+	if DirAccess.rename_absolute(tmp, path) != OK:
+		push_warning("save.json не записан: не удалось переименовать " + tmp)
+		_save_failed()
+		return false
+	return true
+
+
+func _save_failed() -> void:
+	if save_fail_told:
+		return
+	save_fail_told = true
+	if Nav.toast != null:
+		Nav.flash(SAVE_FAIL_MSG, UI.BAD, 4.0)
 
 
 ## Браузер: перечитать хранимое, объединить со своим (merge_saves), прежний текст — в save.prev.json, записать.

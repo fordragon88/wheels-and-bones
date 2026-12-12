@@ -207,6 +207,13 @@ func go_back() -> void:
 
 
 func tick(_dt: float) -> void:
+	# Аудит 12.12, W4: браузер не даёт странице хранить данные — плашка один раз за запуск, в мастерской, когда
+	# полоса сообщений свободна (другие плашки — «Обучение пропущено…» и т. п. — не перекрываем и не задерживаем:
+	# ждём, пока погаснут; ушёл отсюда раньше — покажем при следующем входе). Полсекунды после входа — плашки,
+	# которые показывают сразу после перехода сюда, успевают встать первыми.
+	if Settings.store_volatile() and not Settings.volatile_told and st >= 0.5 and not Nav.toast.active():
+		Settings.volatile_told = true
+		Nav.flash(Settings.VOLATILE_FLASH, UI.BAD, 9.0)
 	for b in _cards:
 		var i: int = b.get_meta("i")
 		b.slide = Vector2(0, int(60 * (1 - UI.appear(st, 0.05 * i, 0.4))))

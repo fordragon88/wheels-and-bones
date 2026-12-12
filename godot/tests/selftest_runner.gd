@@ -218,6 +218,7 @@ func _run() -> void:
 	fx_line += "; " + await _review_web()
 	fx_line += "; " + await _review_port()
 	fx_line += "; " + await _review_1206()
+	fx_line += "; " + await _review_1212()
 	# 30.11 (внешняя проверка R18.1): перевод проверяется и на телефонных/сенсорных проверках выше (раньше Loc.audit
 	# выключался до них — строки только телефонного режима мимо словаря EN)
 	Loc.audit = false
@@ -286,6 +287,16 @@ func _review_port() -> String:
 ## записи) — tests/review_1206_check.gd.
 func _review_1206() -> String:
 	var rc: Node = (load("res://tests/review_1206_check.gd") as GDScript).new()
+	add_child(rc)
+	var line: String = await rc.run(self)
+	rc.queue_free()
+	return line
+
+
+## Аудит доступности 12.12: ползунки и шкала вслух, «Проверка пройдена», сноски в сводке, холст страницы
+## (A1–A4) — tests/review_1212_check.gd.
+func _review_1212() -> String:
+	var rc: Node = (load("res://tests/review_1212_check.gd") as GDScript).new()
 	add_child(rc)
 	var line: String = await rc.run(self)
 	rc.queue_free()
@@ -461,8 +472,8 @@ func _guild_fit_check() -> String:
 	pc.queue_free()
 	for b: String in r[2]:
 		err(b)
-	return "ГИЛЬДИЯ — ТЕКСТ В РАМКАХ: разбор провала (все шаги безопасности и лимит экзамена) — %d, спецификаций — %d (RU/EN × 100/112/125/150 %% × обычный/лёгкий × ПК/телефон), нарушений %d; мельчайший кегль разбора %d" % [
-		r[0], r[1], r[2].size(), r[3]]
+	return "ГИЛЬДИЯ — ТЕКСТ В РАМКАХ: разбор провала (все шаги безопасности и лимит экзамена) — %d, спецификаций — %d, карточек «✔ сдано» (метка не на миниатюре, всё в карточке) — %d (RU/EN × 100/112/125/150 %% × обычный/лёгкий × ПК/телефон), нарушений %d; мельчайший кегль разбора %d" % [
+		r[0], r[1], r[4], r[2].size(), r[3]]
 
 
 ## Телефон: строка-подсказка над плитками без «…» (четвёртая внешняя проверка 05.12, H6; phone_check.book_hint_check).
@@ -2833,6 +2844,8 @@ func _only(what: String) -> void:
 			line = await _review_port()
 		"review-1206":                       # внешняя проверка 06.12: C1, C2 (tests/review_1206_check.gd)
 			line = await _review_1206()
+		"review-1212":                       # аудит доступности 12.12: A1–A4 (tests/review_1212_check.gd)
+			line = await _review_1212()
 		"instr-sizes":                       # обзор 26.11, E22: инструкция ремонта — было/стало по всем шагам
 			var rw: Node = (load("res://tests/review_web_check.gd") as GDScript).new()
 			add_child(rw)

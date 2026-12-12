@@ -117,16 +117,41 @@ func _draw_deco() -> void:
 	c2.a = UI.appear(st, 1.2, 0.6)
 	UI.draw_text(_deco, Loc.t("Обучающий симулятор ремонта инвалидных колясок в фэнтези-мире"),
 		Vector2(UI.W / 2.0, 360), 19, c2, false, 1)
-	if UI.touch():                           # телефон/планшет: клавиш нет (game.py TOUCH["on"])
-		UI.draw_text(_deco, Loc.t("прогресс сохраняется автоматически"), Vector2(UI.W / 2.0, UI.H - 36), 15, UI.GREY, false, 1)
-	else:
-		# браузер: в game.py строка только по-английски (кнопки RU/EN там нет); в Godot она есть, и строка — на языке игры
-		var h1 := ("M — sound · progress saves automatically" if Loc.code == "en" else
-			"M — звук · прогресс сохраняется автоматически") if OS.has_feature("web") \
-			else Loc.t("Esc — выход · M — звук · прогресс сохраняется автоматически")
-		UI.draw_text(_deco, h1, Vector2(UI.W / 2.0, UI.H - 36), 15, UI.GREY, false, 1)
+	var parts := save_line()
+	if parts.size() == 1:
+		UI.draw_text(_deco, parts[0][0], Vector2(UI.W / 2.0, UI.H - 36), 15, parts[0][1], false, 1)
+	else:                                    # браузер не хранит данные: начало строки — серым, предупреждение — красным
+		var w0 := UI.text_width(parts[0][0], 15)
+		var w1 := UI.text_width(parts[1][0], 15)
+		var x0 := UI.W / 2.0 - (w0 + w1) / 2.0
+		UI.draw_text(_deco, parts[0][0], Vector2(x0 + w0 / 2.0, UI.H - 36), 15, parts[0][1], false, 1)
+		UI.draw_text(_deco, parts[1][0], Vector2(x0 + w0 + w1 / 2.0, UI.H - 36), 15, parts[1][1], false, 1)
+	if not UI.touch():
 		UI.draw_text(_deco, Loc.t("F1 — управление с клавиатуры · F2 — озвучка для незрячих"),
 			Vector2(UI.W / 2.0, UI.H - 62), 15, UI.CYAN, false, 1)
+
+
+## Нижняя строка титула про звук и сохранение (уже переведённая): [[текст, цвет]] — одна часть или две. Браузер не
+## даёт странице хранить данные (Settings.store_volatile, аудит 12.12, W4) — вместо «прогресс сохраняется
+## автоматически» предупреждение Settings.VOLATILE_TITLE цветом плохих сообщений; начало строки — как было.
+func save_line() -> Array:
+	var line: String
+	var auto: String
+	if UI.touch():                           # телефон/планшет: клавиш нет (game.py TOUCH["on"])
+		line = Loc.t("прогресс сохраняется автоматически")
+		auto = line
+	elif OS.has_feature("web"):
+		# браузер: в game.py строка только по-английски (кнопки RU/EN там нет); в Godot она есть, и строка — на языке игры
+		line = "M — sound · progress saves automatically" if Loc.code == "en" else "M — звук · прогресс сохраняется автоматически"
+		auto = "progress saves automatically" if Loc.code == "en" else "прогресс сохраняется автоматически"
+	else:
+		line = Loc.t("Esc — выход · M — звук · прогресс сохраняется автоматически")
+		auto = Loc.t("прогресс сохраняется автоматически")
+	if not Settings.store_volatile():
+		return [[line, UI.GREY]]
+	var head := line.trim_suffix(auto)
+	var warn := [Loc.t(Settings.VOLATILE_TITLE), UI.BAD]
+	return [warn] if head == "" or head == line else [[head, UI.GREY], warn]
 
 
 ## Вращающееся колесо коляски: шина, обод, 12 спиц, ступица (draw_spin_wheel).

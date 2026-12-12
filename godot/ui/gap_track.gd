@@ -15,6 +15,10 @@ func _init() -> void:
 
 
 func _process(_dt: float) -> void:
+	_update_name()
+
+
+func _update_name() -> void:
 	accessibility_name = "%s: %d %s" % [Loc.t(mini.cfg.get("label", "Значение")), mini.value, Loc.t(mini.cfg["unit"])]
 
 
@@ -34,3 +38,5 @@ func _gui_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and (e.keycode == KEY_LEFT or e.keycode == KEY_RIGHT):
 		mini.gap_adj(-1 if e.keycode == KEY_LEFT else 1)
 		accept_event()
+		_update_name()                    # say_focus game.py: новое значение вслух (как ползунок громкости)
+		Speech.say(str(accessibility_name), true)

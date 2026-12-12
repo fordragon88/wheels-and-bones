@@ -40,5 +40,7 @@
   "Комментарий: печатай текст, потом кнопка ОТПРАВИТЬ": "Comment: type your text, then the SEND button",
   "У детали с книжкой есть сноска — коснись книжки; все — «СНОСКИ МАНУАЛА» внизу справа.": "A part with a book has a manual note — tap the book; all notes — MANUAL NOTES, bottom right.",
   "У детали с книжкой есть сноска — кликни книжку; все — «СНОСКИ МАНУАЛА» внизу справа.": "A part with a book has a manual note — click the book; all notes — MANUAL NOTES, bottom right.",
-  "Прогресс не сохранился — ничего не изменилось. Копия прежнего прогресса на месте, попробуй ещё раз.": "Your progress could not be saved — nothing has changed. The backup of your previous progress is still there; please try again."
+  "Прогресс не сохранился — ничего не изменилось. Копия прежнего прогресса на месте, попробуй ещё раз.": "Your progress could not be saved — nothing has changed. The backup of your previous progress is still there; please try again.",
+  "прогресс на этой странице не сохранится": "progress won't be saved on this page",
+  "Браузер не даёт этой странице хранить данные: прогресс не сохранится. Чтобы не потерять его, скопируй код — настройки → Игра.": "Your browser does not let this page store data, so progress won't be saved. To keep it, copy your code: Settings → Game."
 }

@@ -652,7 +652,7 @@ func apply_link(query: String) -> void:
 		Nav.flash("Код в ссылке не распознан — прогресс не тронут.", UI.BAD, 6.0)
 		return
 	if OS.has_feature("web"):               # на эту ссылку уже ответили (перезагрузка страницы)
-		var seen: Variant = JavaScriptBridge.eval("localStorage.getItem('wnb:load_seen') || ''", true)
+		var seen: Variant = JavaScriptBridge.eval("try { localStorage.getItem('wnb:load_seen') || '' } catch (e) { '' }", true)
 		if str(seen) == code.right(6):
 			return
 	ask_load(p, code.right(6))
@@ -753,7 +753,7 @@ func _builder_assign(ui: Dictionary) -> Dictionary:
 
 func _seen_link(ui: Dictionary) -> void:
 	if ui.get("link", "") != "" and OS.has_feature("web"):
-		JavaScriptBridge.eval("localStorage.setItem('wnb:load_seen', %s)" % JSON.stringify(ui["link"]))
+		JavaScriptBridge.eval("try { localStorage.setItem('wnb:load_seen', %s) } catch (e) {}" % JSON.stringify(ui["link"]))
 
 
 ## Кнопка окна (_share_action).

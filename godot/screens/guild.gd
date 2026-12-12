@@ -180,22 +180,46 @@ func _draw_bubble() -> void:
 		UI.draw_wrapped(_bubble, tl, Vector2(UI.W - 470, 452), 420, 15, UI.GHOST, false, 2, -1, 5)
 
 
+## Раскладка карточки i в прямоугольнике r (рисование и проверка phone_check.guild_fit_check): миниатюра коляски —
+## справа, по середине карточки, целиком внутри; «✔ сдано» — в строке «УРОВЕНЬ: ТЕХНИК», после неё, левее миниатюры
+## (аудит 12.12, VD4/VP3: метка была напечатана по коляске, а коляска выходила за нижнюю рамку).
+## Возврат: {art, cw, chair (Rect2 или пустой), ty, done, done_pos, done_text, done_size, done_rect}.
+func card_layout(i: int, r: Rect2) -> Dictionary:
+	var job: Dictionary = Content.tech_jobs[i]
+	var art := minf(70, r.size.y - 10)
+	var cw := minf(110, r.size.y + 20)
+	var out := {"art": art, "cw": cw, "chair": Rect2(), "ty": r.position.y + floorf((r.size.y - 66) / 2),
+		"done": SaveGame.is_done(job["id"]), "done_rect": Rect2()}
+	var chair := Content.texture(job["chair_art"])
+	if chair:
+		out["chair"] = UI.fit_rect(chair.get_size(), Rect2(r.end.x - 14 - cw, r.position.y + floorf((r.size.y - art) / 2), cw, art))
+	if out["done"]:
+		var lx: float = r.position.x + 96 + UI.text_width(Loc.t("УРОВЕНЬ: ТЕХНИК"), 12, true) + 12
+		var right: float = (out["chair"] as Rect2).position.x - 8 if (out["chair"] as Rect2).has_area() else r.end.x - 14 - cw - 8
+		var f: Array = UI.fit_text(Loc.t("✔ сдано"), right - lx, 12, true)
+		var lh := UI.line_height(f[1], true)
+		var pos := Vector2(lx, minf(float(out["ty"]) + 47 + floorf((12 - int(f[1])) / 2.0), r.end.y - lh))   # «лёгкий» 150 %: не ниже рамки
+		out["done_text"] = f[0]
+		out["done_size"] = f[1]
+		out["done_pos"] = pos
+		out["done_rect"] = Rect2(pos, Vector2(UI.text_width(f[0], f[1], true), lh))
+	return out
+
+
 func _draw_card(b: GameButton, r: Rect2) -> void:
 	var job: Dictionary = Content.tech_jobs[int(b.get_meta("i"))]
-	var done := SaveGame.is_done(job["id"])
-	var art := minf(70, r.size.y - 10)
+	var lay := card_layout(int(b.get_meta("i")), r)
+	var art: float = lay["art"]
 	var face := Content.texture(job["client_art"])
 	if face:
 		b.draw_texture_rect(face, UI.fit_rect(face.get_size(), Rect2(r.position.x + 10, r.position.y + floorf((r.size.y - art) / 2), art, art)), false)
-	var cw := minf(110, r.size.y + 20)
 	var chair := Content.texture(job["chair_art"])
 	if chair:
-		var cr := UI.fit_rect(chair.get_size(), Rect2(0, 0, cw, art))
-		b.draw_texture_rect(chair, Rect2(Vector2(r.end.x - 14 - cw + cr.position.x, r.get_center().y + (10 if done else 0) - art / 2 + cr.position.y), cr.size), false)
-	var ty := r.position.y + floorf((r.size.y - 66) / 2)
-	var f: Array = UI.fit_text(Loc.t(job["title"]), r.size.x - 96 - cw - 28, 18, true)
+		b.draw_texture_rect(chair, lay["chair"], false)
+	var ty: float = lay["ty"]
+	var f: Array = UI.fit_text(Loc.t(job["title"]), r.size.x - 96 - float(lay["cw"]) - 28, 18, true)
 	UI.draw_text(b, f[0], Vector2(r.position.x + 96, ty + floorf((18 - int(f[1])) / 2.0)), f[1], UI.WHITE, true)
 	UI.draw_text(b, Loc.t(job["client"]), Vector2(r.position.x + 96, ty + 25), 14, UI.GREY)
 	UI.draw_text(b, Loc.t("УРОВЕНЬ: ТЕХНИК"), Vector2(r.position.x + 96, ty + 47), 12, UI.PURPLE, true)
-	if done:
-		UI.draw_text(b, Loc.t("✔ сдано"), Vector2(r.end.x - 14, r.position.y + 12), 15, UI.GOOD, false, 2)
+	if lay["done"]:
+		UI.draw_text(b, lay["done_text"], lay["done_pos"], lay["done_size"], UI.GOOD, true)

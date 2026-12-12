@@ -2678,10 +2678,47 @@ func guild_fit_check(runner: Node) -> Array:
 									bad.append("%s: текст варианта %d (%d строк кеглем %s) ниже карточки: %d > %d" % [tag, i + 1,
 										ols.size(), osz, th, r.size.y - 4])
 							scr.close_spec()
+	# 12.12 (аудит VD4/VP3): карточки Гильдии со сданными заданиями — «✔ сдано» не на миниатюре коляски, миниатюра и
+	# метка целиком внутри карточки, метка без «…»; все 6 карточек × ПК/телефон × RU/EN × 100/112/125/150 % × обычный/лёгкий.
+	var n_card := 0
+	for tj: Dictionary in Content.tech_jobs:
+		SaveGame.done[tj["id"]] = true
+	for ph: bool in [false, true]:
+		for tx: int in [0, 1, 2, 3]:
+			for ef: bool in [false, true]:
+				for lang: String in ["ru", "en"]:
+					_settings(ph, tx, ef, lang)
+					var key := "%s %s %d%% %s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
+						"лёгкий" if ef else "обычный"]
+					Nav.go("guild")
+					await R._frames(2)
+					var gs: Node = Nav.current
+					for b: GameButton in gs._cards:
+						var i := int(b.get_meta("i"))
+						var card := Rect2(Vector2.ZERO, b.size)
+						var lay: Dictionary = gs.card_layout(i, card)
+						var tag := "Гильдия %s карточка %d (%s)" % [key, i + 1, Content.tech_jobs[i]["id"]]
+						n_card += 1
+						var cr: Rect2 = lay["chair"]
+						var lr: Rect2 = lay["done_rect"]
+						if not lay["done"] or not lr.has_area():
+							bad.append("%s: нет метки «✔ сдано» у сданного задания" % tag)
+							continue
+						if not cr.has_area():
+							bad.append("%s: нет миниатюры коляски" % tag)
+						elif not card.encloses(cr):
+							bad.append("%s: миниатюра %s выходит за карточку %s" % [tag, _fmt_r(cr), _fmt_r(card)])
+						if cr.has_area() and lr.intersects(cr):
+							bad.append("%s: метка %s на миниатюре %s" % [tag, _fmt_r(lr), _fmt_r(cr)])
+						if not card.encloses(lr):
+							bad.append("%s: метка %s выходит за карточку %s" % [tag, _fmt_r(lr), _fmt_r(card)])
+						if str(lay["done_text"]) != Loc.t("✔ сдано"):
+							bad.append("%s: метка обрезана «%s»" % [tag, lay["done_text"]])
+	SaveGame.reset()
 	_restore(t0, p0, lang0, text0, font0)
 	Nav.go("hub")
 	await R._frames(2)
-	return [n_fail, n_spec, bad, min_sz]
+	return [n_fail, n_spec, bad, min_sz, n_card]
 
 
 ## 05.12 (четвёртая внешняя проверка, H6): телефон, ремонт без выбранного инструмента — строка-подсказка над плитками

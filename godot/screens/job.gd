@@ -138,6 +138,9 @@ func summary() -> String:
 func summary_full(full: bool) -> String:
 	if mini != null:
 		return mini_summary(mini)
+	if notes != null and notes.visible:          # окно сносок: их строки (ветка show_manual and manual_page, «notes:»)
+		var nt: String = str(job.get("chair_name", "")) if str(job.get("chair_name", "")) != "" else str(job["title"])
+		return "%s. %s. " % [Loc.t("Мануал"), Loc.t(nt)] + " ".join(notes.lines())
 	if phase == "diagnose":
 		return "%s. %s: %s. %s: %s. %s " % [Loc.t(job["title"]), Loc.t("Клиент"), Loc.t(job["client"]), Loc.t("Коляска"),
 			Loc.t(job.get("chair_name", "")), Loc.t(job["symptom"])] + \
@@ -1206,7 +1209,8 @@ func _ride_finished() -> void:
 	ghost_line = "Бартоломью: «Едет как надо! Дочитаешь — жми ГОТОВО.»"
 	_test_btn.visible = true
 	_test_btn.set_label("ГОТОВО ▸")
-	UI.focus_later(_test_btn)
+	UI.focus_later(_test_btn)                    # фокус — на тот же узел, A11y его не объявит: итог проверки вслух (A2)
+	Speech.say(Loc.t("Проверка пройдена. Enter на кнопке ГОТОВО — к итогу."))
 
 
 @warning_ignore("integer_division")

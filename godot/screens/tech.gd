@@ -851,7 +851,8 @@ func tick(dt: float) -> void:
 		chair.visible = not ride.stay
 		_test_btn.visible = true
 		_test_btn.set_label("ГОТОВО ▸")
-		UI.focus_later(_test_btn)
+		UI.focus_later(_test_btn)            # фокус — на тот же узел, A11y его не объявит: итог проверки вслух (A2)
+		Speech.say(Loc.t("Проверка пройдена. Enter на кнопке ГОТОВО — к итогу."))
 	_mentor.visible = not riding
 	if _mentor.say(ghost_text()) and _mentor.shown():
 		Audio.sfx("ghost")

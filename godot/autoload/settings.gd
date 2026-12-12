@@ -109,6 +109,33 @@ static func store_ls() -> bool:
 	return _ls == 1
 
 
+## Аудит 12.12, W4: браузер не даёт странице хранить данные — нет localStorage (store_ls) и user:// не переживает
+## перезагрузку (IndexedDB недоступен: GodotFS держит файлы в памяти). Так бывает в рамке на чужом сайте при запрете
+## сторонних cookie и в режиме инкогнито. Тогда: на титуле VOLATILE_TITLE вместо «прогресс сохраняется
+## автоматически», при первом входе в мастерскую — плашка VOLATILE_FLASH (hub.gd, раз за запуск).
+## volatile_test — проверки: -1 — как есть, 0/1 — подменить ответ.
+static var volatile_test: int = -1
+static var volatile_told: bool = false     # плашка VOLATILE_FLASH уже показана в этом запуске
+# формулировка ждёт утверждения владельца (12.12)
+const VOLATILE_TITLE := "прогресс на этой странице не сохранится"
+# формулировка ждёт утверждения владельца (12.12)
+const VOLATILE_FLASH := "Браузер не даёт этой странице хранить данные: прогресс не сохранится. Чтобы не потерять его, скопируй код — настройки → Игра."
+
+
+static func store_volatile() -> bool:
+	if volatile_test >= 0:
+		return volatile_test == 1
+	return OS.has_feature("web") and not store_ls() and not OS.is_userfs_persistent()
+
+
+## Текст файла, если он есть и разбирается как словарь JSON; иначе "" (аудит 12.12, S1: годный .tmp или копия).
+static func good_json_file(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var text := FileAccess.get_file_as_string(path)
+	return text if parse_json(text) is Dictionary else ""
+
+
 static func _js_key(name: String) -> String:
 	return JSON.stringify(STORE_NS + name)
 
@@ -208,6 +235,11 @@ func _load() -> void:
 	var legacy := false
 	if store_has("settings.json"):
 		text = store_read("settings.json")
+	elif not OS.has_feature("web") and good_json_file(PATH + ".tmp") != "":
+		# Аудит 12.12, S1: Godot на Windows при переименовании сначала удаляет цель — запись оборвалась между
+		# удалением и переименованием: settings.json нет, а целый settings.json.tmp есть. Берём его и пишем как свой.
+		text = good_json_file(PATH + ".tmp")
+		legacy = true
 	else:
 		text = web_legacy("settings.json")       # первый запуск в браузере — настройки pygame-версии, если были
 		legacy = text != ""

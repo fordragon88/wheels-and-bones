@@ -376,6 +376,7 @@ func state() -> Dictionary:
 		"share_ok": Share.dlg.ui.get("ok") if Share.dlg != null else null,
 		"share_text": str(Share.dlg.ui.get("text", "")) if Share.dlg != null and Share.dlg.ui.get("mode", "") == "show" else "",
 		"settings": Nav.settings != null, "errors": Content.errors.size(), "migrated": SaveGame.migrated,
+		"volatile": Settings.store_volatile(),
 		"fullscreen": DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
 		"text_k": Settings.a11y.get("text", 0), "speech_on": Settings.a11y.get("on", false),
 		"kb": str(A11y.kb_cur.name) if is_instance_valid(A11y.kb_cur) else "",

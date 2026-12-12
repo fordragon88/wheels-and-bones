@@ -477,6 +477,8 @@ func step_value(key: String, d: int) -> void:
 	cfg[key] = clampi(int(cfg[key]) + d, int(sl[2]), int(sl[3]))
 	Audio.sfx("ratchet")
 	_update_slider_a11y()
+	if sliders.has(key):                  # say_focus game.py: сдвинули с клавиатуры — новое значение и оценка вслух
+		Speech.say(str((sliders[key] as Control).accessibility_name), true)
 
 
 func _update_slider_a11y() -> void:
