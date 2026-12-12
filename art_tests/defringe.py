@@ -17,6 +17,16 @@
 Применять ОДИН раз к свежей вырезке: повторный проход снова подтягивает край к соседям (не вредно, но и не нужно).
 06.12.2026 применено ко всем портретам из NAMES; исходники до чистки — в git (коммит до этой правки).
 
+12.12.2026 — СПИЦЫ НЕ ТРОГАЕМ. Первая версия красила и тонкие детали в просветах силуэта (спицы внутри обода): их
+светлые края брали цвет плотных соседей — тёмного обода, и спицы при уменьшении портрета до размера в игре почти
+пропадали (Аэлин, Ольга, Сенеб; найдено на аудите 12.12). Теперь тонкие детали в просветах (`thin_inner`) чистка
+пропускает, а уже вычищенным портретам цвет этих пикселей возвращён из git:
+
+    python art_tests/defringe.py --restore-thin 33d1d37^    # вернуть цвет тонких деталей в просветах из ревизии git
+
+Проверять результат надо В РАЗМЕРЕ ИГРЫ (портрет ~264 px высотой), на тёмном и на светлом фоне: на полном размере
+потемневшие спицы ещё видны, после уменьшения — нет.
+
 Дальше, как после любой правки assets: `python godot/tools/sync_content.py` (копия в godot/content/img).
 """
 import glob
@@ -37,6 +47,32 @@ SIGMA = 1.6         # окно соседей
 POWER = 3.0         # вес соседа = (альфа/255)^POWER: плотные пиксели решают
 OWN = float(os.environ.get("DEFRINGE_OWN", 4.0))   # доля своего цвета = (альфа/255)^OWN: при альфе 150 — 12 %
 DARK = (29, 27, 36)
+THIN_R = 3          # «тонкая деталь» — плотная сердцевина тоньше диска такого радиуса (≈ 7 px): спицы, тросики
+
+
+def thin_inner(al):
+    """Тонкие детали в ПРОСВЕТАХ силуэта (спицы внутри обода, тросики в окнах рамы) — их чистка не трогает.
+    Тонкая деталь: плотная (альфа ≥ 96) сердцевина, которую снимает «раскрытие» диском THIN_R, и её полупрозрачные края
+    (2 px). В просвете: ближайшая прозрачная область замкнута силуэтом, а не выходит к краю картинки, и до наружного
+    фона больше 3 px. Края «толстых» частей в просветах (обод изнутри, трубы рамы) сюда не входят — их кайма чистится
+    как раньше; тонкое по НАРУЖНОМУ контуру (прутья метлы, пряди) — тоже чистится."""
+    yy, xx = np.ogrid[-THIN_R:THIN_R + 1, -THIN_R:THIN_R + 1]
+    disk = (xx * xx + yy * yy) <= THIN_R * THIN_R
+    solid = al >= 96
+    opened = ndi.binary_opening(solid, structure=disk)
+    core = solid & ~opened
+    thin = ndi.binary_dilation(core, iterations=2) & (al > 0) & ~opened
+    clear = al < 8
+    lab, n = ndi.label(clear)                              # 4-связность: просвет не «вытекает» по диагонали
+    outside = np.zeros(n + 1, bool)
+    for edge in (lab[0, :], lab[-1, :], lab[:, 0], lab[:, -1]):
+        outside[np.unique(edge)] = True
+    outside[0] = False
+    dist, (iy, ix) = ndi.distance_transform_edt(~clear, return_indices=True)
+    near = lab[iy, ix]                                     # метка ближайшей прозрачной области
+    d_out = ndi.distance_transform_edt(~outside[lab])      # расстояние до наружного фона
+    # не ближе 3 px к наружному контуру: тонкая перемычка между просветом и фоном — это контур, его чистим
+    return thin & (near > 0) & ~outside[near] & (dist <= 8) & (d_out > 3)
 
 
 def defringe(im):
@@ -58,7 +94,7 @@ def defringe(im):
     mixed = t * rgb + (1 - t) * near
     # кайма — осветление к фону: принимаем замену только там, где она темнее своего цвета
     darker = mixed.mean(axis=2) < rgb.mean(axis=2) - 1.0
-    fix = band & darker
+    fix = band & darker & ~thin_inner(al)                  # спицы и другое тонкое в просветах — не трогаем (12.12)
     out = rgb.copy()
     out[fix] = mixed[fix]
     res = np.dstack([out, al]).round().clip(0, 255).astype(np.uint8)
@@ -110,7 +146,39 @@ def sheet(name, im, fixed, bad, out_dir, size=110, zoom=4, n=3):
     return p
 
 
+def restore_thin(rev):
+    """Вернуть цвет тонких деталей в просветах (thin_inner) из ревизии git — для портретов, вычищенных версией до
+    12.12.2026. Альфа и все остальные пиксели не меняются; каждый возвращённый пиксель — в точности прежний."""
+    import io
+    import subprocess
+    tot = 0
+    for name in NAMES:
+        p = os.path.join(ASSETS, name)
+        if not os.path.exists(p):
+            continue
+        old = subprocess.run(["git", "-C", ROOT, "show", f"{rev}:assets/{name}"], capture_output=True).stdout
+        if not old:
+            print(f"  {name:32} в ревизии {rev} нет — пропуск")
+            continue
+        cur = np.asarray(Image.open(p).convert("RGBA")).copy()
+        was = np.asarray(Image.open(io.BytesIO(old)).convert("RGBA"))
+        if was.shape != cur.shape:
+            print(f"  {name:32} другой размер в {rev} — пропуск")
+            continue
+        m = thin_inner(cur[..., 3].astype(np.float64)) & (cur[..., :3] != was[..., :3]).any(axis=2)
+        n = int(m.sum())
+        if n:
+            cur[m, :3] = was[m, :3]
+            Image.fromarray(cur, "RGBA").save(p, optimize=True)
+        print(f"  {name:32} возвращено px {n:6d}", flush=True)
+        tot += n
+    print(f"ВОЗВРАЩЁН цвет тонких деталей в просветах из {rev}: всего px {tot}")
+
+
 def main():
+    if "--restore-thin" in sys.argv:
+        restore_thin(sys.argv[sys.argv.index("--restore-thin") + 1])
+        return
     apply = "--apply" in sys.argv
     out_dir = sys.argv[sys.argv.index("--sheets") + 1] if "--sheets" in sys.argv else ""
     if out_dir:

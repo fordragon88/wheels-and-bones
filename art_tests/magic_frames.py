@@ -2,7 +2,11 @@
 """«Волшебство» героя на портрете экрана задания (assets/anim/magic_<герой>/NN.jpg + NN.a.png) из клипа MiniMax H3.
 
   python art_tests/magic_frames.py <герой> <mp4> [--layout путь/layout.json] [--height 360] [--step 2]
-                                   [--thin 14] [--trap-near 12] [--lo 0.2] [--hi 0.85]
+                                   [--thin 14] [--trap-near 12] [--lo 0.2] [--hi 0.85] [--no-spokes]
+
+Спицы (12.12.2026): тонкие ТЁМНЫЕ спицы на цветном фоне ключ стирает (у Аэлин колесо в кадрах было пустым), поэтому
+спицы берутся с портрета — `add_spokes`: там, где в просвете колеса у кадра спицы нет, ставится спица портрета
+(только если обод в кадре стоит там же, где на портрете). Выключить — `--no-spokes`.
 
 Исходники — art_tests/portrait_magic/<герой>/ в основной папке (не в git): клип 960×640, 24 к/с, ~90 кадров (кадр 0 —
 исходная картинка с фоном другого оттенка, не берём) и layout.json (раскладка на холсте 1536×1024, клип — тот же
@@ -115,6 +119,60 @@ def despill(rgb, a, key, keep, soft=40.0):
     return out, a
 
 
+def art_spokes(art, rect, size):
+    """Спицы портрета (тонкие детали в просветах — `defringe.thin_inner`) в пикселях готового кадра: rect — прямоугольник
+    портрета в кадре (x, y, w, h), size — (ширина, высота) кадра. Только колёса: тонкое большими гроздьями (спицы —
+    тысячи пикселей) в нижней половине портрета; мелкое и верхнее (пряди, крылья) движется вместе с героем — не берём.
+    Возврат: (цвет спиц, их альфа 0..1, альфа всего портрета). Один пересчёт размера, цвет — с умножением на альфу."""
+    import defringe
+    x, y, w, h = rect
+    im = Image.open(os.path.join(ROOT, "assets", art)).convert("RGBA")
+    big = np.asarray(im, np.float32)
+    a = big[..., 3] / 255.0
+    thin = defringe.thin_inner(big[..., 3].astype(np.float64))
+    k, lab = cv2.connectedComponents(cv2.dilate(thin.astype(np.uint8), np.ones((9, 9), np.uint8)), connectivity=8)
+    cnt = np.bincount(lab[thin], minlength=k)
+    ys = np.arange(im.height, dtype=np.float64)[:, None] * np.ones((1, im.width))
+    cy = np.bincount(lab[thin], weights=ys[thin], minlength=k) / np.maximum(cnt, 1)      # средняя высота грозди
+    keep = (cnt >= 600) & (cy >= 0.45 * im.height)
+    thin = (thin & keep[lab]).astype(np.float32)
+    M = np.float32([[w / im.width, 0, x], [0, h / im.height, y]])
+    sa = cv2.warpAffine(a * thin, M, size, flags=cv2.INTER_AREA)
+    pm = cv2.warpAffine(big[..., :3] * (a * thin)[..., None], M, size, flags=cv2.INTER_AREA)
+    full = cv2.warpAffine(a, M, size, flags=cv2.INTER_AREA)
+    return pm / np.maximum(sa, 1e-4)[..., None], sa, full
+
+
+def spoke_regions(alphas, sp_a, art_a, need=0.9):
+    """Какие колёса можно дополнить спицами портрета: колесо должно стоять на месте ВО ВСЕХ кадрах — плотные части
+    портрета рядом со спицами (обод, ступица) плотны и в кадре (совпадение не ниже need в каждом кадре). Иначе колесо
+    не трогается целиком (у Яги метла ходит поверх колеса: часть кадров со спицами, часть без — мигало бы).
+    Возврат: (маска разрешённых колёс, [(пикселей спиц, мин. совпадение, взято ли)])."""
+    near = cv2.dilate((sp_a > 0.1).astype(np.uint8), np.ones((9, 9), np.uint8))
+    k, lab = cv2.connectedComponents(near, connectivity=8)
+    ok = np.zeros(sp_a.shape, bool)
+    rep = []
+    for i in range(1, k):
+        reg = lab == i
+        ring = reg & (art_a > 0.9) & (sp_a < 0.05)
+        if int(ring.sum()) < 50:
+            continue
+        worst = min(float((a[ring] > 0.5).mean()) for a in alphas)
+        rep.append((int((reg & (sp_a > 0.1)).sum()), worst, worst >= need))
+        if worst >= need:
+            ok |= reg
+    return ok, rep
+
+
+def add_spokes(rgb, a, sp_rgb, sp_a, ok):
+    """Спицы портрета — в кадр (12.12.2026: у Аэлин колесо в «волшебстве» было без спиц — тонкие ТЁМНЫЕ спицы на цветном
+    фоне ключ стирает, `--thin` спасает только светлые). В разрешённых колёсах (spoke_regions) там, где у кадра спицы
+    нет или она слабее, чем на портрете, берём альфу и цвет спицы с портрета: колесо в кадре выглядит как на картинке,
+    и при смене «портрет ↔ кадр» спицы не мигают. Альфа только растёт."""
+    add = ok & (sp_a > a + 0.04)
+    return np.where(add[..., None], sp_rgb, rgb), np.where(add, sp_a, a)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("hero")
@@ -132,6 +190,8 @@ def main():
     ap.add_argument("--feather", type=int, default=12, help="края кадра гаснут на столько px (обрезанное волшебство)")
     ap.add_argument("--feather-top", action="store_true", help="гасить и верхний край (если верх кадра не под шапкой)")
     ap.add_argument("--no-match", dest="match", action="store_false", help="не подгонять цвет кадров под портрет")
+    ap.add_argument("--no-spokes", dest="spokes", action="store_false",
+                    help="не переносить спицы портрета в кадры (по умолчанию переносятся, если колесо стоит на месте)")
     ap.add_argument("--out", default=os.path.join(ROOT, "assets", "anim"))
     args = ap.parse_args()
     lay_p = args.layout or os.path.join(os.path.dirname(os.path.abspath(args.mp4)), "layout.json")
@@ -195,12 +255,31 @@ def main():
         fy = np.minimum(fy, np.arange(size[1]))
     fx = np.minimum(np.arange(size[0]), np.arange(size[0])[::-1]).astype(np.float32)
     edge = np.clip(np.minimum(fy[:, None], fx[None, :]) / max(1, args.feather), 0, 1)
-    o_rgb, o_a = [], []
-    for n, (rgb, a) in enumerate(zip(rgbs, alphas)):
+    portrait = [round((rpx - X0) * k, 2), round((rpy - Y0) * k, 2), round(rpw * k, 2), round(rph * k, 2)]
+    pre = []
+    for rgb, a in zip(rgbs, alphas):
         ac = a[Y0:Y1, X0:X1].astype(np.float32)                        # масштаб с умножением на альфу (без каймы фона)
         pm = cv2.resize(rgb[Y0:Y1, X0:X1] * ac[..., None], size, interpolation=cv2.INTER_AREA)
         a2 = np.clip(cv2.resize(ac, size, interpolation=cv2.INTER_AREA), 0, 1) * edge
         r2 = np.clip(pm / np.maximum(a2, 1e-4)[..., None], 0, 255) * (a2 > 1e-4)[..., None]
+        pre.append((r2, a2))
+    spk = None
+    if args.spokes:                                                    # спицы портрета — в кадры (см. add_spokes)
+        sp_rgb, sp_a, art_a = art_spokes(art, portrait, size)
+        sp_a = sp_a * edge
+        ok, rep = spoke_regions([a2 for _, a2 in pre], sp_a, art_a)
+        if not rep:
+            print(f"{name}: спиц у портрета нет — кадры без переноса")
+        else:
+            print(f"{name}: спицы портрета — колёс {len(rep)}: " + "; ".join(
+                f"{n} px, обод совпадает с портретом не хуже {w:.2f} — {'перенесены во все кадры' if use else 'НЕ переносятся (колесо в кадрах закрыто или движется)'}"
+                for n, w, use in rep))
+        if ok.any():
+            spk = (sp_rgb, sp_a, ok)
+    o_rgb, o_a = [], []
+    for n, (r2, a2) in enumerate(pre):
+        if spk is not None:
+            r2, a2 = add_spokes(r2, a2, *spk)
         r2 = bleed(r2, a2)
         Image.fromarray(np.uint8(np.clip(r2, 0, 255))).save(os.path.join(out, f"{n:02d}.jpg"), "JPEG", quality=90,
                                                              optimize=True)
@@ -209,7 +288,6 @@ def main():
         mask.save(os.path.join(out, f"{n:02d}.a.png"), "PNG", optimize=True)
         o_rgb.append(r2)
         o_a.append(a2)
-    portrait = [round((rpx - X0) * k, 2), round((rpy - Y0) * k, 2), round(rpw * k, 2), round(rph * k, 2)]
     fps = round(24 / args.step, 2)
 
     shots = os.path.join(ROOT, "art_tests", "magic_shots")
