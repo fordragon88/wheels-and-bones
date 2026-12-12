@@ -193,13 +193,13 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 4. Slide the wheel lock toward the tire: 3–6 mm gap between lock shoe and tire when released.  
    *Tool:* Hands and eyes → *Part:* Wheel lock  
    *Mini-game:* gap  
-   *After the step:* That's 1/8–1/4 inch — the working gap per the manual. Set it while the clamp is loose.
+   *After the step:* That's 1/8–1/4 inch — the usual working gap. Set it while the clamp is loose.
 5. Tighten the clamp bolts, evenly alternating between them (hint: the bolts have a six-sided hole in their head).  
    *Tool:* Hex key (Allen wrench) → *Part:* Wheel lock (also accepted: Frame bolts/nuts)  
    *After the step:* Even tightening keeps the assembly straight.
 6. Engage the wheel lock: the lock shoe presses firmly into the tire.  
    *Tool:* Hands and eyes → *Part:* Wheel lock  
-   *After the step:* The engaged lock shoe holds the wheel — the chair won't roll away.
+   *After the step:* An engaged lock shoe holds the wheel — the chair won't roll. Per the Quickie 2 manual, the shoe must embed in the tire at least 1/8 inch (3 mm).
 7. Release the wheel lock and spin the wheel: the lock shoe doesn't touch the tire.  
    *Tool:* Hands and eyes → *Part:* Tire (also accepted: Wheel lock, Rear wheel)  
    *After the step:* The released lock shoe doesn't rub — the wheel spins freely.
@@ -480,7 +480,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 
 - ✅ (correct) A foreign object got into the mechanism — the scissors have nowhere to fold
 - ❌ The lift actuator burned out — the seat won't move — The actuator hums and moves the seat a finger's width: it's alive, something is just in the way.
-- ❌ Motors in freewheel — the joystick won't send commands — The levers are up, and freewheel doesn't interfere with the elevator.
+- ❌ Motors in freewheel — the joystick won't send commands — The levers are up — the chair is in drive mode. And in freewheel the brakes are released, so the seat is never raised in it.
 
 **Repair steps**
 
@@ -516,7 +516,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* The matrix in the TRU-Balance 4 manual — what can't be combined with what.
 
 **Test:** The seat glides down, the yellow indicator goes out, Zix rolls over the threshold at full speed. The box of nuts has moved to a shelf — the bottom one.  
-**What you learn:** Before every seat movement the TRU-Balance manual says to check that nothing can get into the mechanism: the lift scissors are pinch points. If the seat is stuck and the indicator isn't red, don't force the joystick: power down and look for the obstruction. An elevated seat locks out tilt and recline, and tilt over 20° locks out elevating.  
+**What you learn:** Before every seat movement the TRU-Balance manual says to check that nothing can get into the mechanism: the lift scissors are pinch points. If the seat is stuck and the indicator isn't red, don't force the joystick: power down and look for the obstruction. An elevated seat means quarter speed, and tilt or recline over 20° locks out elevating and driving.  
 **Client says:** Zix: “So the Zix-Box and the lift don't get along. I'll move it to a shelf. The bottom one. Thanks, bony!”  
 
 ---
@@ -816,7 +816,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* When the triggers are released the rockers lock — the seat stays rock-solid.
 
 **Test:** Iskra is back in the chair: the backward tilt is smooth, without a “clunk”, and the chair locks firmly in any position. On the carpet it no longer rocks: the anti-tippers are at the same height.  
-**What you learn:** Zippie Iris: anti-tippers are set 38–51 mm (1½–2") from the floor, both sides strictly equal. The tilt cable is tensioned with the adjuster until the pin fully seats in the rocker, and the mechanism must not be lubricated. The weekly checklist covers cables, plunger, rocker and anti-tippers. Slopes — no steeper than 6°.  
+**What you learn:** Zippie Iris: anti-tippers are set 38–51 mm (1½–2") from the floor, both sides strictly equal. The tilt cable is tensioned with the adjuster until the pin fully seats in the rocker, and the mechanism must not be lubricated. The weekly checklist covers cables, plunger and rocker; anti-tippers are inspected every three months. Slopes — no steeper than 6°.  
 **Client says:** Iskra: “Hooray! Now I can lean back and watch the clouds like a real stargazer!”  
 
 ---
