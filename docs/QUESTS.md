@@ -199,7 +199,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* Even tightening keeps the assembly straight.
 6. Engage the wheel lock: the lock shoe presses firmly into the tire.  
    *Tool:* Hands and eyes → *Part:* Wheel lock  
-   *After the step:* An engaged lock shoe holds the wheel — the chair won't roll. Per the Quickie 2 manual, the shoe must embed in the tire at least 1/8 inch (3 mm).
+   *After the step:* The engaged lock shoe holds the wheel — the chair won't roll away. Per the Quickie 2 manual, the shoe must embed in the tire at least 1/8 inch (3 mm).
 7. Release the wheel lock and spin the wheel: the lock shoe doesn't touch the tire.  
    *Tool:* Hands and eyes → *Part:* Tire (also accepted: Wheel lock, Rear wheel)  
    *After the step:* The released lock shoe doesn't rub — the wheel spins freely.

@@ -8261,7 +8261,7 @@
      "safety": false,
      "spec": {
       "manual": "battery_q6",
-      "prompt": "Как батареи лежат в лотке Q6 Edge 2.0?",
+      "prompt": "Как батареи стоят в лотке Q6 Edge 2.0?",
       "options": [
        {
         "__tuple__": [
@@ -15566,7 +15566,7 @@
       "safety": false,
       "spec": {
        "manual": "battery_q6",
-       "prompt": "Как батареи лежат в лотке Q6 Edge 2.0?",
+       "prompt": "Как батареи стоят в лотке Q6 Edge 2.0?",
        "options": [
         {
          "__tuple__": [
