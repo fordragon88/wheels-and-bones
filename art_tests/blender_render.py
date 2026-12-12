@@ -223,7 +223,13 @@ def fix_spokes(ws):
     """Спицы Meshy рвутся на куски: вырезаем их внутри колеса и ставим ровные (перекрёстная спицовка, оба колеса).
     w: c — центр колеса (x, y, мм игры), zp — |z| плоскости спиц у обода, cut_r/cut_z — зона вырезки (радиус от центра,
     |z|), rh/rr — радиус фланца ступицы и обода, fl — полуширина ступицы, n — спиц на колесо, cross — сдвиг по ободу
-    (рад), col — цвет; side (+1/−1) — только это колесо, hc — центр втулки (у Meshy она сдвинута от центра обода)."""
+    (рад), col — цвет; side (+1/−1) — только это колесо, hc — центр втулки (у Meshy она сдвинута от центра обода).
+    flange_cross (рад) переносит сдвиг на фланец, phase_deg поворачивает весь рисунок (градусы),
+    hz — среднее |z| фланцев. rim — радиусы внутренней
+    кромки от +x к +y равным шагом за оборот, rr тогда задаёт заглубление. trim=(zmin,zmax,запас)
+    расширяет вырезку до кромки минус запас только в этой полосе |z|, кроме keep_deg (пары углов
+    в градусах 0..360, третье число при наличии — с какого r защищать). hub_cut — радиус защиты
+    от hc вместо нижнего порога от c. Размеры в мм."""
     import bmesh
     for w in ws:
         cx, cy = w["c"]
@@ -235,6 +241,18 @@ def fix_spokes(ws):
             x, y, z = g[:, 0] * 1000, g[:, 2] * 1000, -g[:, 1] * 1000
             r = np.hypot(x - cx, y - cy)
             sel = (r > w["cut_r"][0]) & (r < w["cut_r"][1]) & (np.abs(z) >= w["cut_z"][0]) & (np.abs(z) <= w["cut_z"][1])
+            if "trim" in w:
+                lo, hi, margin = w["trim"]
+                angle = np.degrees(np.arctan2(y - cy, x - cx)) % 360
+                rim = w["rim"]
+                edge = np.interp(angle, np.arange(len(rim)) * (360 / len(rim)), rim, period=360)
+                extra = (r >= w["cut_r"][1]) & (r < edge - margin) & (abs(z) >= lo) & (abs(z) <= hi)
+                for start, end, *limit in w.get("keep_deg", []):
+                    extra &= (angle < start) | (angle > end) | (r < (limit[0] if limit else 0))
+                sel |= extra
+            if "hub_cut" in w:
+                hx, hy = w.get("hc", w["c"])
+                sel &= np.hypot(x - hx, y - hy) > w["hub_cut"]
             if "side" in w:
                 sel &= z * w["side"] > 0
             if sel.any():
@@ -252,10 +270,19 @@ def fix_spokes(ws):
         for side in ((w["side"],) if "side" in w else (-1, 1)):
             for i in range(w["n"]):
                 a = 2 * math.pi * i / w["n"]
-                zf = side * (w["zp"] + (w["fl"] if i % 2 else -w["fl"]))
+                if "phase_deg" in w:
+                    a += math.radians(w["phase_deg"])
+                zf = side * (w.get("hz", w["zp"]) + (w["fl"] if i % 2 else -w["fl"]))
                 ar = a + (cross if (i // 2) % 2 else -cross)
+                if "flange_cross" in w:
+                    ar = a
+                    a += w["flange_cross"] * (1 if (i // 2) % 2 else -1)
+                rr = w["rr"]
+                if "rim" in w:
+                    rim = w["rim"]
+                    rr += np.interp(ar, np.arange(len(rim)) * (2 * math.pi / len(rim)), rim, period=2 * math.pi)
                 p0 = np.array([hx + w["rh"] * math.cos(a), hy + w["rh"] * math.sin(a), zf])
-                p1 = np.array([cx + w["rr"] * math.cos(ar), cy + w["rr"] * math.sin(ar), side * w["zp"]])
+                p1 = np.array([cx + rr * math.cos(ar), cy + rr * math.sin(ar), side * w["zp"]])
                 ax = (p1 - p0) / np.linalg.norm(p1 - p0)
                 u = np.cross(ax, [0, 0, 1.0])
                 u = u / np.linalg.norm(u) if np.linalg.norm(u) > 1e-6 else np.array([1.0, 0, 0])
