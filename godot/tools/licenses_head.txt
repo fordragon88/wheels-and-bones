@@ -9,13 +9,20 @@ GAME
   Source code and the full license files: https://github.com/fordragon88/wheels-and-bones
 
 FONTS
-  DejaVu Sans — DejaVu Fonts License, https://dejavu-fonts.github.io/License.html
-  Atkinson Hyperlegible (Braille Institute) — SIL Open Font License 1.1, https://openfontlicense.org
+  DejaVu Sans — DejaVu Fonts License (Bitstream Vera Fonts Copyright), https://dejavu-fonts.github.io/License.html
+    Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Copyright (c) 2006 by Tavmjong Bah.
+    DejaVu changes are in public domain.
+  Atkinson Hyperlegible — SIL Open Font License 1.1, https://openfontlicense.org
+    Copyright 2020 Braille Institute of America, Inc.
+  The full texts of both font licenses follow.
+
+{FONT_LICENSES}
 
 CLASSIC VERSION (the classic/ folder of the site)
   pygame — GNU Lesser General Public License 2.1, https://www.pygame.org
   SDL2 — zlib license, https://www.libsdl.org
   CPython — Python Software Foundation License, https://www.python.org
+  NumPy — BSD 3-Clause License, https://numpy.org
   pygbag — MIT License, https://github.com/pygame-web/pygbag
 
 ENGINE

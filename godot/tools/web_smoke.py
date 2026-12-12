@@ -620,6 +620,11 @@ async def counter_check(p, frame_prefix=None):
     if LOCAL_HOST.search(tag[7] or "") and tag[3] == "localhost":
         await p.pg.wait_for_timeout(600)
         check(not mine(), f"{p.name}: на местном адресе счётчик не отправляется (как было; запросов {len(mine())})")
+    elif tag[3] == "test":                        # тестовый сайт (репетиция выпуска, пробные сборки) — X5, 12.12
+        await p.pg.wait_for_timeout(600)
+        check((tag[5] or "").startswith("/wheels-and-bones-test/") and not mine(),
+              f"{p.name}: на тестовом сайте ({tag[5]}) счётчик не отправляется — в статистику владельца репетиция "
+              f"не попадает (запросов {len(mine())})")
     else:
         for _ in range(30):
             if mine():
@@ -648,10 +653,14 @@ async def sc_counter(b):
         p.allow += ["Код не распознан", "не распознан", "at: push_warning"]      # ожидаемо: код в ссылке — выдуманный
         await p.boot(query)
         await counter_check(p)
-        raw = " ".join(urllib.parse.unquote(c[0]) for c in p.counter)
+        tag = await p.pg.evaluate(TAG_JS) or [None] * 8
+        would = urllib.parse.unquote(tag[4] or "")            # что ушло бы: wnbCount.url()
+        skipped = tag[3] == "test"                            # тестовый сайт: счётчик не отправляется вовсе
+        raw = " ".join(urllib.parse.unquote(c[0]) for c in p.counter) + " " + would
         found = [s for s in secret if s in raw]
-        check(bool(p.counter) and not found,
-              f"{p.name}: в запросах счётчику ({len(p.counter)}) нет данных из ссылки {secret} — найдено {found}")
+        check((bool(p.counter) or skipped) and bool(would) and not found,
+              f"{p.name}: в запросах счётчику ({len(p.counter)}{', тестовый сайт — не отправляется' if skipped else ''}) "
+              f"и в адресе отправки нет данных из ссылки {secret} — найдено {found}")
         await p.ctx.close()
 
 
@@ -763,19 +772,29 @@ async def sc_gllost(b):
     check(s["focus"] == "wnb-reload" and any(w in s["live"] for w in want),
           f"{p.name}: фокус на кнопке ({s['focus']}), сообщение в живой области для чтеца экрана («{s['live'][:40]}»)")
     await p.shot("1_lost")
+    # признак НОВОГО документа: до нажатия экран уже «title» (игра под окном жива), так что одного экрана мало —
+    # неработающая кнопка прошла бы проверку (внешняя проверка 12.12, замечание к sc_gllost)
+    await p.pg.evaluate("window.__wnbOldDoc = 1")
     await p.pg.click("#wnb-reload")
-    st = {}
+    st, fresh = {}, False
     t0 = time.time()
     while time.time() - t0 < 90:
         try:
+            fresh = not await p.pg.evaluate("!!window.__wnbOldDoc")
             st = await p.state()
-            if st.get("screen") == "title":
+            if fresh and st.get("screen") == "title":
                 break
         except Exception:
             pass                                          # страница перезагружается
         await p.pg.wait_for_timeout(300)
-    check(st.get("screen") == "title", f"{p.name}: кнопка «Обновить страницу» перезагрузила страницу, игра запустилась "
-                                       f"({st.get('screen')})")
+    lost2 = None
+    try:
+        lost2 = await p.pg.evaluate("window.wnbLoad ? wnbLoad.state().lost : null")
+    except Exception:
+        pass
+    check(fresh and st.get("screen") == "title" and not lost2,
+          f"{p.name}: кнопка «Обновить страницу» загрузила страницу заново (новый документ: {fresh}), игра запустилась "
+          f"({st.get('screen')}), признак сброса графики снят ({lost2})")
     await p.ctx.close()
 
 

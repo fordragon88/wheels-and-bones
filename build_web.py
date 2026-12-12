@@ -285,9 +285,12 @@ GOATCOUNTER_CODE = "wheelsandbones"              # статистика: https:/
 # местном адресе и при «#toggle-goatcounter» (владелец может исключить свой браузер); ждёт, пока страница станет
 # видимой. window.wnbCount.url() / .skip() — для проверок (godot/tools/web_smoke.py counter_check);
 # window.wnbCountLocal = true (ставит только проверка) разрешает отправку с местного адреса.
+# Тестовый сайт (…github.io/wheels-and-bones-test/ — репетиции выпуска и пробные сборки) не считается: skip() == 'test'
+# (внешняя проверка 12.12, X5: ручной заход на репетицию попадал в настоящую статистику владельца).
 GOATCOUNTER_JS = r"""(function(){var d=document,l=location,w=window,ep=d.currentScript.getAttribute('data-goatcounter');
 function skip(){if(!w.wnbCountLocal&&/(localhost$|^127\.|^10\.|^172\.(1[6-9]|2[0-9]|3[0-1])\.|^192\.168\.|^0\.0\.0\.0$)/.test(l.hostname))return'localhost';
 if(l.protocol==='file:')return'localfile';
+if(/^\/wheels-and-bones-test(\/|$)/.test(l.pathname))return'test';
 try{if(localStorage.getItem('skipgc')==='t')return'skipgc'}catch(e){}
 return''}
 function ref(){try{return d.referrer?new URL(d.referrer).origin+'/':''}catch(e){return''}}

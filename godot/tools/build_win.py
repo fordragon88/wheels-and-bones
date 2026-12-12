@@ -85,6 +85,13 @@ def export():
         raise SystemExit("в выводе Godot есть ошибки — см. выше")
     if not os.path.exists(EXE):
         raise SystemExit("экспорт не создал " + EXE)
+    # тексты лицензий рядом с программой (внешняя проверка 12.12, X7: лицензии движка и шрифтов требуют прикладывать
+    # их к каждой копии; блок прежней pygame-версии сюда не относится)
+    n = bw.licenses(OUT, classic=False)
+    for name in ("LICENSE", "LICENSE-CODE"):
+        if os.path.exists(os.path.join(bw.ROOT, name)):
+            shutil.copy2(os.path.join(bw.ROOT, name), os.path.join(OUT, name + ".txt"))
+    log(f"   licenses.txt — {n // 1024} КБ (игра, шрифты, движок Godot и его библиотеки)")
     for fn in sorted(os.listdir(OUT)):
         log(f"   {fn:32} {os.path.getsize(os.path.join(OUT, fn)) / 1e6:8.1f} МБ")
 
@@ -121,9 +128,13 @@ def check():
         SHOTS = all_shots()
     if not os.path.exists(EXE):
         raise SystemExit("нет " + EXE + " — сначала сборка")
+    lic = os.path.join(OUT, "licenses.txt")
+    lt = open(lic, encoding="utf-8").read() if os.path.exists(lic) else ""
+    lok = all(w in lt for w in ("Godot Engine", "SIL OPEN FONT LICENSE", "Bitstream Vera Fonts Copyright"))
+    log(f"  {'ok  ' if lok else 'FAIL'} licenses.txt рядом с exe: лицензии движка и шрифтов ({len(lt) // 1024} КБ)")
     console = EXE[:-4] + ".console.exe"
     runner = console if os.path.exists(console) else EXE
-    bad = 0
+    bad = 0 if lok else 1
     code, got_exe, errs = run_shots([runner], OUT, os.path.join(OUT, "tests", "shots"), "exe")
     if code != 0 or len(got_exe) != len(SHOTS) or errs:
         bad += 1

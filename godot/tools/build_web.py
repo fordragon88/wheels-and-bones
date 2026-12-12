@@ -432,25 +432,41 @@ def add_counter(on):
     return tag
 
 
-def licenses():
+def licenses(out_dir=None, classic=True):
     """licenses.txt рядом с игрой (аудит 12.12.2026: лицензия движка Godot (MIT) требует приложить её текст, у библиотек
     внутри движка — свои условия). Шапка — tools/licenses_head.txt (игра, шрифты, классическая версия), дальше — тексты
     из самого движка (tools/licenses_dump.gd; папка tools под .gdignore — скрипт зовётся по пути на диске). Возврат: байт."""
-    out = os.path.join(OUT, "licenses.txt")
+    # Внешняя проверка 12.12 (J4, X7): в шапку вставляются ПОЛНЫЕ тексты лицензий шрифтов — их условия требуют
+    # прикладывать текст и строку авторских прав к каждой копии (DejaVu — tools/licenses_dejavu.txt, дословно из поля
+    # «License» самого DejaVuSans.ttf; Atkinson Hyperlegible — assets/fonts/LICENSE-AtkinsonHyperlegible-OFL.txt);
+    # out_dir — куда положить (сборка для Windows — рядом с exe, classic=False: без блока прежней версии).
+    out = os.path.join(out_dir or OUT, "licenses.txt")
     tmp = out + ".godot"
     if os.path.exists(tmp):
         os.remove(tmp)
-    r = subprocess.run([GODOT_EXE, "--headless", "--path", STAGE, "-s", os.path.join(HERE, "licenses_dump.gd"),
-                        "--", "--test", "--out", tmp], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run([GODOT_EXE, "--headless", "--audio-driver", "Dummy", "--path", STAGE, "-s",
+                        os.path.join(HERE, "licenses_dump.gd"), "--", "--test", "--out", tmp],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     if not os.path.exists(tmp):
         raise SystemExit("licenses.txt: движок не выдал тексты лицензий:\n" + (r.stdout + r.stderr)[-800:])
-    with open(os.path.join(HERE, "licenses_head.txt"), encoding="utf-8") as f:
-        head = f.read()
-    with open(tmp, encoding="utf-8") as f:
-        body = f.read()
+
+    def read(p):
+        with open(p, encoding="utf-8") as f:
+            return f.read().replace("\r\n", "\n").strip("\n")
+    head = read(os.path.join(HERE, "licenses_head.txt"))
+    line = "-" * 100
+    fonts = (f"{line}\nDejaVu Sans, DejaVu Sans Bold\n{line}\n\n" + read(os.path.join(HERE, "licenses_dejavu.txt"))
+             + f"\n\n{line}\nAtkinson Hyperlegible Regular, Atkinson Hyperlegible Bold\n{line}\n\n"
+             + read(os.path.join(ROOT, "assets", "fonts", "LICENSE-AtkinsonHyperlegible-OFL.txt")))
+    if "{FONT_LICENSES}" not in head or "CLASSIC VERSION" not in head:
+        raise SystemExit("licenses_head.txt: нет места для лицензий шрифтов ({FONT_LICENSES}) или блока CLASSIC VERSION")
+    if not classic:
+        head = re.sub(r"CLASSIC VERSION.*?\n\n", "", head, count=1, flags=re.S)
+    head = head.replace("{FONT_LICENSES}", fonts)
+    body = read(tmp)
     os.remove(tmp)
     with open(out, "w", encoding="utf-8", newline="\n") as f:
-        f.write(head.rstrip("\n") + "\n\n" + body)
+        f.write(head + "\n\n" + body + "\n")
     return os.path.getsize(out)
 
 

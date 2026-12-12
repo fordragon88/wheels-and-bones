@@ -73,7 +73,7 @@ PYGAME_FILES = ["index.html", "wheels_and_bones.apk", "wheels_and_bones.tar.gz",
 LEGACY_ROOT = ["wheels_and_bones.apk", "wheels_and_bones.tar.gz", "anim", "turntable", "favicon.png"]
 KEEP_ROOT = ["README.md", ".nojekyll", "test"]            # из web_deploy как есть
 LOCAL_PORT = int(os.environ.get("WNB_SITE_PORT", "8066"))
-SMOKE_ONLY = "boot,play,links,migrate,phone,embed"
+SMOKE_ONLY = "boot,play,links,migrate,phone,embed,counter"      # counter — с 12.12 (в запросе счётчику нет строки адреса)
 PAGES_LIMIT = 1024 ** 3                                   # GitHub Pages: опубликованный сайт ≤ 1 ГБ
 GIT_ID = ["-c", "user.name=fordragon88", "-c", "user.email=98241749+fordragon88@users.noreply.github.com"]
 
@@ -190,18 +190,18 @@ def assemble(dest, base_url, legacy=True, classic_counter=True, keep=KEEP_ROOT):
     # счётчик на pygame-странице: у репетиции убирается; иначе — заменяется нынешним тегом (12.12.2026: прежний тег
     # грузил сторонний count.js, а тот передавал счётчику строку запроса страницы — код прогресса и имя учителя;
     # pygame-сборка в classic/ не пересобирается, поэтому тег правится здесь)
-    ci = os.path.join(dest, CLASSIC, "index.html")
-    html = open(ci, encoding="utf-8").read()
-    tag = build_web.counter_tag() if classic_counter else ""
-    html2 = re.sub(r'<script id="wnb-goatcounter"[^>]*>.*?</script>', lambda m: tag, html, flags=re.S)
-    if html2 != html:
-        open(ci, "w", encoding="utf-8", newline="").write(html2)
+    swap_counter(os.path.join(dest, CLASSIC, "index.html"), build_web.counter_tag() if classic_counter else "")
     if legacy:
         for n in LEGACY_ROOT:
             copy_item(os.path.join(src, n), os.path.join(dest, n))
     for n in keep:
         if os.path.exists(os.path.join(MAIN_DIR, n)):
             copy_item(os.path.join(MAIN_DIR, n), os.path.join(dest, n))
+    # test/ — старая пробная pygame-сборка основного сайта (сохраняется как есть): в ней тот же прежний тег счётчика
+    # со сторонним count.js (внешняя проверка 12.12, X3) — заменяется нынешним, как в classic/
+    ti = os.path.join(dest, "test", "index.html")
+    if os.path.exists(ti):
+        swap_counter(ti, build_web.counter_tag())
     readme = os.path.join(dest, "README.md")
     site = base_url if base_url.startswith(TEST_URL) else main_url()
     with open(readme, "w", encoding="utf-8", newline="\n") as f:
@@ -217,6 +217,15 @@ def assemble(dest, base_url, legacy=True, classic_counter=True, keep=KEEP_ROOT):
                   "region on the page.\n")
     info = json.load(open(os.path.join(out, "build_info.json"), encoding="utf-8"))
     return head, info
+
+
+def swap_counter(index_html, tag):
+    """Тег счётчика посещений на странице pygame-сборки (classic/, test/): заменить на tag ("" — убрать). True — меняли."""
+    html = open(index_html, encoding="utf-8", newline="").read()       # newline="": окончания строк страницы не трогаем
+    html2 = re.sub(r'<script id="wnb-goatcounter"[^>]*>.*?</script>', lambda m: tag, html, flags=re.S)
+    if html2 != html:
+        open(index_html, "w", encoding="utf-8", newline="").write(html2)
+    return html2 != html
 
 
 def site_summary(top):
@@ -418,6 +427,17 @@ def file_checks(t, base, top):
     old = open(os.path.join(top, CLASSIC, "index.html"), encoding="utf-8").read()
     t.check("gc.zgo.at" not in root and "gc.zgo.at" not in old,
             "счётчик без стороннего скрипта count.js — и в корне, и в classic/ (в запросе нет строки адреса страницы)")
+    tp = os.path.join(top, "test", "index.html")
+    if os.path.exists(tp):                             # старая пробная сборка основного сайта (у репетиции её нет)
+        t.check("gc.zgo.at" not in open(tp, encoding="utf-8").read(),
+                "счётчик без стороннего скрипта count.js — и в test/ (внешняя проверка 12.12, X3)")
+    lic = ""
+    try:
+        lic = urllib.request.urlopen(base + "licenses.txt", timeout=30).read().decode("utf-8", "replace")
+    except Exception as e:                             # noqa: BLE001 — любая причина = файла нет
+        lic = f"<{e}>"
+    t.check(all(w in lic for w in ("Godot Engine", "SIL OPEN FONT LICENSE", "Bitstream Vera Fonts Copyright")),
+            f"licenses.txt на сайте: лицензии движка и полные тексты лицензий шрифтов ({len(lic) // 1024} КБ)")
     names = re.findall(r'fopen\("([^"?]+)\?v=', old)
     t.check(bool(names), f"pygame-страница качает {names}")
     tt = sorted(n for n in os.listdir(os.path.join(top, CLASSIC, "turntable")) if n.endswith(".jpg"))[:1]
