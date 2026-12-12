@@ -1,0 +1,25 @@
+Wheels & Bones / Колёса и Кости — licenses and third-party notices
+https://www.openassistivetech.org/wheels-and-bones/
+
+GAME
+  Code: MIT License. Copyright (c) 2026 GOAT — Grassroots Open Assistive Tech.
+  Content (texts, dialogue, translations, artwork, 3D models, music): Creative Commons
+  Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
+  Attribution: "Wheels & Bones" by GOAT — Grassroots Open Assistive Tech, https://www.openassistivetech.org/
+  Source code and the full license files: https://github.com/fordragon88/wheels-and-bones
+
+FONTS
+  DejaVu Sans — DejaVu Fonts License, https://dejavu-fonts.github.io/License.html
+  Atkinson Hyperlegible (Braille Institute) — SIL Open Font License 1.1, https://openfontlicense.org
+
+CLASSIC VERSION (the classic/ folder of the site)
+  pygame — GNU Lesser General Public License 2.1, https://www.pygame.org
+  SDL2 — zlib license, https://www.libsdl.org
+  CPython — Python Software Foundation License, https://www.python.org
+  pygbag — MIT License, https://github.com/pygame-web/pygbag
+
+ENGINE
+  The game is built with Godot Engine. Its license and the licenses of the third-party components
+  included in the engine follow (generated from the engine itself).
+
+====================================================================================================

@@ -432,6 +432,28 @@ def add_counter(on):
     return tag
 
 
+def licenses():
+    """licenses.txt рядом с игрой (аудит 12.12.2026: лицензия движка Godot (MIT) требует приложить её текст, у библиотек
+    внутри движка — свои условия). Шапка — tools/licenses_head.txt (игра, шрифты, классическая версия), дальше — тексты
+    из самого движка (tools/licenses_dump.gd; папка tools под .gdignore — скрипт зовётся по пути на диске). Возврат: байт."""
+    out = os.path.join(OUT, "licenses.txt")
+    tmp = out + ".godot"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    r = subprocess.run([GODOT_EXE, "--headless", "--path", STAGE, "-s", os.path.join(HERE, "licenses_dump.gd"),
+                        "--", "--test", "--out", tmp], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if not os.path.exists(tmp):
+        raise SystemExit("licenses.txt: движок не выдал тексты лицензий:\n" + (r.stdout + r.stderr)[-800:])
+    with open(os.path.join(HERE, "licenses_head.txt"), encoding="utf-8") as f:
+        head = f.read()
+    with open(tmp, encoding="utf-8") as f:
+        body = f.read()
+    os.remove(tmp)
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(head.rstrip("\n") + "\n\n" + body)
+    return os.path.getsize(out)
+
+
 def copy_frames():
     src = os.path.join(CONTENT, "frames")
     return mirror(src, os.path.join(OUT, "frames"),
@@ -508,6 +530,7 @@ def build(base_url=DEFAULT_BASE, sync=False, counter=True):
     export()
     exe, pck = stamp()
     tag = add_counter(counter)
+    log(f"   licenses.txt — {licenses() // 1024} КБ (игра, шрифты, движок Godot и его библиотеки)")
     splash = os.path.join(ROOT, "art_tests", "web_splash.jpg")
     if os.path.exists(splash):
         shutil.copy2(splash, os.path.join(OUT, "splash.jpg"))

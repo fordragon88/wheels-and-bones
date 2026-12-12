@@ -278,13 +278,38 @@ SPLASH_HTML = ('<div id="wnb-splash"><div class="t">Wheels &amp; Bones</div>'
 GOATCOUNTER_CODE = "wheelsandbones"              # статистика: https://wheelsandbones.goatcounter.com (владелец, 02.11)
 
 
+# Счётчик без стороннего скрипта (аудит 12.12.2026). Прежде страница грузила gc.zgo.at/count.js, а он шлёт счётчику
+# адрес страницы целиком: и путь со строкой запроса (p), и саму строку запроса (q) — то есть код прогресса из ?load=
+# и имя учителя из ?from=. Теперь своя короткая отправка на тот же адрес /count: только путь страницы БЕЗ строки
+# запроса, заголовок, сайт-источник без пути, ширина экрана. Как у count.js: считает и в рамке сайта; не считает на
+# местном адресе и при «#toggle-goatcounter» (владелец может исключить свой браузер); ждёт, пока страница станет
+# видимой. window.wnbCount.url() / .skip() — для проверок (godot/tools/web_smoke.py counter_check);
+# window.wnbCountLocal = true (ставит только проверка) разрешает отправку с местного адреса.
+GOATCOUNTER_JS = r"""(function(){var d=document,l=location,w=window,ep=d.currentScript.getAttribute('data-goatcounter');
+function skip(){if(!w.wnbCountLocal&&/(localhost$|^127\.|^10\.|^172\.(1[6-9]|2[0-9]|3[0-1])\.|^192\.168\.|^0\.0\.0\.0$)/.test(l.hostname))return'localhost';
+if(l.protocol==='file:')return'localfile';
+try{if(localStorage.getItem('skipgc')==='t')return'skipgc'}catch(e){}
+return''}
+function ref(){try{return d.referrer?new URL(d.referrer).origin+'/':''}catch(e){return''}}
+function url(){var n=navigator,q={p:l.pathname||'/',r:ref(),t:d.title,s:w.screen?w.screen.width:'',
+b:(w.callPhantom||w._phantom||w.phantom)?150:w.__nightmare?151:n.webdriver?153:0,
+rnd:Math.random().toString(36).substr(2,5)},a=[],k;
+for(k in q)if(q[k]!=='')a.push(encodeURIComponent(k)+'='+encodeURIComponent(q[k]));
+return ep+'?'+a.join('&')}
+function count(){if(skip())return;var u=url(),n=navigator;
+if(!(n.sendBeacon&&n.sendBeacon(u))){var i=new Image();i.src=u}}
+w.wnbCount={url:url,skip:skip};
+try{if(l.hash==='#toggle-goatcounter'){if(localStorage.getItem('skipgc')==='t'){localStorage.removeItem('skipgc');alert('GoatCounter tracking is now ENABLED in this browser.')}else{localStorage.setItem('skipgc','t');alert('GoatCounter tracking is now DISABLED in this browser.')}}}catch(e){}
+if(!('visibilityState'in d)||d.visibilityState==='visible')count();
+else d.addEventListener('visibilitychange',function f(){if(d.visibilityState!=='visible')return;d.removeEventListener('visibilitychange',f);count()})})();"""
+
+
 def goatcounter_tag(code=None):
     code = GOATCOUNTER_CODE if code is None else code
     if not code:
         return ""
-    # allow_frame: на сайте игра открыта в <iframe> (wordpress_embed.html), а count.js фреймы по умолчанию не считает
-    return (f'<script id="wnb-goatcounter" data-goatcounter="https://{code}.goatcounter.com/count" '
-            'data-goatcounter-settings=\'{"allow_frame": true}\' async src="//gc.zgo.at/count.js"></script>')
+    return (f'<script id="wnb-goatcounter" data-goatcounter="https://{code}.goatcounter.com/count">'
+            + GOATCOUNTER_JS + '</script>')
 
 
 def polish_index(web):

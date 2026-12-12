@@ -567,13 +567,30 @@ async def sc_boot(b):
 
 BUILD_INFO_JS = "fetch('build_info.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null)"
 TAG_JS = """(() => { const s = document.getElementById('wnb-goatcounter');
-    return s ? [s.getAttribute('data-goatcounter'), s.getAttribute('data-goatcounter-settings'), s.getAttribute('src')] : null; })()"""
+    return s ? [s.getAttribute('data-goatcounter'), s.getAttribute('src'), (s.textContent || '').length,
+                window.wnbCount ? wnbCount.skip() : null, window.wnbCount ? wnbCount.url() : null,
+                location.pathname, location.search, location.hostname] : null; })()"""
+LOCAL_HOST = re.compile(r"(localhost$|^127\.|^10\.|^172\.(1[6-9]|2[0-9]|3[0-1])\.|^192\.168\.|^0\.0\.0\.0$)")
+
+
+def counter_url_ok(url, ep, path, search):
+    """Адрес отправки счётчику: только путь страницы (без строки запроса), параметра q нет, источник — без пути,
+    значения из строки запроса страницы (код прогресса, имя учителя) в адрес не попали. Возврат: (ок, разбор)."""
+    u = urllib.parse.urlsplit(url or "")
+    q = urllib.parse.parse_qs(u.query, keep_blank_values=True)
+    vals = [v for vs in urllib.parse.parse_qs((search or "").lstrip("?")).values() for v in vs if len(v) > 3]
+    leak = [v for v in vals if v in urllib.parse.unquote(url or "")]
+    ok = ((url or "").startswith(ep + "?") and q.get("p") == [path] and "q" not in q and not leak
+          and all(urllib.parse.urlsplit(r).path in ("", "/") and not urllib.parse.urlsplit(r).query for r in q.get("r", [])))
+    return ok, {"p": q.get("p"), "r": q.get("r"), "q": q.get("q"), "leak": leak}
 
 
 async def counter_check(p, frame_prefix=None):
-    """Счётчик посещений: в index.html ровно тег pygame-версии (корневой build_web.goatcounter_tag — код сайта и
-    allow_frame), браузер попытался загрузить count.js (из рамки — если frame_prefix), тест оборвал запрос; игра
-    работает. Сборка --no-counter (build_info.json: counter "") — тега и запросов нет."""
+    """Счётчик посещений (с 12.12 — своя отправка без стороннего скрипта, корневой build_web.goatcounter_tag): в
+    index.html ровно этот тег; чужой count.js не запрашивается; адрес отправки (wnbCount.url()) — только путь страницы
+    без строки запроса (в ней бывают код прогресса и имя учителя), без параметра q, источник — без пути. На местном
+    адресе отправки нет (как было у count.js); на выложенном сайте запрос уходит (тест его обрывает и записывает), и
+    в нём нет строки запроса. Сборка --no-counter (build_info.json: counter "") — тега и запросов нет."""
     bi = await p.pg.evaluate(BUILD_INFO_JS) or {}
     code = bi.get("counter")
     tag = await p.pg.evaluate(TAG_JS)
@@ -586,20 +603,180 @@ async def counter_check(p, frame_prefix=None):
         return
     want = build_web.counter_tag()
     check(bool(want) and want in html, f"{p.name}: в index.html тег счётчика — тот же, что у pygame-версии "
-                                       f"(build_web.goatcounter_tag): {tag}")
-    check(bool(tag) and tag[0] == f"https://{code}.goatcounter.com/count" and '"allow_frame": true' in (tag[1] or ""),
-          f"{p.name}: счётчик {code}, allow_frame — считает и в рамке сайта")
-    for _ in range(30):
-        hits = [c for c in p.counter if frame_prefix is None or c[1].startswith(frame_prefix)]
-        if hits:
-            break
-        await p.pg.wait_for_timeout(100)
-    check(bool(hits), f"{p.name}: браузер запросил счётчик ({hits[0][0] if hits else 'нет запроса'}"
-                      f"{', из рамки ' + hits[0][1][:60] if hits and frame_prefix else ''}) — тест оборвал запрос, "
-                      f"в сеть не ушло")
+                                       f"(build_web.goatcounter_tag)")
+    ep = f"https://{code}.goatcounter.com/count"
+    if not check(bool(tag) and tag[0] == ep and tag[1] is None and (tag[2] or 0) > 200,
+                 f"{p.name}: счётчик {code} — своя отправка, стороннего скрипта в теге нет "
+                 f"(src={tag[1] if tag else None}, тело {tag[2] if tag else 0} знаков)"):
+        return
+    ext = [c[0] for c in p.counter if "gc.zgo.at" in c[0]]
+    check(not ext, f"{p.name}: чужой count.js страница не запрашивает ({ext[:1]})")
+    ok, d = counter_url_ok(tag[4], ep, tag[5], tag[6])
+    check(ok, f"{p.name}: счётчику уходит только путь страницы {d['p']} — без строки запроса «{(tag[6] or '')[:50]}», "
+              f"без q ({d['q']}), источник без пути {d['r']}, утечек {d['leak']}")
+
+    def mine():
+        return [c for c in p.counter if c[0].startswith(ep) and (frame_prefix is None or c[1].startswith(frame_prefix))]
+    if LOCAL_HOST.search(tag[7] or "") and tag[3] == "localhost":
+        await p.pg.wait_for_timeout(600)
+        check(not mine(), f"{p.name}: на местном адресе счётчик не отправляется (как было; запросов {len(mine())})")
+    else:
+        for _ in range(30):
+            if mine():
+                break
+            await p.pg.wait_for_timeout(100)
+        hits = mine()
+        hok = counter_url_ok(hits[0][0], ep, tag[5], tag[6])[0] if hits else False
+        check(tag[3] == "" and hok,
+              f"{p.name}: запрос счётчику ушёл без строки запроса ({hits[0][0][:110] if hits else 'нет запроса'}"
+              f"{', из рамки ' + hits[0][1][:60] if hits and frame_prefix else ''}) — тест оборвал запрос, в сеть не ушло")
     st = await p.state()
     check(bool(st.get("screen")) and st.get("errors", 0) == 0,
           f"{p.name}: без ответа счётчика игра работает (экран {st.get('screen')})")
+
+
+async def sc_counter(b):
+    """Аудит 12.12: счётчик посещений не получает строку запроса страницы. Страница открыта по ссылке-заданию с именем
+    учителя и по ссылке с кодом прогресса; отправка с местного адреса разрешена только этой проверке
+    (window.wnbCountLocal) — запрос настоящий, тест его обрывает и разбирает: в нём путь страницы, а кода, имени,
+    названия задания и параметра q нет."""
+    for name, query, secret in (("counter_assign", "&jobs=flat,caster&from=" + urllib.parse.quote("Анна Петрова")
+                                 + "&title=" + urllib.parse.quote("Неделя 1"), ["Анна", "Петрова", "Неделя", "caster"]),
+                                ("counter_load", "&load=P.TESTCODE12345.abcdef", ["TESTCODE12345", "abcdef"])):
+        p = await new_page(b, name, legacy=SKIP_SEED)
+        await p.ctx.add_init_script("window.wnbCountLocal = true;")
+        p.allow += ["Код не распознан", "не распознан", "at: push_warning"]      # ожидаемо: код в ссылке — выдуманный
+        await p.boot(query)
+        await counter_check(p)
+        raw = " ".join(urllib.parse.unquote(c[0]) for c in p.counter)
+        found = [s for s in secret if s in raw]
+        check(bool(p.counter) and not found,
+              f"{p.name}: в запросах счётчику ({len(p.counter)}) нет данных из ссылки {secret} — найдено {found}")
+        await p.ctx.close()
+
+
+NOSTORE_JS = """Object.defineProperty(window, 'localStorage', { configurable: true,
+    get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });
+Object.defineProperty(window, 'indexedDB', { configurable: true,
+    get() { throw new DOMException('denied', 'SecurityError'); } });"""
+VOLATILE_WORDS = ("won't be saved", "не сохранится")
+
+
+async def _toasts(p, secs=3.0):
+    """Плашки сообщений, показанные за secs секунд (по wnbState.toast)."""
+    seen = []
+    for _ in range(int(secs / 0.25)):
+        t = (await p.state()).get("toast", "")
+        if t and t not in seen:
+            seen.append(t)
+        await p.pg.wait_for_timeout(250)
+    return seen
+
+
+async def sc_nostore(b):
+    """Аудит 12.12 (W4): браузер не даёт странице хранить данные — localStorage и IndexedDB бросают SecurityError (так
+    выглядит рамка на чужом сайте при запрете сторонних cookie). Раньше игра молчала, а титул обещал «прогресс
+    сохраняется автоматически». Теперь: признак wnbState.volatile, при первом входе в мастерскую — плашка-предупреждение
+    (один раз за запуск), задание проходится, после перезагрузки прогресса нет — но игрок предупреждён. Обычный запуск
+    (хранилище есть): признака и плашки нет."""
+    p = await new_page(b, "nostore")
+    await p.ctx.add_init_script(NOSTORE_JS)
+    p.allow += ["SecurityError", "insecure", "IndexedDB", "не записан", "at: push_warning", "denied"]
+    st, secs, _ = await p.boot()
+    await title_ready(p)
+    st = await p.state()
+    check(st.get("screen") == "title" and st.get("volatile") is True,
+          f"{p.name}: без хранилища игра стартует ({st.get('screen')}, {secs:.0f} с), признак «не сохранится»: {st.get('volatile')}")
+    await p.shot("1_title")
+    await p.press("Start", wait=1200)
+    await p.wait(lambda s: s.get("screen") == "intro", "вступление", 15)
+    await p.press("SkipTutorial", wait=600)
+    await p.wait(lambda s: s.get("screen") == "hub", "мастерская после «пропустить»", 15)
+    seen = await _toasts(p, 16.0)                          # сначала «Обучение пропущено…» (~6 с), наша — после неё
+    warn = [t for t in seen if any(w in t for w in VOLATILE_WORDS)]
+    check(len(warn) == 1 and seen.index(warn[0]) == len(seen) - 1,
+          f"{p.name}: в мастерской — предупреждение, что прогресс не сохранится, после прочих плашек "
+          f"({len(seen)} всего): {[t[:60] for t in (warn or seen)]}")
+    await p.shot("2_hub_warning")
+    st = await job_to_hub(p, "flat")
+    again = [t for t in await _toasts(p, 2.0) if any(w in t for w in VOLATILE_WORDS)]
+    check("flat" in st.get("done", []) and not again,
+          f"{p.name}: задание проходится ({st.get('done')}), второй раз предупреждение не показывается ({again})")
+    await p.pg.reload()
+    await p.wait(lambda s: s.get("screen") in ("title", "hub"), "перезагрузка", 60)
+    await title_ready(p)
+    st = await p.state()
+    check(st.get("done", []) == [] and st.get("volatile") is True,
+          f"{p.name}: после перезагрузки прогресса нет (done={st.get('done')}) — об этом игрока и предупреждали; "
+          f"признак на месте: {st.get('volatile')}")
+    await p.shot("3_after_reload")
+    p.check_console()
+    await p.ctx.close()
+    q = await new_page(b, "nostore_ctl", legacy=SKIP_SEED)
+    await q.boot()
+    await title_ready(q)
+    st = await q.state()
+    await q.press("Start", wait=1200)
+    await q.wait(lambda s: s.get("screen") == "hub", "мастерская", 15)
+    warn = [t for t in await _toasts(q) if any(w in t for w in VOLATILE_WORDS)]
+    check(st.get("volatile") is False and not warn,
+          f"{q.name}: обычный запуск — признака нет ({st.get('volatile')}), предупреждения нет ({warn})")
+    await q.shot("1_title")
+    q.check_console()
+    await q.ctx.close()
+
+
+async def sc_gllost(b):
+    """Аудит 12.12 (W3): браузер отнял графику (webglcontextlost). Раньше — английский alert движка и чёрный холст.
+    Теперь: alert нет, поверх холста окно с сообщением и кнопкой «Обновить страницу» (в фокусе), текст — и в живой
+    области для чтеца экрана; кнопка перезагружает страницу, игра запускается снова."""
+    p = await new_page(b, "gllost", legacy=SKIP_SEED)
+    dialogs = []
+
+    async def on_dialog(d):
+        dialogs.append(d.message)
+        try:
+            await d.dismiss()
+        except Exception:
+            pass
+    p.pg.on("dialog", lambda d: asyncio.ensure_future(on_dialog(d)))
+    p.allow += ["WebGL", "CONTEXT_LOST", "context lost", "Context lost", "GL_", "glGetError", "at: push_error", "ERROR:"]
+    await p.boot()
+    await title_ready(p)
+    ok = await p.pg.evaluate("""(() => { const c = document.getElementById('canvas');
+        const gl = c.getContext('webgl2') || c.getContext('webgl');
+        const ext = gl && gl.getExtension('WEBGL_lose_context');
+        if (!ext) return false; ext.loseContext(); return true; })()""")
+    await p.pg.wait_for_timeout(1200)
+    s = await p.pg.evaluate("""(() => { const g = (id) => document.getElementById(id);
+        const load = g('wnb-load'), msg = g('wnb-msg'), rel = g('wnb-reload'), live = g('wnb-live');
+        return { lost: window.wnbLoad ? wnbLoad.state().lost : null, shown: !!(load && load.isConnected) &&
+                   getComputedStyle(load).opacity === '1', msg: msg ? msg.textContent : '',
+                 reload: !!rel && getComputedStyle(rel).display !== 'none', focus: document.activeElement ?
+                   document.activeElement.id : '', live: live ? live.textContent : '',
+                 lang: document.documentElement.lang }; })()""")
+    want = ("The browser reset the game's graphics", "Браузер сбросил графику игры")
+    check(ok and not dialogs, f"{p.name}: графика сброшена (расширение WEBGL_lose_context: {ok}), окна alert нет ({dialogs})")
+    check(s["lost"] is True and s["shown"] and any(w in s["msg"] for w in want) and s["reload"],
+          f"{p.name}: поверх холста окно с сообщением «{s['msg'][:60]}» и кнопкой «Обновить» (окно {s['shown']}, "
+          f"кнопка {s['reload']}, признак {s['lost']})")
+    check(s["focus"] == "wnb-reload" and any(w in s["live"] for w in want),
+          f"{p.name}: фокус на кнопке ({s['focus']}), сообщение в живой области для чтеца экрана («{s['live'][:40]}»)")
+    await p.shot("1_lost")
+    await p.pg.click("#wnb-reload")
+    st = {}
+    t0 = time.time()
+    while time.time() - t0 < 90:
+        try:
+            st = await p.state()
+            if st.get("screen") == "title":
+                break
+        except Exception:
+            pass                                          # страница перезагружается
+        await p.pg.wait_for_timeout(300)
+    check(st.get("screen") == "title", f"{p.name}: кнопка «Обновить страницу» перезагрузила страницу, игра запустилась "
+                                       f"({st.get('screen')})")
+    await p.ctx.close()
 
 
 def _changed(a, b):
@@ -5740,8 +5917,8 @@ SCENARIOS = {"boot": sc_boot, "play": sc_play, "links": sc_links, "migrate": sc_
              "prof": sc_prof, "screens": sc_screens, "tabs": sc_tabs, "store": sc_store, "loader": sc_loader,
              "netfail": sc_netfail, "fsexit": sc_fsexit, "res": sc_resparam, "zoom": sc_zoom, "assign": sc_assign,
              "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "headmsg": sc_headmsg, "barty": sc_barty, "fixshots": sc_fixshots, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
-             "embed": sc_embed}
-TIMEOUT = {"screens": 5400, "phonetext": 7200, "embed": 1800,            # все экраны × 4 прохода — долго
+             "embed": sc_embed, "counter": sc_counter, "nostore": sc_nostore, "gllost": sc_gllost}
+TIMEOUT ={"screens": 5400, "phonetext": 7200, "embed": 1800,            # все экраны × 4 прохода — долго
            # a11y — 7 загрузок игры подряд (calm, kb_order, 4 × calm_*, перезагрузка): под нагрузкой (Firefox, 29.11)
            # не уложились в 600 с (TimeoutError на calm_unset); проверки те же, ждём дольше
            "a11y": 1200,

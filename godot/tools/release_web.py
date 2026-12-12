@@ -187,10 +187,14 @@ def assemble(dest, base_url, legacy=True, classic_counter=True, keep=KEEP_ROOT):
         log("   ! splash.jpg Godot и pygame различаются — в корне будет заставка Godot (старая страница покажет её)")
     for n in PYGAME_FILES:
         copy_item(os.path.join(src, n), os.path.join(dest, CLASSIC, n))
-    if not classic_counter:
-        ci = os.path.join(dest, CLASSIC, "index.html")
-        html = open(ci, encoding="utf-8").read()
-        html2 = re.sub(r'<script id="wnb-goatcounter"[^>]*></script>', "", html)
+    # счётчик на pygame-странице: у репетиции убирается; иначе — заменяется нынешним тегом (12.12.2026: прежний тег
+    # грузил сторонний count.js, а тот передавал счётчику строку запроса страницы — код прогресса и имя учителя;
+    # pygame-сборка в classic/ не пересобирается, поэтому тег правится здесь)
+    ci = os.path.join(dest, CLASSIC, "index.html")
+    html = open(ci, encoding="utf-8").read()
+    tag = build_web.counter_tag() if classic_counter else ""
+    html2 = re.sub(r'<script id="wnb-goatcounter"[^>]*>.*?</script>', lambda m: tag, html, flags=re.S)
+    if html2 != html:
         open(ci, "w", encoding="utf-8", newline="").write(html2)
     if legacy:
         for n in LEGACY_ROOT:
@@ -343,7 +347,7 @@ def make_site_server(top, port, strip_counter_classic=True):
             path = self.path.split("?", 1)[0].split("#", 1)[0]
             if strip_counter_classic and path in (f"/{CLASSIC}/", f"/{CLASSIC}/index.html"):
                 html = open(os.path.join(top, CLASSIC, "index.html"), encoding="utf-8").read()
-                raw = re.sub(r'<script id="wnb-goatcounter"[^>]*></script>', "", html).encode("utf-8")
+                raw = re.sub(r'<script id="wnb-goatcounter"[^>]*>.*?</script>', "", html, flags=re.S).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(raw)))
@@ -412,6 +416,8 @@ def file_checks(t, base, top):
     root = urllib.request.urlopen(base, timeout=30).read().decode("utf-8", "replace")
     t.check(bi["pack"] in root and "wnb-goatcounter" in root, "корень — Godot-страница (пакет, счётчик)")
     old = open(os.path.join(top, CLASSIC, "index.html"), encoding="utf-8").read()
+    t.check("gc.zgo.at" not in root and "gc.zgo.at" not in old,
+            "счётчик без стороннего скрипта count.js — и в корне, и в classic/ (в запросе нет строки адреса страницы)")
     names = re.findall(r'fopen\("([^"?]+)\?v=', old)
     t.check(bool(names), f"pygame-страница качает {names}")
     tt = sorted(n for n in os.listdir(os.path.join(top, CLASSIC, "turntable")) if n.endswith(".jpg"))[:1]
