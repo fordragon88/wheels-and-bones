@@ -105,6 +105,31 @@ func go(name: String, p: Dictionary = {}, remember: bool = true) -> void:
 	Audio.scene(name, current.music_theme())
 	_esc_t = 0.0
 	screen_changed.emit(name)                 # сводку экрана говорит A11y (как a11y_frame: «новый экран»)
+	if name in WORK_SCREENS:
+		volatile_warn()                       # работа начинается — предупреждение сразу, поверх текущей плашки (J3)
+
+
+## Экраны, где начинается работа: ремонт, задание Гильдии, примерка.
+const WORK_SCREENS: Array[String] = ["job", "tech", "seating"]
+
+
+## Браузер не даёт хранить данные (Settings.store_volatile): плашка-предупреждение, раз за запуск отдельно для обычной
+## игры (VOLATILE_FLASH) и для задания по ссылке (VOLATILE_FLASH_ASSIGN) — внешняя проверка 12.12, X8. Зовут
+## мастерская (когда полоса сообщений свободна, hub.gd tick) и go() при входе в работу (J3: плашка «Задание от …»
+## горит 6 с, ученик успевал уйти в ремонт; новичок шёл титул → вступление → обучение мимо мастерской).
+## true — показана сейчас.
+func volatile_warn() -> bool:
+	if not Settings.store_volatile():
+		return false
+	var asg := SaveGame.assign_on()
+	if (Settings.volatile_told_assign if asg else Settings.volatile_told):
+		return false
+	if asg:
+		Settings.volatile_told_assign = true
+	else:
+		Settings.volatile_told = true
+	flash(Settings.VOLATILE_FLASH_ASSIGN if asg else Settings.VOLATILE_FLASH, UI.BAD, 9.0)
+	return true
 
 
 func back() -> void:

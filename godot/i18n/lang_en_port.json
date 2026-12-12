@@ -42,5 +42,7 @@
   "У детали с книжкой есть сноска — кликни книжку; все — «СНОСКИ МАНУАЛА» внизу справа.": "A part with a book has a manual note — click the book; all notes — MANUAL NOTES, bottom right.",
   "Прогресс не сохранился — ничего не изменилось. Копия прежнего прогресса на месте, попробуй ещё раз.": "Your progress could not be saved — nothing has changed. The backup of your previous progress is still there; please try again.",
   "прогресс на этой странице не сохранится": "progress won't be saved on this page",
-  "Браузер не даёт этой странице хранить данные: прогресс не сохранится. Чтобы не потерять его, скопируй код — настройки → Игра.": "Your browser does not let this page store data, so progress won't be saved. To keep it, copy your code: Settings → Game."
+  "Браузер не даёт этой странице хранить данные: прогресс не сохранится. Чтобы не потерять его, скопируй код — настройки → Игра.": "Your browser does not let this page store data, so progress won't be saved. To keep it, copy your code: Settings → Game.",
+  "Браузер не даёт этой странице хранить данные. Пройди задание за один раз, не закрывая страницу, — иначе оно начнётся заново.": "Your browser does not let this page store data. Finish the assignment in one sitting without closing the page, or it will start over.",
+  "Прогресс не загружен: не удалось сохранить копию прежнего — ничего не изменилось.": "Progress was not loaded: the backup of your previous progress could not be saved — nothing has changed."
 }

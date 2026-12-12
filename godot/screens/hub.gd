@@ -187,8 +187,16 @@ func touch_scope() -> Control:
 	return self
 
 
+## Карточек нет (задание только на Кабинет посадки, ?seat=… без jobs) — первая доступная кнопка справа: игрок с
+## клавиатурой или чтецом экрана не остаётся без фокуса (12.12, J6).
 func first_focus() -> Control:
-	return _cards[0] if not _cards.is_empty() else null
+	if not _cards.is_empty():
+		return _cards[0]
+	for n: String in ["Seating", "Summary", "Guild", "Garage", "ExitAssign"]:
+		var b := get_node_or_null(n) as GameButton
+		if b != null and b.enabled:
+			return b
+	return null
 
 
 func toast_bounds() -> Vector2:
@@ -210,10 +218,10 @@ func tick(_dt: float) -> void:
 	# Аудит 12.12, W4: браузер не даёт странице хранить данные — плашка один раз за запуск, в мастерской, когда
 	# полоса сообщений свободна (другие плашки — «Обучение пропущено…» и т. п. — не перекрываем и не задерживаем:
 	# ждём, пока погаснут; ушёл отсюда раньше — покажем при следующем входе). Полсекунды после входа — плашки,
-	# которые показывают сразу после перехода сюда, успевают встать первыми.
-	if Settings.store_volatile() and not Settings.volatile_told and st >= 0.5 and not Nav.toast.active():
-		Settings.volatile_told = true
-		Nav.flash(Settings.VOLATILE_FLASH, UI.BAD, 9.0)
+	# которые показывают сразу после перехода сюда, успевают встать первыми. В задании по ссылке — своя плашка, и «раз
+	# за запуск» у неё отдельно (Nav.volatile_warn, 12.12, X8).
+	if st >= 0.5 and not Nav.toast.active():
+		Nav.volatile_warn()
 	for b in _cards:
 		var i: int = b.get_meta("i")
 		b.slide = Vector2(0, int(60 * (1 - UI.appear(st, 0.05 * i, 0.4))))

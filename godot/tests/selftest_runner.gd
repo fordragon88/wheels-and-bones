@@ -294,7 +294,8 @@ func _review_1206() -> String:
 
 
 ## Аудит доступности 12.12: ползунки и шкала вслух, «Проверка пройдена», сноски в сводке, холст страницы
-## (A1–A4) — tests/review_1212_check.gd.
+## (A1–A4); внешняя проверка 12.12: плашки «не сохранится», отказ записи, копия перед загрузкой кода, восстановление
+## сохранения (X1, X2, X6, X8, J3, J6, I.2) — tests/review_1212_check.gd.
 func _review_1212() -> String:
 	var rc: Node = (load("res://tests/review_1212_check.gd") as GDScript).new()
 	add_child(rc)
@@ -2844,7 +2845,7 @@ func _only(what: String) -> void:
 			line = await _review_port()
 		"review-1206":                       # внешняя проверка 06.12: C1, C2 (tests/review_1206_check.gd)
 			line = await _review_1206()
-		"review-1212":                       # аудит доступности 12.12: A1–A4 (tests/review_1212_check.gd)
+		"review-1212":                       # аудит 12.12: A1–A4, W4, S1 и внешняя проверка (tests/review_1212_check.gd)
 			line = await _review_1212()
 		"instr-sizes":                       # обзор 26.11, E22: инструкция ремонта — было/стало по всем шагам
 			var rw: Node = (load("res://tests/review_web_check.gd") as GDScript).new()

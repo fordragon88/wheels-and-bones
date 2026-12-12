@@ -112,27 +112,19 @@ func load_file(path: String) -> void:
 
 ## Компьютер, save.json нет (аудит 12.12, S1): Godot на Windows при переименовании save.json.tmp → save.json сначала
 ## удаляет цель — оборвалось питание или переименование не удалось, и save.json нет, а целы save.json.tmp (новое) и
-## save.prev.json (прежнее). Годный .tmp — прогресс из него; иначе годная копия — из неё и сообщение «восстановлено из
-## копии» (restored_prev). Взятое записывается как save.json. Ничего годного — пустой прогресс, как раньше.
+## save.prev.json (прежнее). Годный .tmp — прогресс из него (файл переименовывается в save.json); иначе годная копия —
+## из неё (копируется в save.json, сама остаётся) и сообщение «восстановлено из копии» (restored_prev). Годный — словарь
+## с «done»-массивом: пустой или чужой словарь в .tmp — как нет файла (внешняя проверка 12.12, X6). Источник не
+## переписывается (Settings.recover_file). Ничего годного — пустой прогресс, как раньше.
 func _recover_missing(path: String, own: bool) -> void:
-	var text := Settings.good_json_file(path + ".tmp")
-	var from_prev := false
-	if text == "":
-		text = Settings.good_json_file(path.get_basename() + ".prev.json")
-		from_prev = true
+	if own:
+		path = Settings.store_dir + "save.json"
+	var got := Settings.recover_file(path, "save", path.get_basename() + ".prev.json")
+	var text: String = got[0]
 	if text == "":
 		return
-	if own:
-		Settings.store_write("save.json", text)
-	else:
-		var tmp := path + ".tmp"
-		var f := FileAccess.open(tmp, FileAccess.WRITE)
-		if f != null:
-			f.store_string(text)
-			f.close()
-			DirAccess.rename_absolute(tmp, path)
 	apply_dict(Settings.parse_json(text))
-	if from_prev:
+	if got[1]:
 		restored_prev = true
 	_snapshot_base()
 	_fresh.clear()
@@ -253,13 +245,11 @@ func save_file(path: String) -> bool:
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(path),
 			ProjectSettings.globalize_path(path.get_basename() + ".prev.json"))
 	var tmp := path + ".tmp"
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
-		push_warning("save.json не записан: " + error_string(FileAccess.get_open_error()))
+	# записанное перечитывается (Settings.write_checked): усечённый .tmp (полный диск) удаляется, save.json цел (X6, 12.12)
+	if not Settings.write_checked(tmp, JSON.stringify(to_dict(), "  ")):
+		push_warning("save.json не записан: " + tmp)
 		_save_failed()
 		return false
-	f.store_string(JSON.stringify(to_dict(), "  "))
-	f.close()
 	if DirAccess.rename_absolute(tmp, path) != OK:
 		push_warning("save.json не записан: не удалось переименовать " + tmp)
 		_save_failed()
@@ -267,21 +257,29 @@ func save_file(path: String) -> bool:
 	return true
 
 
+## Отказ записи файлом. Браузер без localStorage (файл user://) — хранилище ненадёжно до конца запуска
+## (Settings.note_store_failed, X2). Флаг «сообщение показано» — только после показа: отказ раньше, чем появилась
+## полоса сообщений, не съедает сообщение навсегда (12.12).
 func _save_failed() -> void:
-	if save_fail_told:
+	if OS.has_feature("web"):
+		Settings.note_store_failed()
+	if save_fail_told or Nav.toast == null:
 		return
 	save_fail_told = true
-	if Nav.toast != null:
-		Nav.flash(SAVE_FAIL_MSG, UI.BAD, 4.0)
+	Nav.flash(SAVE_FAIL_MSG, UI.BAD, 4.0)
 
 
 ## Браузер: перечитать хранимое, объединить со своим (merge_saves), прежний текст — в save.prev.json, записать.
+## Запись отказала (место в localStorage кончилось после запуска) — Settings.note_store_failed: титул и плашка
+## предупреждают, что прогресс не сохранится (внешняя проверка 12.12, X2; раньше отказ был молчаливым).
 func _save_web() -> bool:
 	var old := Settings.store_read("save.json")
 	var text := _web_out(old)
 	if old != "" and old != text:
 		Settings.store_write("save.prev.json", old)
 	var ok := Settings.store_write("save.json", text)
+	if not ok:
+		Settings.note_store_failed()
 	_snapshot_base()
 	return ok
 
@@ -725,20 +723,31 @@ func has_backup() -> bool:
 	return _bak_mem != null if not persist else Settings.store_has("save.bak.json")
 
 
-func backup_progress() -> void:
+## Копия прогресса в save.bak.json; false — не записалась (место кончилось, файл недоступен).
+func backup_progress() -> bool:
+	if fail_backup_test:
+		return false
 	var d := to_dict()
 	d.erase("assign")
 	d.erase("assign_old")
 	if not persist:
 		_bak_mem = d
-		return
+		return true
 	d.erase("gen")
-	Settings.store_write("save.bak.json", JSON.stringify(d, "  "))
+	return Settings.store_write("save.bak.json", JSON.stringify(d, "  "))
 
 
-## Заменить прогресс проверенными полями кода (Share.progress_unpack); старый — в копию.
-func apply_progress(p: Dictionary) -> void:
-	backup_progress()
+## Копия не записалась — прогресс не заменён (внешняя проверка 12.12, X1; формулировка утверждена владельцем 12.12).
+const BACKUP_FAIL_MSG := "Прогресс не загружен: не удалось сохранить копию прежнего — ничего не изменилось."
+var fail_backup_test: bool = false        # тесты: копия «не записалась» (backup_progress → false, ничего не пишет)
+
+
+## Заменить прогресс проверенными полями кода (Share.progress_unpack); старый — в копию. Копия не записалась — false,
+## и ничего не меняется (ни в памяти, ни в хранилище, задание по ссылке тоже): обещание «прежний можно вернуть» было
+## бы ложным (X1, 12.12).
+func apply_progress(p: Dictionary) -> bool:
+	if not backup_progress():
+		return false
 	done.clear()
 	for j: String in p["done"]:
 		done[j] = true
@@ -754,6 +763,7 @@ func apply_progress(p: Dictionary) -> void:
 	Nav.hub_page = 0                         # как _progress_reset_scene в game.py
 	_replace = true
 	save()
+	return true
 
 
 ## «Вернуть прежний прогресс»: копия → текущий прогресс (задание не трогаем); копия удаляется только после удавшейся

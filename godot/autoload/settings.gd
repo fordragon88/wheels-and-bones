@@ -113,27 +113,103 @@ static func store_ls() -> bool:
 ## перезагрузку (IndexedDB недоступен: GodotFS держит файлы в памяти). Так бывает в рамке на чужом сайте при запрете
 ## сторонних cookie и в режиме инкогнито. Тогда: на титуле VOLATILE_TITLE вместо «прогресс сохраняется
 ## автоматически», при первом входе в мастерскую — плашка VOLATILE_FLASH (hub.gd, раз за запуск).
+## Идёт задание по ссылке (SaveGame.assign_on) — другая плашка, VOLATILE_FLASH_ASSIGN: код прогресса «P» задание не
+## хранит, совет «скопируй код» ученику не поможет (внешняя проверка 12.12, X8). «Раз за запуск» — отдельно для
+## обычной игры (volatile_told) и для задания (volatile_told_assign). Показ — Nav.volatile_warn: в мастерской, когда
+## полоса сообщений свободна (hub.gd), и сразу при входе в ремонт, Гильдию, примерку (Nav.go, J3).
+## Запись save.json в браузере отказала после запуска (место кончилось) — store_failed (X2): с этого момента
+## store_volatile() истинна до конца запуска.
 ## volatile_test — проверки: -1 — как есть, 0/1 — подменить ответ.
 static var volatile_test: int = -1
 static var volatile_told: bool = false     # плашка VOLATILE_FLASH уже показана в этом запуске
-# формулировка ждёт утверждения владельца (12.12)
+static var volatile_told_assign: bool = false   # плашка VOLATILE_FLASH_ASSIGN уже показана в этом запуске
+static var store_failed: bool = false      # браузер: запись save.json отказала в этом запуске (note_store_failed)
+# формулировка утверждена владельцем 12.12
 const VOLATILE_TITLE := "прогресс на этой странице не сохранится"
-# формулировка ждёт утверждения владельца (12.12)
+# формулировка утверждена владельцем 12.12
 const VOLATILE_FLASH := "Браузер не даёт этой странице хранить данные: прогресс не сохранится. Чтобы не потерять его, скопируй код — настройки → Игра."
+# формулировка утверждена владельцем 12.12
+const VOLATILE_FLASH_ASSIGN := "Браузер не даёт этой странице хранить данные. Пройди задание за один раз, не закрывая страницу, — иначе оно начнётся заново."
 
 
 static func store_volatile() -> bool:
 	if volatile_test >= 0:
 		return volatile_test == 1
-	return OS.has_feature("web") and not store_ls() and not OS.is_userfs_persistent()
+	return store_failed or (OS.has_feature("web") and not store_ls() and not OS.is_userfs_persistent())
 
 
-## Текст файла, если он есть и разбирается как словарь JSON; иначе "" (аудит 12.12, S1: годный .tmp или копия).
-static func good_json_file(path: String) -> String:
+## Браузер: запись save.json не удалась (SaveGame._save_web, файл user:// без localStorage). Первый отказ, а до него
+## хранилище считалось надёжным, — предупреждения ещё не было: флаги «уже сказано» сбрасываются.
+static func note_store_failed() -> void:
+	if store_failed:
+		return
+	if not store_volatile():
+		volatile_told = false
+		volatile_told_assign = false
+	store_failed = true
+
+
+## Папка файлов игрока без localStorage (компьютер; браузер без localStorage). Проверки подменяют её временной
+## папкой системы — в настоящие сохранения не пишут.
+static var store_dir: String = "user://"
+static var write_cut_test: bool = false    # проверки: запись «обрывается» (в файл уходит половина текста)
+const SETTINGS_KEYS: Array[String] = ["volume", "lang", "glow", "a11y"]
+
+
+## Текст файла, если он есть и годен; иначе "" (аудит 12.12, S1: годный .tmp или копия). kind: "save" — словарь с
+## полем «done»-массивом (его пишут обе версии в каждом сохранении: to_dict, game.py _progress_dict); "settings" —
+## словарь хотя бы с одним полем настроек (SETTINGS_KEYS); "" — любой словарь JSON. Пустой или чужой словарь — негоден.
+static func good_json_file(path: String, kind: String = "") -> String:
 	if not FileAccess.file_exists(path):
 		return ""
 	var text := FileAccess.get_file_as_string(path)
-	return text if parse_json(text) is Dictionary else ""
+	var d: Variant = parse_json(text)
+	if not d is Dictionary:
+		return ""
+	if kind == "save" and not (d as Dictionary).get("done") is Array:
+		return ""
+	if kind == "settings" and not SETTINGS_KEYS.any(func(k: String) -> bool: return (d as Dictionary).has(k)):
+		return ""
+	return text
+
+
+## Файла path нет (обрыв между удалением цели и переименованием, S1): годный path.tmp переименовывается в path,
+## иначе годная копия prev копируется в path (сама копия остаётся). Источник не перезаписывается: раньше
+## восстановление шло через store_write, а она открывала тот же .tmp на запись — на миг единственная годная копия
+## обнулялась (внешняя проверка 12.12, X6). Переименовать/скопировать не удалось — текст всё равно возвращается
+## (прогресс берётся в память), источник не трогается. → [текст или "", взят ли он из prev].
+static func recover_file(path: String, kind: String, prev: String = "") -> Array:
+	var tmp := path + ".tmp"
+	var text := good_json_file(tmp, kind)
+	if text != "":
+		if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path)) != OK:
+			push_warning("%s не переименован в %s — прогресс взят из него, файл оставлен" % [tmp, path])
+		return [text, false]
+	if prev == "":
+		return ["", false]
+	text = good_json_file(prev, kind)
+	if text == "":
+		return ["", false]
+	if DirAccess.copy_absolute(ProjectSettings.globalize_path(prev), ProjectSettings.globalize_path(path)) != OK:
+		push_warning("%s не скопирован в %s — прогресс взят из копии, она оставлена" % [prev, path])
+	return [text, true]
+
+
+## Записать text во временный файл tmp и проверить записанное (перечитать и сравнить): полный диск обрывает
+## store_string молча, и усечённый .tmp переименовывался поверх хорошего файла (X6). Не совпало — .tmp удаляется, false.
+static func write_checked(tmp: String, text: String) -> bool:
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		push_warning("%s не открыт на запись: %s" % [tmp, error_string(FileAccess.get_open_error())])
+		return false
+	@warning_ignore("integer_division")
+	f.store_string(text.substr(0, text.length() / 2) if write_cut_test else text)
+	f.close()
+	if FileAccess.get_file_as_string(tmp) != text:
+		push_warning("%s записан не целиком — удалён, прежний файл не тронут" % tmp)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+		return false
+	return true
 
 
 static func _js_key(name: String) -> String:
@@ -181,7 +257,7 @@ static func store_read(name: String) -> String:
 		var v: Variant = JavaScriptBridge.eval("(function(){try{return localStorage.getItem(%s)||''}catch(e){return ''}})()"
 			% _js_key(name), true)
 		return str(v) if v != null else ""
-	var p := "user://" + name
+	var p := store_dir + name
 	return FileAccess.get_file_as_string(p) if FileAccess.file_exists(p) else ""
 
 
@@ -189,10 +265,10 @@ static func store_has(name: String) -> bool:
 	if store_ls():
 		_move_once()
 		return _ls_has(name)
-	return FileAccess.file_exists("user://" + name)
+	return FileAccess.file_exists(store_dir + name)
 
 
-## Записать файл игрока целиком (компьютер — во временный файл и переименованием).
+## Записать файл игрока целиком (компьютер — во временный файл, проверка записанного, переименование).
 static func store_write(name: String, text: String) -> bool:
 	if store_ls():
 		_move_once()
@@ -200,14 +276,11 @@ static func store_write(name: String, text: String) -> bool:
 			return true
 		push_warning("%s не записан в localStorage (место кончилось?)" % name)
 		return false
-	var path := "user://" + name
+	var path := store_dir + name
 	var tmp := path + ".tmp"
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
-		push_warning("%s не записан: %s" % [name, error_string(FileAccess.get_open_error())])
+	if not write_checked(tmp, text):
+		push_warning("%s не записан" % name)
 		return false
-	f.store_string(text)
-	f.close()
 	return DirAccess.rename_absolute(tmp, path) == OK
 
 
@@ -216,8 +289,8 @@ static func store_remove(name: String) -> void:
 		_move_once()
 		JavaScriptBridge.eval("(function(){try{localStorage.removeItem(%s)}catch(e){}})()" % _js_key(name), true)
 		return
-	if FileAccess.file_exists("user://" + name):
-		DirAccess.remove_absolute("user://" + name)
+	if FileAccess.file_exists(store_dir + name):
+		DirAccess.remove_absolute(store_dir + name)
 
 
 ## Браузер: файл pygame-версии с того же сайта (она хранит save.json/settings.json в localStorage «wnb:<имя>»,
@@ -235,11 +308,11 @@ func _load() -> void:
 	var legacy := false
 	if store_has("settings.json"):
 		text = store_read("settings.json")
-	elif not OS.has_feature("web") and good_json_file(PATH + ".tmp") != "":
+	elif not OS.has_feature("web") and good_json_file(store_dir + "settings.json.tmp", "settings") != "":
 		# Аудит 12.12, S1: Godot на Windows при переименовании сначала удаляет цель — запись оборвалась между
-		# удалением и переименованием: settings.json нет, а целый settings.json.tmp есть. Берём его и пишем как свой.
-		text = good_json_file(PATH + ".tmp")
-		legacy = true
+		# удалением и переименованием: settings.json нет, а целый settings.json.tmp есть. Он переименовывается в
+		# settings.json (не переписывается — X6, 12.12); не вышло — настройки всё равно из него.
+		text = recover_file(store_dir + "settings.json", "settings")[0]
 	else:
 		text = web_legacy("settings.json")       # первый запуск в браузере — настройки pygame-версии, если были
 		legacy = text != ""

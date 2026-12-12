@@ -784,14 +784,19 @@ func dlg_action(d: ShareDialog, key: String) -> void:
 		"yes":
 			var what: String = ui["yes"][0]
 			var val: Dictionary = ui["yes"][1]
-			_seen_link(ui)
 			_close_dlg()
 			if what == "load":
-				SaveGame.apply_progress(val)
+				# копия прежнего не записалась — прогресс не заменён, ссылка не отмечена «отвечено» (можно повторить)
+				if not SaveGame.apply_progress(val):
+					Audio.sfx("bad")
+					Nav.flash(SaveGame.BACKUP_FAIL_MSG, UI.BAD, 6.0)
+					return
+				_seen_link(ui)
 				_progress_reset_scene()
 				Audio.sfx("fanfare")
 				Nav.flash("Прогресс загружен. Прежний можно вернуть: Настройки → Игра.", UI.GOOD, 5.0)
 			else:
+				_seen_link(ui)
 				if Nav.settings != null:
 					Nav.close_settings()
 				start_assignment(val)
