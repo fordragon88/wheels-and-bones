@@ -179,6 +179,10 @@ def move_parts(moves):
                 w[sel, 2] = ny / 1000
                 print("повёрнуто вершин:", int(sel.sum()), o.name)
                 new = w @ np.asarray(mw.inverted()).T
+                # selected_only: вершины вне выбранной части сохраняют исходные координаты бит в бит
+                # (без него пересчёт туда-обратно даёт округления у всей сетки)
+                if mv.get("selected_only"):
+                    new[~sel, :3] = co.reshape(-1, 3)[~sel]
                 o.data.vertices.foreach_set("co", new[:, :3].ravel())
                 continue
             if mv.get("delete"):
@@ -309,6 +313,203 @@ def fix_spokes(ws):
         me_.materials.append(m)
 
 
+def slotted_plates(cfg):
+    """Площадки с замкнутой прорезью. x, y — пределы по длине и высоте, zs — центры,
+    width — ширина, radius — радиус углов, slot — длина и ширина прорези (всё в мм игры).
+    col — линейный RGB. Старые площадки убираются отдельно через move."""
+    import bmesh
+    x0, x1 = cfg["x"]
+    length, width = cfg["slot"]
+    mat = bpy.data.materials.new("footplate")
+    mat.use_nodes = True
+    bs = mat.node_tree.nodes["Principled BSDF"]
+    bs.inputs["Base Color"].default_value = (*cfg["col"], 1)
+    bs.inputs["Roughness"].default_value = .58
+    for z in cfg["zs"]:
+        bm = bmesh.new()
+
+        def ring(y, l, w, r):
+            points = []
+            for j, (sx, sz) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+                for i in range(7):
+                    a = (j + i / 6) * math.pi / 2
+                    u = (x0 + x1) / 2 + sx * (l / 2 - r) + r * math.cos(a)
+                    v = z + sz * (w / 2 - r) + r * math.sin(a)
+                    points.append(bm.verts.new((u / 1000, -v / 1000, y / 1000)))
+            return points
+
+        def join(a, b):
+            for i in range(len(a)):
+                bm.faces.new((a[i-1], a[i], b[i], b[i-1]))
+
+        outer = [ring(y, x1-x0, cfg["width"], cfg["radius"]) for y in cfg["y"]]
+        inner = [ring(y, length, width, width * .4) for y in cfg["y"]]
+        join(*outer)
+        join(*inner)
+        for a, b in zip(outer, inner):
+            join(a, b)
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        bm.normal_update()
+        edges = [e for e in bm.edges if e.calc_face_angle() > 1]
+        bmesh.ops.bevel(bm, geom=edges, offset=.002, segments=3, affect="EDGES")
+        mesh = bpy.data.meshes.new("footplate")
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.materials.append(mat)
+        sc.collection.objects.link(bpy.data.objects.new("footplate", mesh))
+
+
+def split_plates(cfg):
+    """Разделить сросшиеся площадки подножек (Focus CR): в коробке x, y (мм игры) вырезается прорезь шириной gap
+    по обе стороны от z=0, срезы закрываются матовыми гранями цвета col (линейный RGB). В коробку должна попадать
+    только перемычка между площадками — без соседних деталей и без концов прорези."""
+    import bmesh
+    half = cfg["gap"] / 2
+    for ob in [o for o in sc.objects if o.type == "MESH"]:
+        mw = ob.matrix_world
+        co = np.empty(3 * len(ob.data.vertices))
+        ob.data.vertices.foreach_get("co", co)
+        x, negz, y = ((co.reshape(-1, 3) @ np.asarray(mw)[:3, :3].T +
+                       np.asarray(mw)[:3, 3]) * 1000).T
+        region = ((x > cfg["x"][0]) & (x < cfg["x"][1]) &
+                  (y > cfg["y"][0]) & (y < cfg["y"][1]) & (abs(negz) < half + 30))
+        if not region.any():
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bm.verts.ensure_lookup_table()
+        local = [bm.verts[i] for i in np.flatnonzero(region)]
+        # совпадающие вершины на швах развёртки сливаем только вокруг прорези
+        bmesh.ops.remove_doubles(bm, verts=local, dist=1e-7)
+        local = [v for v in local if v.is_valid]
+        normal = (mw.to_3x3().transposed() @ Vector((0, 1, 0))).normalized()
+        for h in (-half, half):
+            faces = {f for v in local for f in v.link_faces}
+            edges = {e for f in faces for e in f.edges}
+            point = mw.inverted() @ Vector((0, h / 1000, 0))
+            cut = bmesh.ops.bisect_plane(bm, geom=local + list(edges) + list(faces),
+                                         plane_co=point, plane_no=normal, dist=1e-7)
+            local.extend(v for v in cut["geom_cut"] if isinstance(v, bmesh.types.BMVert) and v not in local)
+        middle = {f for v in local for f in v.link_faces
+                  if abs((mw @ f.calc_center_median()).y)*1000 < half}
+        bmesh.ops.delete(bm, geom=list(middle), context="FACES")
+        mat = bpy.data.materials.new("plate edge")
+        mat.use_nodes = True
+        bs = mat.node_tree.nodes["Principled BSDF"]
+        bs.inputs["Base Color"].default_value = (*cfg["col"], 1)
+        bs.inputs["Roughness"].default_value = .65
+        ob.data.materials.append(mat)
+        for h in (-half, half):
+            border = {e for v in local if v.is_valid for e in v.link_edges if e.is_boundary
+                      and all(abs((mw @ p.co).y*1000 - h) < .001 for p in e.verts)}
+            caps = bmesh.ops.holes_fill(bm, edges=list(border), sides=0)["faces"]
+            if not caps or any(not e.is_manifold for e in border):
+                raise ValueError("Incomplete footplate cut")
+            for f in caps:
+                f.material_index = len(ob.data.materials) - 1
+                f.smooth = False
+            bmesh.ops.triangulate(bm, faces=caps)
+        bm.to_mesh(ob.data)
+        bm.free()
+        ob.data.update()
+
+
+def fix_mag(w):
+    """Литые («mag») задние колёса: у Meshy лучи — тонкие кривые пластины (Invacare 9000). Старые лучи вырезаются,
+    ставятся n одинаковых объёмных лучей на оба колеса; обод, обруч и ступица не трогаются.
+    Пара литых колёс. Размеры в мм игры, c — центр (x,y), n — число лучей,
+    phase_deg — угол первого от +x к +y. cut_hub — защищённый радиус,
+    cut — пары (|z|, предел радиуса вырезки) от рамы к обручу.
+    trim — сектора старых лучей (начало и конец в градусах, предел у обода,
+    предел у обруча), переход по |z| в интервале blend.
+    profile — сечения (радиус, |z| центра, ширина в плоскости, глубина).
+    keep — защищённые зоны (углы от/до, радиусы от/до, максимум |z|).
+    lip — необязательная общая кромка обода под корнями лучей (Focus CR): x, y центра, радиусы, |z|, ширина.
+    col — линейный RGB матового пластика."""
+    import bmesh
+    cx, cy = w["c"]
+    zs, limits = zip(*w["cut"])
+    for o in [obj for obj in sc.objects if obj.type == "MESH"]:
+        co = np.empty(len(o.data.vertices) * 3)
+        o.data.vertices.foreach_get("co", co)
+        p = co.reshape(-1, 3) @ np.asarray(o.matrix_world)[:3, :3].T
+        p += np.asarray(o.matrix_world)[:3, 3]
+        x, z, y = (p * 1000).T
+        r = np.hypot(x - cx, y - cy)
+        mask = (r > w["cut_hub"]) & (r < np.interp(abs(z), zs, limits, left=0, right=0))
+        # У обруча радиус меньше. Расширяем срез только вдоль прежних лопастей,
+        # обходя перемычки обруча и детали за колесом.
+        angle = np.degrees(np.arctan2(y - cy, x - cx)) % 360
+        lo, hi = w["blend"]
+        band = (r > w["cut_hub"]) & (abs(z) >= zs[2]) & (abs(z) <= zs[-1])
+        for start, end, rim, ring in w["trim"]:
+            sector = band & (angle >= start) & (angle <= end)
+            mask[sector] |= r[sector] < np.interp(abs(z[sector]), (lo, hi), (rim, ring))
+        for start, end, inner, outer, depth in w.get("keep", []):
+            mask &= ~((angle >= start) & (angle <= end) & (r >= inner) & (r <= outer) & (abs(z) <= depth))
+        if mask.any():
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bm.verts.ensure_lookup_table()
+            bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.flatnonzero(mask)], context="VERTS")
+            bm.to_mesh(o.data)
+            bm.free()
+            o.data.update()
+
+    # Скошенные кромки и продольное ребро на обеих боковинах.
+    section = [(-.8,-1),(.8,-1),(1,-.85),(1,-.64),(.48,-.5),(.48,.5),
+               (1,.64),(1,.85),(.8,1),(-.8,1),(-1,.85),(-1,.64),
+               (-.48,.5),(-.48,-.5),(-1,-.64),(-1,-.85)]
+    k = len(section)
+    verts, faces = [], []
+    for side in (-1, 1):
+        for i in range(w["n"]):
+            a = math.radians(w["phase_deg"] + 360 * i / w["n"])
+            u, v = math.cos(a), math.sin(a)
+            for j, (r, zp, width, depth) in enumerate(w["profile"]):
+                base = len(verts)
+                for t, h in section:
+                    offset = t * width / 2
+                    verts.append(((cx + r*u - offset*v) / 1000, -(side*zp + h*depth/2) / 1000,
+                                  (cy + r*v + offset*u) / 1000))
+                if not j:
+                    faces.append(tuple(reversed(range(base, base+k))))
+                else:
+                    for l in range(k):
+                        first, second = base+l, base+(l+1)%k
+                        faces.append((first-k, second-k, second, first))
+            faces.append(tuple(range(base, base+k)))
+    if w.get("lip"):
+        # необязательная общая внутренняя кромка обода под корнями лучей (lip, мм игры):
+        # x, y центра обода, внутренний и внешний радиус, |z| середины, ширина вдоль оси
+        lx, ly, ri, ro, zc, width = w["lip"]
+        h = width / 2
+        contour = [(ri, -h+2), (ri+2, -h), (ro, -h), (ro, h), (ri+2, h), (ri, h-2)]
+        count, m = 160, len(contour)
+        for side in (-1, 1):
+            base = len(verts)
+            for j in range(count):
+                a = math.tau * j / count
+                for i, (r, dz) in enumerate(contour):
+                    verts.append(((lx+r*math.cos(a))/1000, -(side*zc+dz)/1000,
+                                  (ly+r*math.sin(a))/1000))
+                    p = base + j*m
+                    q = base + (j+1)%count*m
+                    nxt = (i+1)%m
+                    faces.append((p+i, q+i, q+nxt, p+nxt))
+    mesh = bpy.data.meshes.new("mag")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    rays = bpy.data.objects.new("mag", mesh)
+    sc.collection.objects.link(rays)
+    mat = bpy.data.materials.new("mag")
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (*w["col"], 1)
+    bsdf.inputs["Roughness"].default_value = 0.68
+    mesh.materials.append(mat)
+
+
 def clone_parts(cl):
     """Копии куска оригинальной модели (напр. единственный антиопрокидыватель Meshy — на обе стороны): грани, все
     вершины которых в зоне x/y/|z| (мм игры), копируются; copies — [dict(mirror=bool (отразить по z), d=(dx, dy, dz))];
@@ -379,6 +580,10 @@ def paint_parts(paints):
             bb = m.node_tree.nodes["Principled BSDF"]
             bb.inputs["Base Color"].default_value = (*pt.get("col", (0.03, 0.03, 0.035)), 1)
             bb.inputs["Roughness"].default_value = pt.get("rough", 0.85)
+            # paint.spec — сила отражения обивки (Specular IOR Level, обычно 0,5).
+            # На тёмной ткани один только col даже при нуле оставляет светлую грань.
+            if "spec" in pt:
+                bb.inputs["Specular IOR Level"].default_value = pt["spec"]
             o.data.materials.append(m)
             mi[fsel] = len(o.data.materials) - 1
             print("закрашено граней:", int(fsel.sum()), o.name)
@@ -597,12 +802,18 @@ if d.get("glb"):
         matte_fix(d["matte"])
     if d.get("spokes"):
         fix_spokes(d["spokes"])
+    if d.get("split_plates"):
+        split_plates(d["split_plates"])
+    if d.get("mag"):
+        fix_mag(d["mag"])
     for cl in d.get("clones") or []:
         clone_parts(cl)
     for at in d.get("antitips") or []:
         add_antitip(at)
     for t in d.get("tubes") or []:
         add_tube(t)
+    if d.get("slotted_plates"):
+        slotted_plates(d["slotted_plates"])
     for h in d.get("hubs") or []:
         add_hub(h)
     for a in d.get("attach") or []:

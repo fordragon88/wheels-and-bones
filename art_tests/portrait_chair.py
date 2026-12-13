@@ -56,7 +56,8 @@ if art in GLB:
     xf = json.load(open(os.path.join(HERE, "gen3d", GLB[art]["key"] + "_xform.json"), encoding="utf-8"))
     spec.update(glb=xf["src"], glb_matrix=xf["matrix"], recolor=GLB[art].get("recolor"),
                 move=(GLB[art].get("move") or []) + (MOVE.get(art) or []) or None,
-                hubs=GLB[art].get("hubs"), spokes=GLB[art].get("spokes"), antitips=GLB[art].get("antitips"), clones=GLB[art].get("clones"),
+                hubs=GLB[art].get("hubs"), spokes=GLB[art].get("spokes"), mag=GLB[art].get("mag"), slotted_plates=GLB[art].get("slotted_plates"), split_plates=GLB[art].get("split_plates"),
+                antitips=GLB[art].get("antitips"), clones=GLB[art].get("clones"),
                     tubes=GLB[art].get("tubes"), paint=GLB[art].get("paint"))
 V = spec["verts"]
 hgt = max(v[1] for v in V) - min(v[1] for v in V)
