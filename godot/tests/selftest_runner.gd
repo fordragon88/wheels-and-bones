@@ -27,6 +27,7 @@ func err(msg: String) -> void:
 
 
 func _run() -> void:
+	UI.guard_ms = 0                           # «ДА» нажимаем сразу; сама защита — review_1222_check.gd (_guard)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	for n: String in AUTOLOADS:
@@ -219,6 +220,7 @@ func _run() -> void:
 	fx_line += "; " + await _review_port()
 	fx_line += "; " + await _review_1206()
 	fx_line += "; " + await _review_1212()
+	fx_line += "; " + await _review_1222()
 	# 30.11 (внешняя проверка R18.1): перевод проверяется и на телефонных/сенсорных проверках выше (раньше Loc.audit
 	# выключался до них — строки только телефонного режима мимо словаря EN)
 	Loc.audit = false
@@ -298,6 +300,16 @@ func _review_1206() -> String:
 ## сохранения (X1, X2, X6, X8, J3, J6, I.2) — tests/review_1212_check.gd.
 func _review_1212() -> String:
 	var rc: Node = (load("res://tests/review_1212_check.gd") as GDScript).new()
+	add_child(rc)
+	var line: String = await rc.run(self)
+	rc.queue_free()
+	return line
+
+
+## Аудит 22.12: возврат прогресса — вопрос и обмен, копия при загрузке кода, отказ записи, «отправлено» — только нынешний итог
+## (S1, S2, S4, S5) — tests/review_1222_check.gd.
+func _review_1222() -> String:
+	var rc: Node = (load("res://tests/review_1222_check.gd") as GDScript).new()
 	add_child(rc)
 	var line: String = await rc.run(self)
 	rc.queue_free()
@@ -2320,9 +2332,15 @@ func _flow_share_progress() -> void:
 		err("коды: нет «Вернуть прежний прогресс»")
 		return
 	await _press(sd.get_node("Share_restore"), false)
+	await _frames(1)
+	if Share.dlg == null or Share.dlg.mode() != "confirm" or SaveGame.done.is_empty():
+		err("коды: «Вернуть прежний прогресс» не спросил подтверждение")       # 22.12 (S1): сначала вопрос
+		return
+	await _press(Share.dlg.get_node("Btn_yes"), true)
 	await _frames(2)
-	if SaveGame.done.size() != 0 or SaveGame.has_backup():
-		err("коды: «Вернуть прежний прогресс» не вернул (или копия осталась)")
+	# 22.12 (S1): возврат — обмен: в копии теперь прогресс, который был до нажатия (раньше копия удалялась)
+	if SaveGame.done.size() != 0 or not SaveGame.has_backup() or (SaveGame._bak_mem["done"] as Array).is_empty():
+		err("коды: «Вернуть прежний прогресс» не вернул (или нынешний прогресс не ушёл в копию)")
 	# битый код — «не распознан», прогресс не тронут; код результата — окно чужого результата
 	Share.clip_mem = code.left(code.length() - 1) + ("0" if code[-1] != "0" else "1")
 	sd = await _open_game_tab()
@@ -2847,6 +2865,8 @@ func _only(what: String) -> void:
 			line = await _review_1206()
 		"review-1212":                       # аудит 12.12: A1–A4, W4, S1 и внешняя проверка (tests/review_1212_check.gd)
 			line = await _review_1212()
+		"review-1222":                       # аудит 22.12: S1, S2, S4, S5 (tests/review_1222_check.gd)
+			line = await _review_1222()
 		"instr-sizes":                       # обзор 26.11, E22: инструкция ремонта — было/стало по всем шагам
 			var rw: Node = (load("res://tests/review_web_check.gd") as GDScript).new()
 			add_child(rw)

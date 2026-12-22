@@ -34,6 +34,7 @@ const ASSIGN_KEYS: Array[String] = ["id", "jobs", "seat", "from", "title", "done
 var persist: bool = true
 var _extra: Dictionary = {}            # прочие ключи — обратно как были
 var _bak_mem: Variant = null           # тесты: копия прогресса в памяти
+var _sig_mem: String = ""              # тесты: отпечаток загруженного из кода прогресса (_load_sig)
 
 
 var migrated: bool = false            # браузер: прогресс взят из pygame-версии (localStorage) в этом запуске
@@ -383,7 +384,7 @@ static func _merge_core(stored: Dictionary, mine: Dictionary, base: Dictionary, 
 				if sv is Dictionary and mv is Dictionary:
 					for kk: Variant in sv:
 						mv[kk] = sv[kk]           # первая попытка — какая уже записана
-			a["sent"] = Settings.py_bool(sa.get("sent")) or Settings.py_bool(a.get("sent"))
+			a["sent"] = _sent_for(a.get("done"), sa, ma)
 			out["assign"] = a
 		else:
 			out["assign"] = (ma as Dictionary).duplicate(true)
@@ -404,7 +405,7 @@ static func _merge_core(stored: Dictionary, mine: Dictionary, base: Dictionary, 
 							sv[kk] = mv[kk]           # пункт, сделанный в этой вкладке после её прошлой записи
 			if Settings.py_bool(ma.get("active")) != Settings.py_bool((ba as Dictionary).get("active")):
 				a["active"] = ma.get("active")        # вошла в задание / вышла из него после прошлой записи
-			a["sent"] = Settings.py_bool(sa.get("sent")) or Settings.py_bool(ma.get("sent"))
+			a["sent"] = _sent_for(a.get("done"), sa, ma)
 			out["assign"] = a
 	out["gen"] = s_gen
 	return out
@@ -451,10 +452,28 @@ static func _old_find(old: Array, id: Variant) -> int:
 	return -1
 
 
-## Результаты src (тот же id) — к dst: только пункты, которых в dst нет (первая попытка не переписывается); «sent» — или.
+## «sent» объединённого задания (22.12, S2): отправлен итог, если его отправила та запись (x или y), в которой есть все
+## объединённые пункты done. Просто «или» возвращало бы снятый assign_record признак: в хранимом ещё «1/3 отправлено».
+## Хранимое бывает испорченным: done — не словарь и не массив — сверить не с чем, признака нет. Пустой done — годный:
+## итог «0 из 3» тоже можно отправить.
+static func _sent_for(dn: Variant, x: Dictionary, y: Dictionary) -> bool:
+	if not (dn is Dictionary or dn is Array):
+		return false
+	var keys: Array = (dn as Dictionary).keys() if dn is Dictionary else dn
+	for e: Dictionary in [x, y]:
+		var ed: Variant = e.get("done")
+		if Settings.py_bool(e.get("sent")) and (ed is Dictionary or ed is Array) \
+				and keys.all(func(k: Variant) -> bool: return ed.has(k)):
+			return true
+	return false
+
+
+## Результаты src (тот же id) — к dst: только пункты, которых в dst нет (первая попытка не переписывается); «sent» —
+## если отправленный итог содержит все пункты (_sent_for).
 static func _add_results(dst: Dictionary, src: Dictionary) -> void:
 	var sd: Variant = src.get("done")
 	var dd: Variant = dst.get("done")
+	var was := {"done": dd.duplicate() if dd is Dictionary or dd is Array else null, "sent": dst.get("sent")}
 	if not dd is Dictionary:
 		dd = {}
 		dst["done"] = dd
@@ -469,7 +488,7 @@ static func _add_results(dst: Dictionary, src: Dictionary) -> void:
 				dst[f] = {}
 			if sv is Dictionary and (sv as Dictionary).has(k):
 				dst[f][k] = sv[k]
-	dst["sent"] = Settings.py_bool(dst.get("sent")) or Settings.py_bool(src.get("sent"))
+	dst["sent"] = _sent_for(dd, was, src)
 
 
 const FLAGS: Array[String] = ["exam_passed", "seat_quiz_ok", "tutorial_skipped", "ending_seen"]
@@ -596,6 +615,7 @@ func available_jobs() -> Array:
 func reset() -> void:
 	apply_dict({})
 	_bak_mem = null
+	_sig_mem = ""
 	Nav.hub_page = 0
 	Nav.garage_page = 0
 
@@ -694,7 +714,8 @@ func assign_complete() -> bool:
 	return true
 
 
-## Пункт задания выполнен: в итог идёт первая попытка (переигрывание её не меняет).
+## Пункт задания выполнен: в итог идёт первая попытка (переигрывание её не меняет). Новый пункт — итог изменился:
+## «отправлен» снимается, полный итог можно отправить (22.12, S2).
 func assign_record(key: String, errors: int, secs: int) -> void:
 	if not assign_on() or not key in Share.assign_items(assign):
 		return
@@ -702,6 +723,7 @@ func assign_record(key: String, errors: int, secs: int) -> void:
 		assign["done"][key] = 1
 		assign["errors"][key] = maxi(0, errors)
 		assign["secs"][key] = maxi(0, secs)
+		assign["sent"] = false
 	save()
 
 
@@ -742,12 +764,111 @@ const BACKUP_FAIL_MSG := "Прогресс не загружен: не удал�
 var fail_backup_test: bool = false        # тесты: копия «не записалась» (backup_progress → false, ничего не пишет)
 
 
-## Заменить прогресс проверенными полями кода (Share.progress_unpack); старый — в копию. Копия не записалась — false,
-## и ничего не меняется (ни в памяти, ни в хранилище, задание по ссылке тоже): обещание «прежний можно вернуть» было
-## бы ложным (X1, 12.12).
+## Прогресс из кода не записался (22.12, S5): в памяти и в копии всё как до загрузки. Формулировка утверждена
+## владельцем 22.12.
+const LOAD_SAVE_FAIL_MSG := "Прогресс не загружен: не удалось сохранить — ничего не изменилось."
+enum { LOAD_OK, LOAD_BACKUP_FAIL, LOAD_SAVE_FAIL }
+var load_fail: int = LOAD_OK              # почему последний apply_progress вернул false
+
+
+## Копия как она лежит (null — нет): в тестах — словарь _bak_mem, иначе — текст save.bak.json.
+func _bak_raw() -> Variant:
+	if not persist:
+		return _bak_mem
+	return Settings.store_read("save.bak.json") if Settings.store_has("save.bak.json") else null
+
+
+## Копия словарём; нет её или повреждена — null.
+func _bak_dict() -> Variant:
+	if not persist:
+		return _bak_mem
+	return Settings.parse_json(Settings.store_read("save.bak.json"))
+
+
+## Вернуть копию как была до отказавшей записи (raw — из _bak_raw). Может отказать и эта запись (редкий двойной отказ):
+## тогда в копии остаётся то, что туда успели положить, — текущий прогресс игрока.
+func _bak_put(raw: Variant) -> void:
+	if not persist:
+		_bak_mem = raw
+	elif _bak_raw() == raw:
+		return
+	elif raw == null:
+		Settings.store_remove("save.bak.json")
+	else:
+		Settings.store_write("save.bak.json", raw)
+
+
+## Отпечаток прогресса (22.12, S4) — по тем шести полям, что есть в коде: «ending_seen» и прочее загрузка кода не
+## меняет, и своей работы в них нет. p — to_dict() или Share.progress_unpack().
+static func _progress_sig(p: Dictionary) -> String:
+	var dn: Array = (p["done"] as Array).duplicate()
+	dn.sort()
+	var st: Array = (p["seat_done"] as Array).duplicate()
+	st.sort()
+	var g: Array = (p["garage"] as Array).map(func(e: Array) -> Array: return [str(e[0]), int(e[1])])
+	g.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	return JSON.stringify([dn, g, p["exam_passed"], st, p["seat_quiz_ok"], p["tutorial_skipped"]]).sha1_text()
+
+
+## Отпечаток прогресса, загруженного из кода последним ("" — не загружали). Лежит отдельно от сохранения и копии: их
+## формат не меняется. Не записался — не беда: следующая загрузка просто перепишет копию.
+func _load_sig() -> String:
+	return _sig_mem if not persist else Settings.store_read("save.bak.sig")
+
+
+func _set_load_sig(sig: String) -> void:
+	if not persist:
+		_sig_mem = sig
+	else:
+		Settings.store_write("save.bak.sig", sig)
+
+
+## Прогресса нет (новая игра, после сброса). Пропущенное обучение и виденная вечеринка — не работа игрока.
+func _nothing_done() -> bool:
+	return done.is_empty() and garage.is_empty() and seat_done.is_empty() and not exam_passed and not seat_quiz_ok
+
+
+## Память перед заменой прогресса — для отката, если запись не удалась (_mem_back).
+func _mem_state() -> Dictionary:
+	return {"d": to_dict(), "gen": gen, "base": _base.duplicate(true), "fresh": _fresh.duplicate(true),
+		"replace": _replace, "page": Nav.hub_page, "assign": assign, "active": assign.get("active", false),
+		"assign_old": assign_old}
+
+
+func _mem_back(st: Dictionary) -> void:
+	apply_dict(st["d"], false)
+	assign = st["assign"]
+	if not assign.is_empty():
+		assign["active"] = st["active"]
+	assign_old = st["assign_old"]
+	gen = st["gen"]
+	_base = st["base"]
+	_fresh = st["fresh"]
+	_replace = st["replace"]
+	Nav.hub_page = st["page"]
+	# Компьютер: переименование .tmp сорвалось уже после удаления save.json — в .tmp лежит отвергнутый прогресс, и
+	# следующий запуск взял бы его (_recover_missing). Пишем свой.
+	if persist and not Settings.store_has("save.json"):
+		save()
+
+
+## Заменить прогресс проверенными полями кода (Share.progress_unpack); старый — в копию. false — ничего не изменилось
+## (ни в памяти, ни в хранилище, задание по ссылке тоже), причина — load_fail: LOAD_BACKUP_FAIL — копия не записалась
+## (обещание «прежний можно вернуть» было бы ложным, X1, 12.12); LOAD_SAVE_FAIL — не записался прогресс (S5, 22.12).
+## Годная копия не перезаписывается, когда у заменяемого прогресса нет ничего своего (S4, 22.12): он пуст (сброшен),
+## загружается то же самое или сейчас ровно то, что было загружено из кода раньше (отпечаток _load_sig), — в копии
+## прогресс игрока до той загрузки. Копии нет — пишется всегда: «Прежний можно вернуть» обещает кнопку.
 func apply_progress(p: Dictionary) -> bool:
-	if not backup_progress():
+	load_fail = LOAD_OK
+	var now := _progress_sig(to_dict())
+	var sig := _progress_sig(p)
+	var keep_bak := _bak_dict() is Dictionary and (_nothing_done() or now == sig or now == _load_sig())
+	var bak: Variant = _bak_raw()
+	if not keep_bak and not backup_progress():
+		_bak_put(bak)
+		load_fail = LOAD_BACKUP_FAIL
 		return false
+	var st := _mem_state()
 	done.clear()
 	for j: String in p["done"]:
 		done[j] = true
@@ -762,44 +883,41 @@ func apply_progress(p: Dictionary) -> bool:
 		assign["active"] = false                # загрузили свой прогресс — обычная игра
 	Nav.hub_page = 0                         # как _progress_reset_scene в game.py
 	_replace = true
-	save()
+	if not save():
+		_mem_back(st)
+		if not keep_bak:
+			_bak_put(bak)
+		load_fail = LOAD_SAVE_FAIL
+		return false
+	if now != sig:                           # то же самое — своё, заработанное, загруженным не считаем
+		_set_load_sig(sig)
 	return true
 
 
-## «Вернуть прежний прогресс»: копия → текущий прогресс (задание не трогаем); копия удаляется только после удавшейся
-## записи. RESTORE_BAD — копии нет или она повреждена (E31.2 в game.py): прогресс прежний, копия НЕ стирается.
-## RESTORE_SAVE_FAIL — записать не удалось (место кончилось, нет доступа): в памяти всё как до нажатия, копия цела
-## (внешняя проверка 06.12, C2: раньше копия удалялась до записи, а игрок слышал «Прежний прогресс возвращён»).
+## «Вернуть прежний прогресс» — обмен (22.12, S1): копия → текущий прогресс, текущий → копия (задание не трогаем);
+## повторное нажатие возвращает всё обратно. Раньше копия удалялась, а нынешний прогресс пропадал.
+## RESTORE_BAD — копии нет или она повреждена (E31.2 в game.py): прогресс прежний, копия НЕ стирается.
+## RESTORE_SAVE_FAIL — записать не удалось (копию или прогресс: место кончилось, нет доступа): в памяти всё как до
+## нажатия, копия прежняя (внешняя проверка 06.12, C2).
 enum { RESTORE_OK, RESTORE_BAD, RESTORE_SAVE_FAIL }
 var fail_save_test: bool = false          # тесты: запись «не удалась» (save() → false, ничего не пишет)
 
 
 func restore_backup() -> int:
-	if not has_backup():
-		return RESTORE_BAD
-	var d: Variant = _bak_mem if not persist else Settings.parse_json(Settings.store_read("save.bak.json"))
+	var d: Variant = _bak_dict()
 	if not d is Dictionary:
 		return RESTORE_BAD
-	var before := to_dict()
-	var keep := gen
-	var keep_base := _base.duplicate(true)
-	var keep_fresh := _fresh.duplicate(true)
-	var keep_replace := _replace
-	var keep_page: int = Nav.hub_page
+	var bak: Variant = _bak_raw()
+	if not backup_progress():
+		_bak_put(bak)
+		return RESTORE_SAVE_FAIL
+	var st := _mem_state()
 	apply_dict(d, false)
-	gen = keep
+	gen = st["gen"]
 	Nav.hub_page = 0                         # как _progress_reset_scene в game.py
 	_replace = true
 	if not save():
-		apply_dict(before, false)            # задание не трогали — остальное как было до нажатия
-		gen = keep
-		_base = keep_base
-		_fresh = keep_fresh
-		_replace = keep_replace
-		Nav.hub_page = keep_page
+		_mem_back(st)
+		_bak_put(bak)
 		return RESTORE_SAVE_FAIL
-	if not persist:
-		_bak_mem = null
-	else:
-		Settings.store_remove("save.bak.json")
 	return RESTORE_OK

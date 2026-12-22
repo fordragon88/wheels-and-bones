@@ -671,6 +671,43 @@ func ask_load(p: Dictionary, link: String = "") -> void:
 	open({"mode": "confirm", "q": q, "sub": sub, "yes": ["load", p], "link": link})
 
 
+## Вопрос перед «Вернуть прежний прогресс» (22.12, S1; тексты утверждены владельцем 22.12): что в копии и что сейчас.
+## false — копии нет или она повреждена: вопроса нет, сообщает вызвавший. Прогресс до «ДА» не меняется.
+func ask_restore() -> bool:
+	var b: Variant = SaveGame._bak_dict()
+	if not b is Dictionary:
+		return false
+	var sub := "В копии: починено %d из %d, примерки %d/%d. Сейчас: %d из %d, примерки %d/%d. Текущий сохранится — его можно вернуть той же кнопкой." \
+		% (_progress_counts(b) + _progress_counts(SaveGame.to_dict()))
+	open({"mode": "confirm", "q": "Вернуть прежний прогресс? Текущий прогресс будет заменён.", "sub": sub, "yes": ["restore", {}]})
+	return true
+
+
+## [починено, всего, примерок, всего] в сохранении d (как в ask_load); неизвестные номера — мимо, как в apply_dict.
+func _progress_counts(d: Dictionary) -> Array:
+	var dn := SaveGame._lst(d, "done")
+	var st := SaveGame._lst(d, "seat_done")
+	var seats := seat_ids()
+	return [Content.jobs.filter(func(j: Dictionary) -> bool: return j["id"] in dn).size(), Content.jobs.size(),
+		seats.filter(func(c: String) -> bool: return c in st).size(), seats.size()]
+
+
+## «ДА» в вопросе ask_restore: обмен с копией; отказ — своё сообщение, настройки остаются открытыми.
+func _restore_progress() -> void:
+	var r := SaveGame.restore_backup()
+	if r == SaveGame.RESTORE_SAVE_FAIL:        # C2 (06.12): запись не удалась — прогресс как был, копия цела
+		Audio.sfx("ghost")
+		Nav.flash(SettingsDialog.RESTORE_SAVE_FAIL_MSG, UI.BAD, 6.0)
+		return
+	if r != SaveGame.RESTORE_OK:               # E31.2 (game.py): копия повреждена — честное сообщение
+		Audio.sfx("ghost")
+		Nav.flash(SettingsDialog.BAK_BAD_MSG, UI.BAD, 5.0)
+		return
+	Audio.sfx("whoosh")
+	_progress_reset_scene()
+	Nav.flash("Прежний прогресс возвращён.", UI.GOOD, 4.0)
+
+
 func ask_assignment(a: Dictionary) -> void:
 	var n := assign_items(a).size()
 	var q := ("Начать задание от %s?" % a["from"]) if a.get("from", "") != "" else "Начать задание?"
@@ -832,6 +869,8 @@ func send_tick(dt: float) -> void:
 
 ## Исход отправки итога задания id: сообщение, sent (+ сохранение), пересборка открытого окна итога. Ученик уже в
 ## другом задании — текущее не трогаем и молчим; успех помечаем у того же задания среди прежних (assign_old).
+## sent — только если дошёл нынешний итог (22.12, S2): пока запрос шёл, ученик мог закончить ещё пункт — тогда кнопка
+## остаётся доступной. Сравниваются пункты (jobs), а не весь запрос: смена языка итог не меняет.
 func _send_outcome(id: String, ok: bool) -> void:
 	var a := SaveGame.assign
 	if a.is_empty() or a.get("id", "") != id:
@@ -843,7 +882,7 @@ func _send_outcome(id: String, ok: bool) -> void:
 		_send_dlg_refresh()
 		return
 	if ok:
-		if not a.get("sent", false):
+		if not a.get("sent", false) and (_send_body.get(id, {}) as Dictionary).get("jobs") == result_payload()["jobs"]:
 			a["sent"] = true
 			SaveGame.save()
 		Audio.sfx("ok")
@@ -900,15 +939,19 @@ func dlg_action(d: ShareDialog, key: String) -> void:
 			var val: Dictionary = ui["yes"][1]
 			_close_dlg()
 			if what == "load":
-				# копия прежнего не записалась — прогресс не заменён, ссылка не отмечена «отвечено» (можно повторить)
+				# копия прежнего или сам прогресс не записались — ничего не заменено, ссылка не отмечена «отвечено»
+				# (можно повторить)
 				if not SaveGame.apply_progress(val):
 					Audio.sfx("bad")
-					Nav.flash(SaveGame.BACKUP_FAIL_MSG, UI.BAD, 6.0)
+					Nav.flash(SaveGame.LOAD_SAVE_FAIL_MSG if SaveGame.load_fail == SaveGame.LOAD_SAVE_FAIL
+						else SaveGame.BACKUP_FAIL_MSG, UI.BAD, 6.0)
 					return
 				_seen_link(ui)
 				_progress_reset_scene()
 				Audio.sfx("fanfare")
 				Nav.flash("Прогресс загружен. Прежний можно вернуть: Настройки → Игра.", UI.GOOD, 5.0)
+			elif what == "restore":
+				_restore_progress()
 			else:
 				_seen_link(ui)
 				if Nav.settings != null:

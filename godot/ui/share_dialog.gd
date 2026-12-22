@@ -14,6 +14,7 @@ extends Control
 signal closed
 
 var ui: Dictionary = {}
+var _open_t: int = Time.get_ticks_msec()     # окно открыто — «ДА» принимается не сразу (UI.guarded)
 var _field: ShareField
 var _picks: Array = []
 
@@ -223,6 +224,8 @@ func _update_picks() -> void:
 
 ## Кнопка окна (_share_action) — передаёт Share.
 func action(key: String) -> void:
+	if key == "yes" and UI.guarded(_open_t):     # второе из двойного нажатия, открывшего вопрос (22.12)
+		return
 	if key.begins_with("pick:"):
 		var k := key.trim_prefix("pick:")
 		var sel: Array = ui["sel"]

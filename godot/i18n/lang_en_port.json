@@ -44,5 +44,8 @@
   "прогресс на этой странице не сохранится": "progress won't be saved on this page",
   "Браузер не даёт этой странице хранить данные: прогресс не сохранится. Чтобы не потерять его, скопируй код — настройки → Игра.": "Your browser does not let this page store data, so progress won't be saved. To keep it, copy your code: Settings → Game.",
   "Браузер не даёт этой странице хранить данные. Пройди задание за один раз, не закрывая страницу, — иначе оно начнётся заново.": "Your browser does not let this page store data. Finish the assignment in one sitting without closing the page, or it will start over.",
-  "Прогресс не загружен: не удалось сохранить копию прежнего — ничего не изменилось.": "Progress was not loaded: the backup of your previous progress could not be saved — nothing has changed."
+  "Прогресс не загружен: не удалось сохранить копию прежнего — ничего не изменилось.": "Progress was not loaded: the backup of your previous progress could not be saved — nothing has changed.",
+  "Вернуть прежний прогресс? Текущий прогресс будет заменён.": "Restore your previous progress? Your current progress will be replaced.",
+  "В копии: починено {0} из {1}, примерки {2}/{3}. Сейчас: {4} из {5}, примерки {6}/{7}. Текущий сохранится — его можно вернуть той же кнопкой.": "In the backup: {0} of {1} repaired, fittings {2}/{3}. Now: {4} of {5}, fittings {6}/{7}. Your current progress is kept — the same button brings it back.",
+  "Прогресс не загружен: не удалось сохранить — ничего не изменилось.": "Progress was not loaded: it could not be saved — nothing has changed."
 }

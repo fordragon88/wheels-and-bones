@@ -17,7 +17,8 @@ const ALL := ["title", "title_en", "hub", "job_flat_diagnose", "job_flat_inspect
 	"seat_quiz_mid", "seat_quiz_wrong", "seat_quiz_right", "seat_quiz_myth", "seat_quiz_pass", "seat_fit_dryad",
 	"seat_fit_dryad_good", "seat_fit_owl", "seat_fit_owl_good", "seat_fit_orc", "seat_fit_orc_good", "seat_lesson_front",
 	"seat_lesson_front_norm", "seat_quiz_wedge", "seat_quiz_wedge_after", "seat_quiz_pads", "seat_quiz_pads_after",
-	"share_paste", "share_confirm", "share_builder", "hub_assign", "share_summary", "share_result", "share_resume",
+	"share_paste", "share_confirm", "share_restore", "share_builder", "hub_assign", "share_summary", "share_result",
+	"share_resume",
 	"scan_hub", "scan_job", "scan_settings", "scan_seat", "scan_share", "tech_ride_t_q6brake_mid",
 	"tech_ride_t_q6brake_after", "tech_ride_toe_mid", "tech_ride_toe_after"]
 
@@ -393,6 +394,11 @@ func _share_shot(name: String) -> void:
 			Share.open({"mode": "paste", "text": Share.encode("P", Share.progress_pack())})
 		"share_confirm":
 			Share.dlg_action(Share.dlg, "apply")
+		"share_restore":                      # вопрос перед «Вернуть прежний прогресс» (22.12); копия — только на миг
+			var bak: Variant = SaveGame._bak_raw()
+			SaveGame.backup_progress()
+			Share.ask_restore()
+			SaveGame._bak_put(bak)
 		"share_builder":
 			Share.open({"mode": "builder", "sel": ["spokes", "caster", "seat_elf"], "name": "Анна"})
 		"hub_assign":

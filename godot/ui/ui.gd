@@ -28,6 +28,18 @@ const PALETTE := {"BG": BG, "PANEL": PANEL, "PANEL2": PANEL2, "WOOD": WOOD, "GHO
 
 const FONT_DIR := "res://content/fonts/"
 
+## Двойное нажатие не проходит сквозь вопрос о замене прогресса (22.12): «ДА» появляется там же, где была нажатая
+## кнопка (или в фокусе), и второе нажатие стирало прогресс. Первые guard_ms мс после появления вопроса «ДА» молчит;
+## «НЕТ» и Esc работают сразу. Самопроверка ставит guard_ms = 0; в браузере (и с ?test=1) — настоящее.
+const GUARD_MS := 700
+static var guard_ms: int = GUARD_MS
+
+
+## Вопрос появился в момент t0 (Time.get_ticks_msec) — «ДА» ещё не принимается.
+static func guarded(t0: int) -> bool:
+	return Time.get_ticks_msec() - t0 < guard_ms
+
+
 static var kb_active := false              # последним был ввод с клавиатуры/геймпада — видна рамка фокуса
 static var _fonts: Dictionary = {}
 static var _glow_tex: Texture2D

@@ -253,16 +253,21 @@ func _c2_restore() -> String:
 		Nav.toast.text = ""
 		SaveGame.fail_save_test = true
 		await R._press(sd.get_node("Share_restore"), false)
+		await R._frames(1)
+		await R._press(Share.dlg.get_node("Btn_yes"), false)    # 22.12: сначала вопрос
 		SaveGame.fail_save_test = false
 		await R._frames(1)
 		if Nav.toast.text != SD.RESTORE_SAVE_FAIL_MSG or Nav.settings == null or not SaveGame.done.is_empty() \
 				or not SaveGame.has_backup():
 			_fail("C2: кнопка при отказе записи — сообщение «%s», окно %s, прогресс %s, копия %s"
 				% [Nav.toast.text, Nav.settings != null, SaveGame.done.keys(), SaveGame.has_backup()])
-		# запись удалась — прогресс из копии, копии нет, «возвращён»
+		# запись удалась — прогресс из копии, в копии — прежний нынешний (пустой; обмен, 22.12, S1), «возвращён»
 		await R._press(sd.get_node("Share_restore"), false)
 		await R._frames(1)
-		if Nav.toast.text != "Прежний прогресс возвращён." or not SaveGame.done.has("flat") or SaveGame.has_backup():
+		await R._press(Share.dlg.get_node("Btn_yes"), false)    # 22.12: сначала вопрос
+		await R._frames(1)
+		if Nav.toast.text != "Прежний прогресс возвращён." or not SaveGame.done.has("flat") or not SaveGame.has_backup() \
+				or not (SaveGame._bak_mem["done"] as Array).is_empty():
 			_fail("C2: запись удалась — сообщение «%s», прогресс %s, копия %s" % [Nav.toast.text, SaveGame.done.keys(),
 				SaveGame.has_backup()])
 	else:

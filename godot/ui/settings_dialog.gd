@@ -32,6 +32,7 @@ const VOL_NAMES := {"master": "Общая громкость", "music": "Муз�
 static var tab: String = "sound"
 
 var reset_ask: bool = false
+var _ask_t: int = 0                         # когда появился вопрос о сбросе — «ДА» принимается не сразу (UI.guarded)
 var _first: Control
 var _help: Control
 var _zones: Array = []                      # [ключ подсказки, строка настройки, элемент]
@@ -208,7 +209,7 @@ func _build() -> void:
 				var w := (P.size.x - 80) / 2
 				var ry := P.position.y + (452 if ph else 352)
 				var rh := 56 if ph else 42
-				_btn("ResetYes", Rect2(P.position.x + 32, ry, w, rh), "ДА, СБРОСИТЬ", UI.BAD, reset_progress)
+				_btn("ResetYes", Rect2(P.position.x + 32, ry, w, rh), "ДА, СБРОСИТЬ", UI.BAD, _reset_yes)
 				_btn("ResetNo", Rect2(P.end.x - 32 - w, ry, w, rh), "НЕТ", UI.GOOD, func() -> void:
 					reset_ask = false
 					Audio.sfx("tick")
@@ -219,6 +220,7 @@ func _build() -> void:
 					"СБРОСИТЬ ПРОГРЕСС", UI.BAD,
 					func() -> void:
 						reset_ask = true
+						_ask_t = Time.get_ticks_msec()
 						Audio.sfx("bad")
 						Speech.say(Loc.t("Сбросить весь прогресс? Это нельзя отменить. Да или нет."), true)
 						_rebuild(), false, "reset")
@@ -260,20 +262,9 @@ func _share_action(k: String) -> void:
 		"share_link":
 			Share.copy_progress_link()
 		"share_restore":
-			var r := SaveGame.restore_backup()
-			if r == SaveGame.RESTORE_SAVE_FAIL:    # C2 (06.12): запись не удалась — прогресс как был, копия цела
-				Audio.sfx("ghost")
-				Nav.flash(RESTORE_SAVE_FAIL_MSG, UI.BAD, 6.0)
-				return
-			if r != SaveGame.RESTORE_OK:           # E31.2 (game.py): копия повреждена — окно остаётся, честное сообщение
+			if not Share.ask_restore():            # сначала вопрос (22.12, S1); E31.2: копия повреждена — без вопроса
 				Audio.sfx("ghost")
 				Nav.flash(BAK_BAD_MSG, UI.BAD, 5.0)
-				return
-			Audio.sfx("whoosh")
-			close()
-			if Nav.current_name != "title":
-				Nav.go("hub")
-			Nav.flash("Прежний прогресс возвращён.", UI.GOOD, 4.0)
 
 
 func _access_on(k: String) -> bool:
@@ -358,6 +349,12 @@ func _access_toggle(k: String) -> void:
 	Audio.sfx("tick")
 	Speech.say(_access_label(k), true)
 	_rebuild()
+
+
+## «ДА, СБРОСИТЬ» стоит на месте «СБРОСИТЬ ПРОГРЕСС»: второе из двойного нажатия не считается (22.12).
+func _reset_yes() -> void:
+	if not UI.guarded(_ask_t):
+		reset_progress()
 
 
 func reset_progress() -> void:
