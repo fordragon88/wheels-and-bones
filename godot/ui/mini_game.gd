@@ -182,8 +182,9 @@ func close() -> void:
 func _process(_dt: float) -> void:
 	if not _spokes.is_empty():
 		_spoke_names()
-	if _release:
+	if _release and _release.enabled != (value > 0):
 		_release.enabled = value > 0
+		_release.update_a11y()                 # «(недоступно)» — и в имени для чтеца (22.12, аудит, A17)
 	# окно стоит — перерисовка, когда сменилось значение, проверенные спицы или фокус шкалы
 	Screen.redraw_on(self, [value, tested.duplicate(), dull.duplicate(), _track != null and _track.has_focus() and UI.kb_active])
 
@@ -388,15 +389,26 @@ func _draw_spoke(b: GameButton, _r: Rect2) -> void:
 		UI.draw_ring(b, c, rr, UI.AMBER if b.is_hovered() else UI.GREY, 2)
 
 
+## Цвет показания прибора: названо, каким горит индикатор, — таким и рисуем (22.12, аудит, VD1/VP2: «ЖЁЛТЫЙ» и «КРАСНЫЙ»
+## были зелёными, а задание — как раз различить цвет). reading — по-русски, как в данных задания.
+static func reading_color(reading: String) -> Color:
+	if reading.begins_with("ЖЁЛТЫЙ"):
+		return UI.AMBER
+	if reading.begins_with("КРАСНЫЙ"):
+		return UI.BAD
+	return UI.WHITE if reading.contains("мигают белым") else UI.GOOD
+
+
 func _draw_meter() -> void:
 	var disp := Rect2(P.get_center().x - 160, P.position.y + 92, 320, 64)
-	UI.draw_round_rect(self, disp, Color8(16, 24, 18), UI.GOOD, 2, 8)
+	var led := reading_color(cfg["reading"])
+	UI.draw_round_rect(self, disp, Color8(16, 24, 18), led, 2, 8)
 	var reading := Loc.t(cfg["reading"])
 	var rsz := 34
 	while rsz > 14 and UI.text_width(reading, rsz, true) > disp.size.x - 24:
 		rsz -= 1
 	if UI.text_width(reading, rsz, true) <= disp.size.x - 24:
-		UI.draw_text(self, reading, disp.get_center(), rsz, UI.GOOD, true, 1)
+		UI.draw_text(self, reading, disp.get_center(), rsz, led, true, 1)
 	else:                                      # длинное показание — в две строки
 		var lines: PackedStringArray = []
 		for s: int in [16, 15, 14, 13, 12]:
@@ -406,8 +418,10 @@ func _draw_meter() -> void:
 				break
 		var n := mini(2, lines.size())
 		var lh := UI.line_height(rsz, true)
+		var was := UI.cap_whole(self, reading, disp.position)
 		for i in n:
-			UI.draw_text(self, lines[i], disp.get_center() + Vector2(0, (i - (n - 1) / 2.0) * (lh + 1)), rsz, UI.GOOD, true, 1)
+			UI.draw_text(self, lines[i], disp.get_center() + Vector2(0, (i - (n - 1) / 2.0) * (lh + 1)), rsz, led, true, 1)
+		UI.cap_on = was
 	if cfg.get("sub", "") != "":
 		UI.draw_wrapped(self, Loc.t(cfg["sub"]), Vector2(P.get_center().x, disp.end.y + 6), P.size.x - 60, 13, UI.GREY, true,
 			2, -1, 2)

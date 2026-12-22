@@ -58,6 +58,20 @@ static var _sb: Dictionary = {}           # [заливка, рамка, тол�
 # ищем подсказки клавиш на сенсорном экране. Выключено — ничего не запоминается.
 static var seen_on := false
 static var seen: Dictionary = {}
+## 22.12 (аудит, A3): что написано на экране — для «T — прочитать весь экран» (A11y.read_screen): [узел, текст, место, цвет].
+## Пишется, только пока cap_on; текст — целиком: до «…» и до печати по буквам.
+static var cap_on := false
+static var cap: Array = []
+
+
+## Текст, который рисуют по строкам или по частям: вслух — целиком, один раз ("" — не читать вовсе). Возвращает прежнее
+## состояние записи: после рисования вернуть его в cap_on.
+static func cap_whole(ci: CanvasItem, text: String, pos: Vector2) -> bool:
+	var was := cap_on
+	if was and text != "":
+		cap.append([ci, text, pos, Color()])
+	cap_on = false
+	return was
 
 
 # ---------------- шрифты и размеры ----------------
@@ -406,7 +420,10 @@ static func draw_text_w(ci: CanvasItem, text: String, pos: Vector2, width: float
 	if text_width(text, size, bold) <= width:
 		return draw_text(ci, text, pos, size, color, bold)
 	var f: Array = fit_text(text, width, size, bold)
-	return draw_text(ci, f[0], pos + Vector2(0, floorf((size - int(f[1])) / 2.0)), f[1], color, bold)
+	var was := cap_whole(ci, text, pos)       # вслух — вся строка, а не обрезанная «…»
+	var r := draw_text(ci, f[0], pos + Vector2(0, floorf((size - int(f[1])) / 2.0)), f[1], color, bold)
+	cap_on = was
+	return r
 
 
 ## Кегль блока с переносом, при котором строки занимают не больше room по высоте (fit_wrapped_size game.py).
@@ -434,6 +451,8 @@ static func draw_text(ci: CanvasItem, text: String, pos: Vector2, size: float, c
 		tl = pos - Vector2(w, h) / 2.0
 	elif align == 2:
 		tl = pos - Vector2(w, 0)
+	if cap_on:
+		cap.append([ci, text, tl, color])
 	put_string(ci, Vector2(roundf(tl.x), roundf(tl.y) + f.get_ascent(px)), text, px, color, bold)
 	if Prof.on:
 		Prof.add("draw_text", p0)
@@ -449,6 +468,8 @@ static func draw_wrapped(ci: CanvasItem, text: String, pos: Vector2, width: floa
 	var px := fs(size)
 	if seen_on:                               # 05.12 (H10): и весь текст до переноса — web_smoke ищет упоминания клавиш
 		seen[text] = true                     # («клавиша | M» на двух строках по одной не находилось)
+	if cap_on:
+		cap.append([ci, text, pos, color])
 	var lines := wrap_lines(text, width, size, bold)
 	if max_lines > 0 and lines.size() > max_lines:
 		lines = lines.slice(0, max_lines)
@@ -566,6 +587,8 @@ static func lerp_color(a: Color, b: Color, k: float) -> Color:
 static func wave_title(ci: CanvasItem, text_ru: String, center: Vector2, size: int, color: Color, st: float, t: float,
 		max_w: float = 0.0) -> void:
 	var text := Loc.t(text_ru)
+	if cap_on:
+		cap.append([ci, text, center, color])
 	while max_w > 0 and size > 30 and text_width(text, size, true) > max_w:
 		size -= 2
 	var f := font(true)
@@ -592,14 +615,17 @@ static func fit_rect(tex_size: Vector2, box: Rect2) -> Rect2:
 	return Rect2(box.position + (box.size - s) / 2.0, s)
 
 
-## Отдать фокус на следующем кадре, если элемент ещё на экране (между кадрами экран могли сменить).
-static func focus_later(c: Control) -> void:
+## Отдать фокус на следующем кадре, если элемент ещё на экране (между кадрами экран могли сменить). quiet — окно
+## пересобрали, и фокус вернулся на тот же пункт: вслух его ещё раз не называть (22.12, аудит, A5 и A10).
+static func focus_later(c: Control, quiet: bool = false) -> void:
 	if c != null:
-		_focus_now.call_deferred(c)
+		_focus_now.call_deferred(c, quiet)
 
 
-static func _focus_now(c: Variant) -> void:
+static func _focus_now(c: Variant, quiet: bool = false) -> void:
 	if is_instance_valid(c) and c is Control and (c as Control).is_inside_tree() and (c as Control).is_visible_in_tree() 			and (c as Control).focus_mode != Control.FOCUS_NONE:
+		if quiet:
+			A11y.focus_known(c as Control)
 		(c as Control).grab_focus()
 
 

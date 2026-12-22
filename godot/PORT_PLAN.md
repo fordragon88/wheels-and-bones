@@ -479,6 +479,12 @@ game_consts.json); ближняя к низу экрана точка детал
   повторно — решение владельца); «ДА» в вопросах о замене прогресса молчит первые 700 мс (`UI.GUARD_MS`). Подробно —
   AGENTS.md §6в и журнал 22.12; проверки — `tests/review_1222_check.gd` (`--only review-1222`), web_smoke `restore`
   и пятый случай `sendresult`.
+- **Ещё отличия от game.py с 22.12.2026, вечер (озвучка A1–A17, G3; рисунок VD1, VP1):** показание прибора — цветом,
+  который в нём назван (`MiniGame.reading_color`; в game.py всё зелёное); таз на схеме спереди без перекоса ровный
+  (`SeatFigure.pelvis_sides`; в game.py левая сторона опускалась на 8); итог зачёта вслух — строками экрана («Верно N из
+  7. …» вместо «Зачёт: N из 7»); T читает нарисованное (`A11y.read_screen`). Эталон озвучки `speech_ref.json` в этом месте
+  расходится намеренно (`SPEECH_OWN` в `selftest_runner.gd`). Как устроено — AGENTS.md §6б; проверки —
+  `tests/review_1222_a11y_check.gd` (`--only review-1222a`), web_smoke `codekeys`.
 - Размер шрифта — как LFont game.py (20.11): `round(size × text_k)` по-питоновски (половина к чётному), у Atkinson
   `round(px × 1,08)` от уже округлённого; высота строки с «лёгким» шрифтом — как SDL_ttf (`max(DejaVu base, ceil(1,24 ×
   px Atkinson))`). Уроки Кабинета посадки с лёгким шрифтом (21.11): размер пунктов урока — тот, что выбрала game.py
@@ -2043,6 +2049,8 @@ D:\Godot\Godot_v4.7.2-stable_win64.exe --path godot     # открыть игр�
 D:\Godot\Godot_v4.7.2-stable_win64_console.exe --headless --path godot --import
 # самопроверка без окна (код 0 и «GODOT SELFTEST OK …»; «-- --test» — не трогать настройки и сохранение игрока):
 D:\Godot\Godot_v4.7.2-stable_win64_console.exe --headless --path godot -s res://tests/selftest.gd -- --test
+# то же самое частями одновременно (≈6 мин вместо 18; сверка перевода — внутри; своя user:// у каждой части):
+python godot/tools/selftest_parallel.py [--jobs 5] [--only core,speech,review-1222a]
 #   … -- --test --dump-tr out.json  +  python godot/tools/check_tr.py out.json   — сверка перевода с pygame tr()
 #   после самопроверки: python godot/tools/check_share.py   — коды и ссылки Godot читает game.py
 #   запуск со ссылкой-заданием: … --path godot -- --link="?jobs=flat,caster&from=Анна"
@@ -2062,6 +2070,10 @@ python godot/tools/kb_order_ref.py                      # порядок обх�
 python godot/tools/build_web.py [--base-url https://…/godot/] [--serve 8060]   # браузерная сборка → godot/build/web/
 python godot/tools/web_smoke.py [--no-build] [--only boot,play,links,migrate,net404,guild,phone,stale,a11y,fps,plates,feedback,perf,prof,screens]
 #   --browser firefox|webkit — другой движок (снимки tests/web_shots/<движок>/; perf/prof/screens/bg — только Chromium)
+#   несколько наборов сразу — у каждого свой WNB_PORT (embed занимает ещё 8065), сценарии между ними не повторять; замеры
+#   скорости (perf, prof, screens, fps) — только по одному
+#   рядом с ними ничего тяжёлого (самопроверка, мутации): процессор на 100 % — страница не отвечает 15 с, и сценарий
+#   падает «TimeoutError()» без пояснения (22.12: Firefox и WebKit, вторая вкладка). Сначала повторить его отдельно
 #   + сценарии 21.11: zoom (масштаб страницы 50–300 % × dpr 1/1,5/2 × ?res=), assign (ссылка-задание при другом
 #   активном задании, «Назад»/«Вперёд» браузера), pad (геймпад подключили/выдернули), bg (вкладка в фоне посреди насоса
 #   и проезда, WNB_BG_SECS=70), phonetext (телефон 740/780×360 и компьютер 1920×1080: все состояния shots.gd при

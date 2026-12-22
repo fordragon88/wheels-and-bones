@@ -1491,6 +1491,13 @@ func draw_top(r: Rect2, case_: Dictionary, cfg_: Dictionary, pose_: Dictionary, 
 	_text(Loc.t("Вид сверху"), Vector2(r.end.x - 14, r.position.y + 12), 12, UI.GREY, true, 2)
 
 
+## Стороны таза на схеме спереди [левая, правая]: правая выше на 14·obl, без перекоса — вровень. До 22.12 левая при
+## уменьшении перекоса опускалась (36 − 8·(1 − obl), так и в game.py), и в «ПОЗА: НОРМА ✔» таз оставался кривым (аудит,
+## VP1/VD12).
+static func pelvis_sides(cx: float, by: float, k: float, obl: float) -> Array[Vector2]:
+	return [Vector2(cx - 58 * k, by - 36 * k), Vector2(cx + 58 * k, by - (36 + 14 * obl) * k)]
+
+
 ## Схема спереди урока и зачёта (_seat_front): перекос таза, дуга сколиоза, грудная клетка, череп, три точки боковой
 ## поддержки, Мортимер с нитями. obl — перекос 0..1 (меньше 0 — по corrected), wedge 0..1 — подкладка под высокую
 ## сторону без выпрямления таза (неисправимый перекос учитывают).
@@ -1519,8 +1526,9 @@ func draw_front(r: Rect2, corrected: bool, show_pads: bool, obl: float, wedge: f
 		_poly(wpoly, Color8(70, 150, 110))
 		_poly(wpoly, Color8(150, 230, 180), 2)
 	var accom := wedge >= 0.5
-	var pl := Vector2(cx - 58 * k, by - (36 - 8 * (1 - obl)) * k)
-	var pr := Vector2(cx + 58 * k, by - (36 + 14 * obl) * k)
+	var sides := pelvis_sides(cx, by, k, obl)
+	var pl := sides[0]
+	var pr := sides[1]
 	var pel := Vector2((pl.x + pr.x) * 0.5, (pl.y + pr.y) * 0.5 + 8 * k)
 	for pair: Array in [[-1, pl], [1, pr]]:
 		var sd: int = pair[0]

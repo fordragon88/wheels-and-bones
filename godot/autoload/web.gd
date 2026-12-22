@@ -45,6 +45,8 @@ var _clip_t: float = 0.0
 var _clip_seen: int = 0                   # номер последней записи в буфер (window.wnbClip.n), уже учтённой
 var _clip_key: String = ""                # поле страницы с кодом/ссылкой для ручного копирования (буфер недоступен)
 var _clip_dlg: int = 0
+var _clip_wait: float = 0.0               # с: сколько окно ждёт ответа браузера
+const CLIP_WAIT := 3.0
 
 
 func _ready() -> void:
@@ -327,9 +329,10 @@ func diag_info() -> Dictionary:
 		"bus": ", ".join(bus), "ver": str(ProjectSettings.get_setting("application/config/version", ""))}
 
 
-## Окно «Скопировано ✔» открыто: браузер отказал в записи в буфер (рамка без allow="clipboard-write", запрет
-## браузера) и запасной путь страницы тоже (window.wnbClip.state == "fail", web/shell.html) — окно показывает «не
-## удалось» и код/ссылку целиком (ShareDialog: ok = false). Раз в 0,2 с, только пока такое окно открыто.
+## Окно с кодом открыто и ждёт ответа браузера («Копирую…», ok = null): записал в буфер — «Скопировано ✔»; отказал (рамка
+## без allow="clipboard-write", запрет браузера) и запасной путь страницы тоже (window.wnbClip.state == "fail",
+## web/shell.html) — «не удалось» и код/ссылка целиком. Раз в 0,2 с, только пока такое окно открыто. Ответа нет CLIP_WAIT с
+## (у страницы вовсе нет буфера) — считаем отказом. До 22.12 окно сразу писало «Скопировано ✔», и чтец это говорил (A2).
 func _clip_check(dt: float) -> void:
 	var dv: Variant = Share.dlg
 	var d: ShareDialog = dv as ShareDialog if is_instance_valid(dv) else null
@@ -337,28 +340,33 @@ func _clip_check(dt: float) -> void:
 	if _clip_key != "" and not (showing and d.ui.get("ok") == false and d.get_instance_id() == _clip_dlg):
 		JavaScriptBridge.eval("wnbField.hideKey(%s)" % JSON.stringify(_clip_key), true)   # окно закрыто — поле убрать
 		_clip_key = ""
-	if not showing or d.ui.get("ok") != true:
+	if not showing or d.ui.get("ok") != null:
+		_clip_wait = 0.0
 		return
 	_clip_t += dt
+	_clip_wait += dt
 	if _clip_t < 0.2:
 		return
 	_clip_t = 0.0
 	var s := str(JavaScriptBridge.eval("window.wnbClip ? wnbClip.n + ' ' + wnbClip.state : ''", true))
 	var p := s.split(" ")
-	if p.size() == 2 and int(p[0]) > _clip_seen and p[1] != "pending":
+	var known := p.size() == 2 and int(p[0]) > _clip_seen and p[1] != "pending"
+	if known:
 		_clip_seen = int(p[0])
-		if p[1] == "fail":
-			d.ui["ok"] = false
-			d.queue_redraw()
-			# «выдели строку выше и нажми Ctrl+C»: строка — настоящее поле страницы (только чтение, выделено)
-			if str(d.ui.get("kind", "")) != "text":
-				var xf := d.get_viewport().get_final_transform() * d.get_global_transform_with_canvas()
-				var r := xf * d.field_rect()
-				_clip_key = "clipfail_%d" % d.get_instance_id()
-				_clip_dlg = d.get_instance_id()
-				JavaScriptBridge.eval("wnbField.showCopy(%s, %f, %f, %f, %f, %s, %f)" % [JSON.stringify(_clip_key),
-					r.position.x, r.position.y, r.size.x, r.size.y, JSON.stringify(str(d.ui.get("text", ""))),
-					float(UI.fs(15)) * xf.get_scale().y], true)
+	elif _clip_wait < CLIP_WAIT:
+		return
+	_clip_wait = 0.0
+	var ok := known and p[1] != "fail"
+	Share.clip_done(d, ok, false)            # вслух — следом за названием окна, не обрывая его
+	# «выдели строку выше и нажми Ctrl+C»: строка — настоящее поле страницы (только чтение, выделено)
+	if not ok and str(d.ui.get("kind", "")) != "text":
+		var xf := d.get_viewport().get_final_transform() * d.get_global_transform_with_canvas()
+		var r := xf * d.field_rect()
+		_clip_key = "clipfail_%d" % d.get_instance_id()
+		_clip_dlg = d.get_instance_id()
+		JavaScriptBridge.eval("wnbField.showCopy(%s, %f, %f, %f, %f, %s, %f)" % [JSON.stringify(_clip_key),
+			r.position.x, r.position.y, r.size.x, r.size.y, JSON.stringify(str(d.ui.get("text", ""))),
+			float(UI.fs(15)) * xf.get_scale().y], true)
 
 
 # ---------------- состояние для проверки (?test=1) ----------------

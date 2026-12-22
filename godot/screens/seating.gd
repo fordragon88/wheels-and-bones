@@ -250,7 +250,8 @@ func build() -> void:
 
 
 ## Кнопки вкладки (пересобираются при смене вкладки, клиента, вопроса); фокус остаётся на кнопке с тем же именем.
-func refresh() -> void:
+## quiet — вслух её не называть: фокус сейчас уйдёт дальше, на «ДАЛЬШЕ» (22.12: ответ и пояснение звучали дважды).
+func refresh(quiet: bool = false) -> void:
 	var fo := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var keep := String(fo.name) if fo != null and _dyn.is_ancestor_of(fo) else ""
 	for c in _dyn.get_children():
@@ -260,7 +261,7 @@ func refresh() -> void:
 	if keep != "" and _dyn.has_node(keep):
 		var n := _dyn.get_node(keep) as Control
 		if n.focus_mode != Control.FOCUS_NONE:
-			UI.focus_later(n)
+			UI.focus_later(n, quiet)
 	elif fo != null and not is_instance_valid(fo):
 		UI.focus_later(first_focus())
 
@@ -272,6 +273,7 @@ func _build_dyn() -> void:
 		var t_btn := get_node_or_null("Tab_" + tb) as GameButton
 		if t_btn:
 			t_btn.active = tab == tb
+			t_btn.name_picked(Loc.t(t_btn.label))
 			t_btn.queue_redraw()
 	if tab == "lessons":
 		for i in lessons().size():
@@ -281,7 +283,7 @@ func _build_dyn() -> void:
 			b.set_meta("i", i)
 			b.on_draw = _draw_lesson_btn
 			b.redraw_sig = _btn_sig
-			b.accessibility_name = "%d. %s" % [i + 1, Loc.t(lessons()[i]["title"])]
+			b.name_picked("%d. %s" % [i + 1, Loc.t(lessons()[i]["title"])])
 			b.pressed.connect(pick_lesson.bind(i))
 			_dyn.add_child(b)
 		var lpose: Dictionary = _lpose()
@@ -313,7 +315,7 @@ func _build_dyn() -> void:
 			b.set_meta("i", i)
 			b.on_draw = _draw_case_btn
 			b.redraw_sig = _btn_sig
-			b.accessibility_name = ("✔ " if done else "") + Loc.t(cases()[i]["client"])
+			b.name_picked(("✔ " if done else "") + Loc.t(cases()[i]["client"]))
 			b.pressed.connect(pick_case.bind(i))
 			_dyn.add_child(b)
 		var keys := slider_keys()
@@ -360,6 +362,8 @@ func _build_dyn() -> void:
 			b.on_draw = _draw_option
 			b.redraw_sig = _btn_sig
 			b.accessibility_name = Loc.t(q["options"][i][0])
+			if i == picked and str(q["options"][i][2]) != "":     # пояснение под ответом — и в подписи (22.12, аудит, A8)
+				b.accessibility_name += ". " + Loc.t(q["options"][i][2])
 			b.pressed.connect(quiz_pick.bind(i))
 			UI.touch_skip(b, picked >= 0)            # ответ уже выбран — варианты не цели (как в game.py)
 			_dyn.add_child(b)
@@ -407,8 +411,10 @@ func summary() -> String:
 		return "%s: %s. %s %s: %s %s. %s" % [Loc.t("Примерка"), Loc.t(c["client"]), Loc.t(c["story"]),
 			Loc.t("Карта терапевта"), Loc.t(c["therapist"]), SeatLogic.measure_text(c),
 			Loc.t("Двигай ползунки стрелками влево-вправо, потом «Проверить посадку».")]
-	if quiz_done:
-		return "%s: %s." % [Loc.t("Зачёт"), _of(score, quiz.size())]
+	if quiz_done:                                # те же строки, что на экране (22.12, аудит, G3: и после провала
+		var ok := score >= SeatLogic.quiz_pass()  # звучало «Зачёт: 0 из 7», по-английски «Passed: 0 of 7»)
+		return "%s. %s" % [Loc.t("Верно %d из %d" % [score, quiz.size()]),
+			Loc.t("Зачёт по посадке сдан!" if ok else "Для зачёта нужно %d. Перечитай уроки." % SeatLogic.quiz_pass())]
 	var q: Dictionary = quiz[quiz_i]
 	var pic := (" " + Loc.t(q["desc"])) if q.get("desc") else ""
 	return "%s %s: %s%s" % [Loc.t("Вопрос"), _of(quiz_i + 1, quiz.size()), Loc.t(q["q"]), pic]
@@ -539,9 +545,11 @@ func quiz_pick(i: int) -> void:
 	var fx: Array = Content.consts.get("seat_fix", [0.7, 1.2])
 	fix_t0 = t - 99.0 if Settings.calm() else t + (0.0 if ok else float(fx[1]))
 	Audio.sfx("ok" if ok else "bad")
+	if str(q["options"][i][2]) != "":            # почему ответ неверен — на экране под ним, вслух не звучало (22.12, A8)
+		Speech.say(Loc.t(q["options"][i][2]))
 	if q.get("fix"):
 		Speech.say("%s: %s" % [Loc.t("Так правильно" if ok else "Правильно так"), Loc.t(q["fix"])])
-	refresh()
+	refresh(true)
 	UI.focus_later(_dyn.get_node_or_null("Next") as Control)
 
 
@@ -571,6 +579,7 @@ func quiz_again() -> void:
 	quiz_done = false
 	_shuffle_quiz()
 	refresh()
+	UI.focus_later(_dyn.get_node_or_null("Opt_0") as Control)     # «ПРОЙТИ ЕЩЁ РАЗ» исчезла (22.12, аудит, A9)
 
 
 ## Доля перехода к исправленной позе 0..1 (плавно), -1 — ответа ещё нет (_seat_fix_t).
@@ -839,8 +848,10 @@ func _lesson_title_phone(ci: CanvasItem, title: String) -> float:
 		var lh := UI.line_height(sz, true) + 2
 		text_sizes["lesson_title"] = sz              # проверки: кегль названия урока
 		var ty := box.position.y + floorf((box.size.y - (mini(lines.size(), 2) * lh - 2)) / 2.0)
+		var was := UI.cap_whole(ci, title, Vector2(box.position.x, ty))
 		for k in mini(lines.size(), 2):
 			UI.draw_text(ci, lines[k], Vector2(box.position.x, ty + k * lh), sz, UI.AMBER, true)
+		UI.cap_on = was
 		return _list_bottom() + 6
 	var y := _list_bottom() + 8
 	UI.draw_text_w(ci, title, Vector2(780, y), 476, 20, UI.AMBER, true)
@@ -1136,6 +1147,8 @@ func _draw_quiz(ci: CanvasItem) -> void:
 	var qsz := UI.fit_wrapped_size(qt, 476, 20, quiz_rect(0).position.y - 6 - qy, 14)
 	text_sizes["q"] = qsz
 	_wrapped_plate(ci, qt, Vector2(780, qy), 476, qsz, UI.WHITE)
+	var was := UI.cap_whole(ci, Loc.t(q["desc"]) if q.get("desc") else "", Vector2(781, qy))     # T: рисунок — словами, как в сводке
+	UI.cap_on = was
 
 
 ## Зелёная плашка «Так правильно: …» (_draw_seat_fix_caption): внизу рамки, top — справа вверху (вид спереди).

@@ -85,7 +85,8 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void:
 			reason = i
 			Audio.sfx("tick")
-			_update())
+			_update()
+			A11y.say_state(b))                 # «…, выбрано»: фокус остался на месте (22.12, аудит, A4)
 		add_child(b)
 		_reason_btns.append(b)
 	text = TextEdit.new()

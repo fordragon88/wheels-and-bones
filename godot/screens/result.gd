@@ -137,6 +137,7 @@ func _draw_deco() -> void:
 		_deco.draw_set_transform(Vector2(UI.W / 2.0, 70), 0.0, Vector2(gk, gk))
 		UI.draw_text(_deco, Loc.t("ГОТОВО!"), Vector2.ZERO, 44, UI.GOOD, true, 1)
 		_deco.draw_set_transform(Vector2.ZERO)
+	var was := UI.cap_whole(_deco, "%s: %s." % [Loc.t("Звёзд"), A11y._of(stars, 3)], Vector2(UI.W / 2.0, 130))   # T: звёзды — словами
 	for i in 3:
 		var d := 0.45 + 0.28 * i
 		var k := UI.ease_back((st - d) / 0.4)
@@ -144,6 +145,7 @@ func _draw_deco() -> void:
 			_deco.draw_set_transform(Vector2(UI.W / 2.0 + (i - 1) * 52, 130), 0.0, Vector2(k, k))
 			UI.draw_text(_deco, "★" if i < stars else "☆", Vector2.ZERO, 40, UI.AMBER, false, 1)
 			_deco.draw_set_transform(Vector2.ZERO)
+	UI.cap_on = was
 	var thanks := Loc.t(job.get("thanks", ""))
 	var lines := UI.wrap_lines(thanks, 760, 20)
 	if st > 1.2 and not lines.is_empty():

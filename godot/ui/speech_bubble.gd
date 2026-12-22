@@ -105,6 +105,16 @@ func speaker_img(s: String) -> String:
 	return "ghost.png"
 
 
+## Реплика целиком для «T — прочитать весь экран»: на экране она может ещё печататься по буквам (22.12, аудит, A3).
+func a11y_text() -> String:
+	return Loc.t(line) if shown() else ""
+
+
+## …и где она на экране (рисуется со своим сдвигом и масштабом — место записанной строки не годится).
+func a11y_pos() -> Vector2:
+	return Vector2(18, 296) if kind == Kind.CLIENT else frame_rect().position
+
+
 func shown() -> bool:
 	if line == "":
 		return false

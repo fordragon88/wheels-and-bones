@@ -49,7 +49,7 @@ func _process(dt: float) -> void:
 			_group = ""
 			if is_instance_valid(kb_cur) and not kb_cur in kb_items():
 				kb_cur = null                   # новый экран/окно: пункта нет — «фокуса ещё не ставили» (kb.key = None)
-		Speech.say(summary(big))
+		Speech.say(summary(big), false, big)
 	if Settings.a11y.get("voices", true):           # реплики героев — вслух, в очередь
 		for ln: String in Nav.current.a11y_lines():
 			if ln != "" and not _lines_seen.has(ln):
@@ -84,8 +84,10 @@ func summary(full: bool = true) -> String:
 					extra = Share.result_summary(res["rows"]) + "."
 				elif ui["mode"] in ["confirm", "resume"]:
 					extra = Loc.t(ui.get("sub", ""))
-				elif ui["mode"] == "show" and ui.get("kind") != "text":
-					extra = Loc.t("Скопировано в буфер обмена.") if ui.get("ok") == true else ""
+				elif ui["mode"] == "show":                # итог копирования — как на экране; браузер ещё не ответил — молчим
+					extra = Loc.t(Share.dlg.said_status())
+				elif ui["mode"] in ["paste", "builder"]:  # 22.12 (аудит, A2): и ошибка окна — R её повторит
+					extra = Loc.t(str(ui.get("err", "")))
 				return (Loc.t(t) + " " + extra + " " + Loc.t("Стрелки — пункты, Enter — выбрать, Esc — закрыть.")).replace("  ", " ")
 			"settings":
 				var tab: String = ov[1]
@@ -107,6 +109,19 @@ func _on_focus(c: Control) -> void:
 		return
 	_focus_seen = c
 	announce(c)
+
+
+## Пункт c сейчас получит фокус после пересборки окна — он тот же, что и был: _on_focus о нём промолчит (22.12: иначе
+## название кнопки обрывало «Не отправилось — нет связи…», а подпись переключателя звучала дважды; аудит, A5 и A10).
+func focus_known(c: Control) -> void:
+	_focus_seen = c
+
+
+## Пункт отметили, выбрали или сняли: фокус остался на нём, _on_focus молчит — сказать подпись с новым состоянием
+## (say_focus_if_same в game.py; 22.12, аудит, A4).
+func say_state(c: Control) -> void:
+	if c != null:
+		Speech.say(label_of(c), true)
 
 
 func announce(c: Control) -> void:
@@ -327,7 +342,8 @@ func key(k: InputEventKey) -> bool:
 	if k.keycode == KEY_F3 and SCAN_ENABLED:
 		toggle_scan()
 		return true
-	var typing := Nav.feedback != null or (Share.dlg != null and Share.dlg.field_key() != "")
+	# в окне кодов буквы берёт только само поле: с кнопки R повторяет и ошибку окна, T читает его (22.12, независимая проверка)
+	var typing := Nav.feedback != null or get_viewport().gui_get_focus_owner() is ShareDialog.ShareField
 	if typing or k.ctrl_pressed or k.alt_pressed:
 		return false
 	match k.keycode:
@@ -335,7 +351,7 @@ func key(k: InputEventKey) -> bool:
 			Speech.say(summary(true), true)
 			return true
 		KEY_T:
-			Speech.say(screen_text(), true)
+			read_screen()
 			return true
 		KEY_H:
 			var line: String = Nav.current.hint_line() if Nav.current != null and Nav.current_name in ["job", "tech"] else ""
@@ -365,18 +381,95 @@ func toggle_speech() -> void:
 			Speech.say(Loc.t("Озвучка включена.") + ("" if UI.touch() else " " + Loc.t("F1 — справка по клавишам.")), true)
 
 
-## T — весь экран: сводка и подписи элементов окна (a11y_screen_text — по тому, что нарисовано).
-func screen_text() -> String:
-	var root: Node = Nav.current
-	var ov := overlay()
-	if not ov.is_empty():
-		root = {"help": Nav.help, "feedback": Nav.feedback, "share": Share.dlg, "settings": Nav.settings}[ov[0]]
-	var out: Array = [summary(true)]
-	for c: Control in focusables(root):
-		var l := label_of(c)
-		if l != "":
-			out.append(l)
-	return ". ".join(out) if out.size() > 0 else Loc.t("На экране нет текста.")
+## T — весь экран: всё, что написано на экране или в открытом окне, сверху вниз, потом подписи пунктов
+## (a11y_screen_text в game.py: по тому, что нарисовано). Текст рисуется в _draw, а элементы перерисовываются только при
+## изменении — поэтому: попросить перерисовать всё видимое с записью (UI.cap) и собрать сразу после. До 22.12
+## (аудит, A3) читались сводка и кнопки; пояснение к ошибке, пузыри героев, пояснение к ответу — нет.
+func read_screen() -> void:
+	var root := active_root()
+	if root == null:
+		return
+	UI.cap = []
+	UI.cap_on = true
+	_redraw_tree(root)
+	_say_screen.call_deferred(root.get_instance_id())      # после перерисовок — к этому времени всё записано
+
+
+static func _redraw_tree(n: Node) -> void:
+	if n is CanvasItem:
+		if not (n as CanvasItem).visible:
+			return
+		(n as CanvasItem).queue_redraw()
+	for c in n.get_children():
+		_redraw_tree(c)
+
+
+func _say_screen(root_id: int) -> void:
+	UI.cap_on = false                          # запись выключить всегда: окно могли закрыть и удалить в этом же кадре
+	var drawn := UI.cap
+	UI.cap = []
+	var root := instance_from_id(root_id) as Node
+	if root != null and root.is_inside_tree():
+		Speech.say(screen_text(root, drawn), true)
+
+
+## Текст для T: drawn — что нарисовано (UI.cap). Надписи кнопок и полей пропускаются — их подписи читаются в конце
+## (порядок клавиатуры); узел с a11y_text() (пузырь героя) говорит свой текст целиком, а не напечатанный кусок.
+func screen_text(root: Node, drawn: Array) -> String:
+	var rows: Array = []
+	var own := {}
+	for d: Array in drawn:
+		if not is_instance_valid(d[0]):
+			continue
+		var ci := d[0] as CanvasItem
+		if not (ci == root or root.is_ancestor_of(ci)) or _part_of_item(ci, root):
+			continue
+		var text := str(d[1])
+		var at: Vector2 = d[2]
+		if ci.has_method("a11y_text"):
+			if own.has(ci):
+				continue
+			own[ci] = true
+			text = ci.call("a11y_text")
+			at = ci.call("a11y_pos")
+		var p: Vector2 = ci.get_global_transform() * at
+		rows.append([floori(p.y / 12.0), p.x, rows.size(), text])
+	rows.sort_custom(func(a: Array, b: Array) -> bool:
+		return a[0] < b[0] or (a[0] == b[0] and (a[1] < b[1] or (a[1] == b[1] and a[2] < b[2]))))
+	var out: Array = []
+	var had := {}
+	var add := func(s: String) -> void:
+		var k := Speech.clean(s).trim_suffix(".")
+		if k != "" and not had.has(k):
+			had[k] = true
+			out.append(s)
+	if Nav.toast != null and Nav.toast.in_header():       # сообщение сверху — тоже текст экрана (пояснение к ошибке)
+		add.call(Loc.t(Nav.toast.text))
+	for r: Array in rows:
+		add.call(r[3])
+	var items := kb_items()
+	for c: Control in (items if not items.is_empty() else focusables(root)):
+		add.call(label_of(c))
+	return _sentences(out) if out.size() > 0 else Loc.t("На экране нет текста.")
+
+
+## Куски текста — подряд: точка между ними, если у куска нет своего знака в конце (у реплики он перед кавычкой).
+static func _sentences(parts: Array) -> String:
+	var s := ""
+	for p: String in parts:
+		var q := p.strip_edges()
+		var bare := q.rstrip("»”’\"') ")
+		s += q + (" " if bare != "" and bare[-1] in [".", "!", "?", "…", ":", ";", ","] else ". ")
+	return s.strip_edges()
+
+
+## Узел — кнопка, поле, ползунок или часть такого пункта: его текст — в подписи пункта.
+static func _part_of_item(n: Node, root: Node) -> bool:
+	while n != null and n != root:
+		if n is BaseButton or (n is Control and ((n as Control).focus_mode == Control.FOCUS_ALL or n.has_meta("_focus_mode"))):
+			return true
+		n = n.get_parent()
+	return false
 
 
 

@@ -44,7 +44,7 @@ html, body { width: 100%; height: 100%; background: #18161e; overflow: hidden; t
   border: 1px solid #5a5868; border-radius: 8px; background: #0c0c12; color: #ecedf5; caret-color: #7fe3ff;
   font-family: "DejaVu Sans", Verdana, sans-serif; padding: 6px 8px; -webkit-user-select: text; user-select: text;
   touch-action: auto; }
-#wnb-live { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+#wnb-live, #wnb-live-q { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; overflow: hidden; }
 html, body, #canvas { overscroll-behavior: none; }
 #canvas { touch-action: none; }
 /* заслонка «поверни телефон боком» (как game.py web_setup_touch): поверх заставки загрузки и игры */
@@ -740,6 +740,18 @@ html, body, #canvas { overscroll-behavior: none; }
   // --- поле ввода кода поверх холста (окно «Вставить код» и имя в конструкторе ссылки): настоящее <input>, чтобы на
   // телефоне появлялась экранная клавиатура и работала вставка долгим нажатием. Игра рисует рамку, текст — здесь.
   var fld = { el: null, enter: 0, esc: 0, key: '', at: null };
+  // 22.12 (аудит, A1): клавиша, которая полю не нужна, — игре: фокус холсту и та же клавиша ему (Godot слушает
+  // keydown/keyup холста). Раньше Tab, ↑ и ↓ из поля никуда не вели, а окно с полем «только чтение» (копирование не
+  // удалось) с клавиатуры было не закрыть.
+  function toGame(e) {
+    var c = document.getElementById('canvas');
+    if (!c) return;
+    e.preventDefault();
+    c.focus();
+    ['keydown', 'keyup'].forEach(function (type) {
+      c.dispatchEvent(new KeyboardEvent(type, { key: e.key, code: e.code, shiftKey: e.shiftKey, cancelable: true }));
+    });
+  }
   // координаты игры (пиксели буфера холста) → CSS страницы; зовётся и при смене размера холста (wnbView)
   function place() {
     var f = fld.el, a = fld.at;
@@ -752,14 +764,18 @@ html, body, #canvas { overscroll-behavior: none; }
   }
   window.wnbField = {
     relayout: place,
-    show: function (key, x, y, w, h, value, maxLen, ph, fontPx) {
+    // take === false — поле показать, а клавиатуру ему не отдавать (фокус игры — на кнопке окна)
+    show: function (key, x, y, w, h, value, maxLen, ph, fontPx, take) {
       var f = fld.el;
       if (!f) {
         f = fld.el = document.createElement('input');
         f.id = 'wnb-field'; f.type = 'text'; f.autocomplete = 'off'; f.spellcheck = false;
         f.setAttribute('autocapitalize', 'off'); f.setAttribute('autocorrect', 'off');
         f.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') { fld.enter++; e.preventDefault(); }
+          var plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing;
+          if (plain && (e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown'
+              || (f.readOnly && (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ')))) toGame(e);
+          else if (e.key === 'Enter') { fld.enter++; e.preventDefault(); }
           else if (e.key === 'Escape') { fld.esc++; e.preventDefault(); }
           e.stopPropagation();
         });
@@ -773,8 +789,9 @@ html, body, #canvas { overscroll-behavior: none; }
       place();
       if (fld.key !== key) {
         fld.key = key; f.value = value || ''; fld.enter = 0; fld.esc = 0;
+        f.readOnly = false; f.style.background = '';   // прежнее поле могло быть «только чтение» (showCopy)
         var coarse = window.wnbEnv ? window.wnbEnv.touch : (window.matchMedia && matchMedia('(pointer: coarse)').matches);
-        if (!coarse) setTimeout(function () { f.focus(); }, 0);   // на телефоне клавиатуру открывает касание
+        if (!coarse && take !== false) setTimeout(function () { f.focus(); }, 0);   // на телефоне клавиатуру открывает касание
       }
     },
     hide: function () {
@@ -791,9 +808,22 @@ html, body, #canvas { overscroll-behavior: none; }
       setTimeout(function () { try { f.focus(); f.select(); } catch (e) {} }, 0);
     },
     hideKey: function (key) { if (fld.key === key) window.wnbField.hide(); },
-    // значение и счётчики Enter/Esc одним вызовом: JSON
+    // клавиатура игры пришла на поле (↑, Tab) — курсор сюда, в конец набранного
+    focus: function () {
+      var f = fld.el;
+      if (!f || !fld.key || document.activeElement === f) return;
+      f.focus();
+      try { f.setSelectionRange(f.value.length, f.value.length); } catch (e) {}
+    },
+    // фокус игры ушёл с поля (крестовина геймпада) — курсор холсту
+    blur: function () {
+      var c = document.getElementById('canvas');
+      if (c && fld.el && document.activeElement === fld.el) c.focus();
+    },
+    // значение, счётчики Enter/Esc и «курсор здесь» одним вызовом: JSON
     poll: function () {
-      var r = JSON.stringify({ v: fld.el ? fld.el.value : '', enter: fld.enter, esc: fld.esc });
+      var r = JSON.stringify({ v: fld.el ? fld.el.value : '', enter: fld.enter, esc: fld.esc,
+        foc: !!fld.el && document.activeElement === fld.el });
       fld.enter = 0; fld.esc = 0;
       return r;
     },
@@ -1089,6 +1119,7 @@ $GODOT_HEAD_INCLUDE
 })();
 </script>
 <div id="wnb-live" aria-live="assertive" role="status"></div>
+<div id="wnb-live-q" aria-live="polite" role="log"></div>
 <div id="wnb-load">
   <div class="t">Wheels &amp; Bones</div>
   <progress id="wnb-bar"></progress>

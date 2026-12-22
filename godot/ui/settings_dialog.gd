@@ -53,15 +53,20 @@ func _ready() -> void:
 func _on_settings(key: String) -> void:
 	if key in ["text", "font", "lang", "calm", "contrast", "vol", "glow", "phone"]:
 		_rebuild()
+	elif key == "on":                          # F2 при открытой вкладке: надпись «Озвучка» — сразу (22.12, аудит, A12)
+		_rebuild(true)
 
 
 var _focus_nm := StringName()               # пункт с фокусом при прошлой пересборке (их бывает две за нажатие)
+## «СБРОСИТЬ ПРОГРЕСС» сменяется вопросом: фокус — на «НЕТ» (безопасный ответ), после «НЕТ» и Esc — обратно.
+const FOCUS_NEXT := {&"Reset": &"ResetNo", &"ResetNo": &"Reset", &"ResetYes": &"Reset"}
 
 
 ## Пересобрать окно: фокус и пункт клавиатуры (A11y.kb_cur) — на тех же по имени пунктах. Переключатель доступности
 ## пересобирает окно дважды (Settings.changed и сам _access_toggle): ко второй фокус уже снят (кнопку удалили) —
 ## берём имя с первой.
-func _rebuild() -> void:
+## quiet — вслух пункт с фокусом не называть: переключатель уже сказал свою подпись (22.12, аудит, A10).
+func _rebuild(quiet: bool = false) -> void:
 	var fo := get_viewport().gui_get_focus_owner()
 	var nm := fo.name if fo != null and is_ancestor_of(fo) else _focus_nm
 	var kb := A11y.kb_save(self)
@@ -71,9 +76,14 @@ func _rebuild() -> void:
 	_build()
 	A11y.kb_restore(self, kb)
 	var n := find_child(nm, true, false) if nm != StringName() else null
+	if n == null and FOCUS_NEXT.has(nm):       # кнопка сменилась другой — фокус на неё, а не в никуда (22.12, аудит, A9)
+		nm = FOCUS_NEXT[nm]
+		n = find_child(nm, true, false)
+		if n is Control and not kb.is_empty():
+			A11y.kb_cur = n as Control
 	_focus_nm = nm if n is Control else StringName()
 	if n is Control:
-		UI.focus_later(n as Control)
+		UI.focus_later(n as Control, quiet)
 	if Nav.settings == self and Nav.top_layer() != self:
 		Nav.sync_focus(null, false)             # под справкой/окном кодов новые пункты — без фокуса
 
@@ -329,7 +339,7 @@ func _access_toggle(k: String) -> void:
 		"on":
 			A11y.toggle_speech()
 			Audio.sfx("tick")
-			_rebuild()
+			_rebuild(true)
 			return
 		"rate":
 			var r := int(Settings.a11y.get("rate", 0))
@@ -337,7 +347,7 @@ func _access_toggle(k: String) -> void:
 			Speech.set_voice()
 			Speech.say("%s: %d" % [Loc.t("Скорость"), int(Settings.a11y["rate"])], true)
 			Audio.sfx("tick")
-			_rebuild()
+			_rebuild(true)
 			return
 		"text":
 			Settings.set_a11y("text", (int(Settings.a11y.get("text", 0)) + 1) % Settings.TEXT_K.size())
@@ -348,7 +358,7 @@ func _access_toggle(k: String) -> void:
 			Settings.set_a11y(k, not bool(Settings.a11y.get(k, false)))
 	Audio.sfx("tick")
 	Speech.say(_access_label(k), true)
-	_rebuild()
+	_rebuild(true)
 
 
 ## «ДА, СБРОСИТЬ» стоит на месте «СБРОСИТЬ ПРОГРЕСС»: второе из двойного нажатия не считается (22.12).

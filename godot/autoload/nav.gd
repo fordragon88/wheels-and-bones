@@ -285,7 +285,7 @@ func _on_settings_closed() -> void:
 ## слоя, у нижних выключен (UI.set_focus_enabled). sync_focus зовут при открытии и закрытии любого окна и в конце
 ## пересборки экрана (Screen.rebuild): пересобранный под окном экран не забирает фокус (E7), закрытое окно отдаёт
 ## фокус следующему открытому, а не экрану (E9). Как в game.py: там модальное окно просто ловит ввод первым.
-var _focus_before: Dictionary = {}           # id окна → элемент, у которого был фокус до его открытия
+var _focus_before: Dictionary = {}           # id окна → [у кого был фокус до его открытия, имя, id слоя под окном]
 
 
 ## Верхний слой: окно поверх экрана, окно экрана или сам экран (null — экрана ещё нет).
@@ -330,18 +330,23 @@ static func _first_focus_of(n: Node) -> Control:
 
 ## Окно открывается: запомнить, у кого был фокус (вернуть ему при закрытии).
 func _remember_focus(w: Node) -> void:
-	_focus_before[w.get_instance_id()] = get_viewport().gui_get_focus_owner()
+	var fo := get_viewport().gui_get_focus_owner()
+	var top := top_layer()                      # окно ещё не в дереве — это слой под ним
+	_focus_before[w.get_instance_id()] = [fo, fo.name if fo != null else StringName(), top.get_instance_id() if top != null else 0]
 
 
 ## Окно закрылось: фокус — тому, у кого он был до окна (если он в новом верхнем слое), или пункту клавиатуры, или
 ## первому пункту верхнего слоя.
 func _restore_focus(w: Node) -> void:
-	var prev: Variant = _focus_before.get(w.get_instance_id() if w != null else 0)
+	var was: Array = _focus_before.get(w.get_instance_id() if w != null else 0, [null, StringName(), 0])
 	_focus_before.erase(w.get_instance_id() if w != null else 0)
-	var want: Control = prev as Control if is_instance_valid(prev) else null
+	var want: Control = was[0] as Control if is_instance_valid(was[0]) else null
+	var top := top_layer()
+	# слой под окном пересобрали (F2 — настройки под «Ссылкой-заданием»): тот же пункт — по имени (22.12, проверка)
+	if want == null and was[1] != StringName() and top != null and top.get_instance_id() == was[2]:
+		want = top.find_child(was[1], true, false) as Control
 	if want == null and is_instance_valid(A11y.kb_cur):
 		want = A11y.kb_cur
-	var top := top_layer()
 	if want != null and top != null and not (want == top or top.is_ancestor_of(want)):
 		want = null
 	sync_focus(want if want != null else (_first_focus_of(top) if top != null else null))

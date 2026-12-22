@@ -10,6 +10,12 @@ extends Node
 ## задание flat → осмотр → неверный → верный диагноз мышью (события ввода) и титул → задание с клавиатуры.
 ## Выход 0 и «GODOT SELFTEST OK …» или 1 и список ошибок.
 
+## Части, которые идут и отдельно (--only), и в полной самопроверке, в этом порядке. Остальное в ней — ядро («core»).
+## Новую часть добавить сюда и в _part — полный прогон и tools/selftest_parallel.py возьмут её сами.
+const PARTS := ["speech", "kborder", "arrows", "switch", "pad", "rides", "brenna", "martin",
+	"fixes", "touch", "phone", "mute", "toast", "stepnote", "jobhead", "barty", "tips", "heads", "guildfit", "bookhint",
+	"review-kb", "review-web", "review-port", "review-1206", "review-1212", "review-1222", "review-1222a"]
+
 const AUTOLOADS := ["Settings", "Loc", "Content", "SaveGame", "Audio", "Frames", "Speech", "Nav"]
 
 var errors: PackedStringArray = []
@@ -92,9 +98,21 @@ func _run() -> void:
 	if only_i >= 0:
 		await _only(OS.get_cmdline_user_args()[only_i + 1])
 		return
+	# --- полная самопроверка частями в нескольких процессах сразу (22.12, tools/selftest_parallel.py): --shard core или
+	# --shard имя,имя… (PARTS). Все части вместе — то же, что один полный прогон; без --shard всё идёт подряд, как раньше
+	var shard_i := OS.get_cmdline_user_args().find("--shard")
+	var shard: String = OS.get_cmdline_user_args()[shard_i + 1] if shard_i >= 0 else ""
+	var core := shard == "core"
 	# --- перевод: всё, что показывают экраны ---
 	Loc.audit = true
 	Loc.misses.clear()
+	if shard != "" and not core:
+		var lines: PackedStringArray = []
+		for p: String in shard.split(","):
+			lines.append(await _part(p))
+		var n_tr := _tr_audit()
+		_finish("часть %s: %s; перевод: %d строк" % [shard, "; ".join(lines), n_tr])
+		return
 	Nav.go("title")
 	await _frames(40)
 	Nav.open_settings()
@@ -181,15 +199,20 @@ func _run() -> void:
 	var sh_line: String = await _flow_share_assign()
 	_share_write_out()
 	Loc.code = lang_sh
-	var sp_res: Array = await _speech_ref()
-	var kbo_line: String = await _kb_order_ref(["ru", "en"])
-	var arrows_line: String = await _flow_arrows()
-	var sw_line: String = await _flow_switch(["flat:0", "brake:0", "spokes:0"], ["truing"])
-	var pad_line: String = await _flow_pad(["flat:0", "brake:0", "lift:0"], ["truing"])
-	var ride_line: String = kbo_line + "; " + arrows_line + "; " + await _flow_tech_rides()
-	ride_line += "; " + await _flow_brenna()
-	ride_line += "; " + await _flow_martin()
-	ride_line += "; " + await _flow_martin_live()
+	var sp_res: Array = [0, 0]
+	var sw_line := ""
+	var pad_line := ""
+	var ride_line := ""
+	if not core:                              # PARTS до «fixes» — здесь же, их итог — в своих местах последней строки
+		sp_res = await _speech_ref()
+		var rides: PackedStringArray = []
+		for p: String in PARTS.slice(1, PARTS.find("fixes")):
+			var got := await _part(p)
+			match p:
+				"switch": sw_line = got
+				"pad": pad_line = got
+				_: rides.append(got)
+		ride_line = "; ".join(rides)
 	# --- кружки деталей: как _m3d_spots в pygame (flat, вариант 0, исходный ракурс; числа — из game.py) ---
 	Nav.go("job", {"job": "flat", "variant": 0})
 	await _frames(2)
@@ -203,43 +226,16 @@ func _run() -> void:
 		var w: Array = want_spots.get(sp[0], [])
 		if w.is_empty() or absi(sp[1] - w[0]) > 1 or absi(sp[2] - w[1]) > 1 or sp[3] != w[2]:
 			err("кружок %s: %s, в pygame %s" % [sp[0], sp.slice(1, 4), w])
-	var fx_line: String = await _fixes()
-	fx_line += "; " + await _touch()
-	fx_line += "; " + await _phone_check()
-	fx_line += "; " + await _mute_check()
-	fx_line += "; " + await _toast_check()
-	fx_line += "; " + await _stepnote_check()
-	fx_line += "; " + await _jobhead_check()
-	fx_line += "; " + await _barty_check()
-	fx_line += "; " + await _tips_check()
-	fx_line += "; " + await _heads_check()
-	fx_line += "; " + await _guild_fit_check()
-	fx_line += "; " + await _book_hint_check()
-	fx_line += "; " + await _review_kb()
-	fx_line += "; " + await _review_web()
-	fx_line += "; " + await _review_port()
-	fx_line += "; " + await _review_1206()
-	fx_line += "; " + await _review_1212()
-	fx_line += "; " + await _review_1222()
+	var fx: PackedStringArray = []
+	if not core:
+		for p: String in PARTS.slice(PARTS.find("fixes")):
+			fx.append(await _part(p))
+	else:
+		fx.append("ЧАСТЬ core: без %s — они отдельными процессами" % ", ".join(PARTS))
+	var fx_line := "; ".join(fx)
 	# 30.11 (внешняя проверка R18.1): перевод проверяется и на телефонных/сенсорных проверках выше (раньше Loc.audit
 	# выключался до них — строки только телефонного режима мимо словаря EN)
-	Loc.audit = false
-	var n_audit: int = Loc.audited.size()
-	var dump := OS.get_cmdline_user_args().find("--dump-tr")
-	if dump >= 0:                             # сверка с tr() pygame-версии (tools/check_tr.py)
-		var out: Dictionary = {}
-		Loc.code = "en"
-		for s: String in Loc.audited:
-			out[s] = Loc.t(s)
-		Loc.code = "ru"
-		var f := FileAccess.open(OS.get_cmdline_user_args()[dump + 1], FileAccess.WRITE)
-		f.store_string(JSON.stringify(out, " "))
-		f.close()
-	var misses: Dictionary = Loc.misses
-	for s: String in misses:
-		if AUDIT_SKIP.any(func(x: String) -> bool: return s.begins_with(x)):
-			continue
-		err("нет английского: «%s» → «%s»" % [s, misses[s]])
+	var n_audit := _tr_audit()
 	# --- сценарий мышью: титул → мастерская → flat → осмотр → неверный → верный диагноз ---
 	SaveGame.reset()
 	await _flow_mouse()
@@ -310,6 +306,15 @@ func _review_1212() -> String:
 ## (S1, S2, S4, S5) — tests/review_1222_check.gd.
 func _review_1222() -> String:
 	var rc: Node = (load("res://tests/review_1222_check.gd") as GDScript).new()
+	add_child(rc)
+	var line: String = await rc.run(self)
+	rc.queue_free()
+	return line
+
+
+## Аудит 22.12, вторая группа: озвучка, клавиатура, цвет индикатора, рисунок таза — tests/review_1222_a11y_check.gd.
+func _review_1222a() -> String:
+	var rc: Node = (load("res://tests/review_1222_a11y_check.gd") as GDScript).new()
 	add_child(rc)
 	var line: String = await rc.run(self)
 	rc.queue_free()
@@ -721,13 +726,35 @@ func _check_scripts(dir: String) -> int:
 	return n
 
 
+## Перевод: у каждой показанной строки есть английский; --dump-tr <файл> — пары для tools/check_tr.py. Строк — сколько.
+func _tr_audit() -> int:
+	Loc.audit = false
+	var dump := OS.get_cmdline_user_args().find("--dump-tr")
+	if dump >= 0:                             # сверка с tr() pygame-версии (tools/check_tr.py)
+		var out: Dictionary = {}
+		Loc.code = "en"
+		for s: String in Loc.audited:
+			out[s] = Loc.t(s)
+		Loc.code = "ru"
+		var f := FileAccess.open(OS.get_cmdline_user_args()[dump + 1], FileAccess.WRITE)
+		f.store_string(JSON.stringify(out, " "))
+		f.close()
+	var misses: Dictionary = Loc.misses
+	for s: String in misses:
+		if AUDIT_SKIP.any(func(x: String) -> bool: return s.begins_with(x)):
+			continue
+		err("нет английского: «%s» → «%s»" % [s, misses[s]])
+	return Loc.audited.size()
+
+
 func _finish(extra: String = "", n_jobs: int = 0, n_var: int = 0, n_tech: int = 0) -> void:
 	Nav.shutdown()                            # прибрать за собой: иначе при выходе «ресурсы ещё заняты»
 	await _frames(10)
 	for n in notes:
 		print("  * " + n)
 	if errors.is_empty():
-		print("GODOT SELFTEST OK — %d заданий (%d вариантов поломок) + %d про-заданий; %s" % [n_jobs, n_var, n_tech, extra])
+		var head := "%d заданий (%d вариантов поломок) + %d про-заданий; " % [n_jobs, n_var, n_tech] if n_jobs > 0 else ""
+		print("GODOT SELFTEST OK — %s%s" % [head, extra])
 		get_tree().quit(0)
 	else:
 		printerr("GODOT SELFTEST FAILED: %d ошибок" % errors.size())
@@ -2655,6 +2682,13 @@ func _speech_ref() -> Array:
 					ok += 1
 				else:
 					err("озвучка фокуса (%s) «%s»: %s" % [lang, name, bad_g])
+			if SPEECH_OWN.has(name):                            # намеренно не как в game.py — свой ожидаемый текст
+				if Speech.clean(g[0]) != SPEECH_OWN[name][lang] or Speech.clean(g[1]) != SPEECH_OWN[name][lang]:
+					err("озвучка (%s) «%s»: «%s» / «%s», ждали «%s»" % [lang, name, Speech.clean(g[0]), Speech.clean(g[1]),
+						SPEECH_OWN[name][lang]])
+				else:
+					ok += 1
+				continue
 			if Speech.clean(g[0]) != w["full"] or (g.size() > 1 and Speech.clean(g[1]) != w["short"]):
 				err("озвучка (%s) «%s»:\n    godot  %s\n    pygame %s" % [lang, name, Speech.clean(g[0]) if Speech.clean(g[0]) != w["full"]
 					else Speech.clean(g[1]), w["full"] if Speech.clean(g[0]) != w["full"] else w["short"]])
@@ -2695,6 +2729,12 @@ func _speech_ref() -> Array:
 	Settings.a11y["voices"] = voices0
 	Settings.a11y["on"] = false
 	return [ok, total]
+
+
+## Сводки, которые намеренно звучат не как в game.py: итог зачёта — строками с экрана (22.12, аудит, G3: и после провала
+## звучало «Зачёт: 0 из 7», по-английски «Passed: 0 of 7»). Провал проверяет tests/review_1222_a11y_check.gd.
+const SPEECH_OWN := {"seat_quiz_done": {"ru": "Верно 6 из 7. Зачёт по посадке сдан!",
+	"en": "Correct 6 of 7. Seating test passed!"}}
 
 
 func _last_with(prefix: String) -> String:
@@ -2823,6 +2863,19 @@ func _speech_states() -> Dictionary:
 
 
 func _only(what: String) -> void:
+	var line := await _part(what)
+	Nav.shutdown()
+	await _frames(10)
+	if errors.is_empty():
+		print("GODOT SELFTEST OK (только %s) — %s" % [what, line])
+		get_tree().quit(0)
+	else:
+		printerr("GODOT SELFTEST FAILED: %d ошибок" % errors.size())
+		get_tree().quit(1)
+
+
+## Одна часть самопроверки по имени (PARTS — в полной; остальные — только --only: замеры и отладка). Возврат — строка итога.
+func _part(what: String) -> String:
 	var line := ""
 	match what:
 		"speech":
@@ -2867,6 +2920,8 @@ func _only(what: String) -> void:
 			line = await _review_1212()
 		"review-1222":                       # аудит 22.12: S1, S2, S4, S5 (tests/review_1222_check.gd)
 			line = await _review_1222()
+		"review-1222a":                      # аудит 22.12, озвучка и рисунки (tests/review_1222_a11y_check.gd)
+			line = await _review_1222a()
 		"instr-sizes":                       # обзор 26.11, E22: инструкция ремонта — было/стало по всем шагам
 			var rw: Node = (load("res://tests/review_web_check.gd") as GDScript).new()
 			add_child(rw)
@@ -2922,16 +2977,9 @@ func _only(what: String) -> void:
 			pc.write_out("tech_sizes_1.json", JSON.stringify(d, " ", true) + "\n")
 			line = "TECH SIZES (телефон): %d" % d.size()
 			pc.queue_free()
-	Nav.shutdown()
-	await _frames(10)
-	for e in errors:
-		pass
-	if errors.is_empty():
-		print("GODOT SELFTEST OK (только %s) — %s" % [what, line])
-		get_tree().quit(0)
-	else:
-		printerr("GODOT SELFTEST FAILED: %d ошибок" % errors.size())
-		get_tree().quit(1)
+		_:                                   # опечатка в имени раньше давала «OK» без единой проверки
+			err("нет части «%s» (есть: %s)" % [what, ", ".join(PARTS)])
+	return line
 
 
 

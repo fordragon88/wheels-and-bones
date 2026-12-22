@@ -437,7 +437,8 @@ func do_tech_action(tid: String, sid: String) -> String:
 	return "ok"
 
 
-func complete_tech_step(st: Dictionary) -> void:
+## told = false — о шаге скажет вызвавший («Шаг пропущен — правильно: …»).
+func complete_tech_step(st: Dictionary, told: bool = true) -> void:
 	action.start(st["tool"], true, _op_pos(st["id"]))
 	done_steps[st["id"]] = true
 	sel_tool = ""
@@ -445,7 +446,8 @@ func complete_tech_step(st: Dictionary) -> void:
 	_ok_pos = get_local_mouse_position()
 	close_spec()
 	Audio.sfx("ok")
-	Nav.flash("Шаг выполнен. " + str(st.get("note", "")), UI.GOOD, 4.0, true)
+	if told:
+		Nav.flash("Шаг выполнен. " + str(st.get("note", "")), UI.GOOD, 4.0, true)
 	if st.get("ghost", "") != "" and not exam:
 		ghost_line = st["ghost"]
 	_update_a11y()
@@ -524,7 +526,7 @@ func step_skip() -> void:
 		for o: Array in st["spec"]["options"]:
 			if o[1]:
 				ans = o[0]
-	complete_tech_step(st)
+	complete_tech_step(st, false)              # 22.12 (аудит, A10): вслух звучало и «Шаг выполнен», и сноска дважды
 	var msg := "%s: %s (%s)." % [Loc.t("Шаг пропущен — правильно"), Loc.t(st["instr"]), Loc.t(Content.tools[st["tool"]]["name"])]
 	if ans != "":
 		msg += " " + Loc.t(ans) + "."
@@ -711,15 +713,22 @@ func sync_head() -> void:
 		_bar.queue_redraw()
 
 
+## Клавиатура стоит на «Я НЕ СОГЛАСЕН» — кнопка не исчезает из-под фокуса, пока с неё не ушли (22.12, аудит, A9).
+func _dispute_held() -> bool:
+	return UI.kb_active and _dispute_btn != null and _dispute_btn.visible and _dispute_btn.has_focus()
+
+
 func dispute_visible() -> bool:
-	return not dispute.is_empty() and not dispute["sent"] and t - float(dispute["t"]) < 25.0 and Nav.feedback == null \
-		and not ride.riding()
+	return not dispute.is_empty() and not dispute["sent"] and (t - float(dispute.get("back", dispute["t"])) < 25.0 or _dispute_held()) \
+		and Nav.feedback == null and not ride.riding()
 
 
 func open_dispute() -> void:
 	var d := dispute
 	Nav.open_feedback(d, func(sent: bool, online: bool) -> void:
-		if not sent:
+		if not sent:                           # окно отменили — кнопка снова на 25 с, и фокус (его вернёт Nav) есть куда
+			d["back"] = t
+			sync_head()
 			return
 		d["sent"] = true
 		var refunded := false

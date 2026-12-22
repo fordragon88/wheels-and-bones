@@ -504,14 +504,23 @@ func in_lang(code: String, f: Callable) -> Variant:
 # ---------------- буфер обмена, ссылка запуска ----------------
 
 ## Текст в буфер обмена: в тестах — в память (системный буфер владельца не трогаем). true — получилось.
-func clip_put(text: String) -> bool:
+func clip_put(text: String) -> Variant:
 	if test_mode:
 		clip_mem = text
 		return true
 	DisplayServer.clipboard_set(text)
 	if OS.has_feature("web"):
-		return true                        # браузер: ответ приходит позже, Godot копирует через navigator.clipboard
+		return null                        # браузер ответит позже (web.gd _clip_check → clip_done); до того — «Копирую…»
 	return DisplayServer.clipboard_get() == text
+
+
+## Исход копирования известен (сразу или, в браузере, чуть позже): строка окна, звук и та же строка вслух (22.12, аудит, A2).
+func clip_done(d: ShareDialog, ok: bool, interrupt: bool = true) -> void:
+	d.ui["ok"] = ok
+	if ok:
+		Audio.sfx("ok")
+	Speech.say(Loc.t(d.said_status()), interrupt)
+	d.queue_redraw()
 
 
 func clip_get() -> String:
@@ -583,10 +592,10 @@ func close() -> void:
 
 ## Скопировать и показать то же в окне (буфер недоступен — переписать с экрана).
 func copy_show(text: String, title: String, note: String = "", kind: String = "code") -> void:
-	var ok := clip_put(text)
+	var ok: Variant = clip_put(text)
 	var back: Variant = dlg.ui if dlg != null else null
 	open({"mode": "show", "text": text, "title": title, "note": note, "kind": kind, "ok": ok, "back": back})
-	if ok:
+	if ok == true:
 		Audio.sfx("ok")
 
 
@@ -895,7 +904,7 @@ func _send_outcome(id: String, ok: bool) -> void:
 
 func _send_dlg_refresh() -> void:
 	if dlg != null and is_instance_valid(dlg) and dlg.mode() == "summary":
-		dlg.build()
+		dlg.build(true)                            # сообщение об исходе не обрывать названием кнопки (22.12, аудит, A5)
 
 
 func _builder_assign(ui: Dictionary) -> Dictionary:
@@ -909,6 +918,11 @@ func _seen_link(ui: Dictionary) -> void:
 		JavaScriptBridge.eval("try { localStorage.setItem('wnb:load_seen', %s) } catch (e) {}" % JSON.stringify(ui["link"]))
 
 
+## Ошибка в окне кодов — и вслух: строка на экране появлялась молча (22.12, аудит, A2).
+func _say_err(ui: Dictionary) -> void:
+	Speech.say(Loc.t(str(ui.get("err", ""))), true)
+
+
 ## Кнопка окна (_share_action).
 func dlg_action(d: ShareDialog, key: String) -> void:
 	var ui := d.ui
@@ -920,13 +934,14 @@ func dlg_action(d: ShareDialog, key: String) -> void:
 			close()
 		"copy":
 			ui["ok"] = clip_put(ui["text"])
-			if ui["ok"]:
-				Audio.sfx("ok")
+			if ui["ok"] != null:
+				clip_done(d, ui["ok"])
 			d.queue_redraw()
 		"clip":
 			ui["text"] = clip_get().strip_edges().substr(0, max_len())
 			ui["err"] = "" if ui["text"] != "" else "Буфер обмена пуст."
 			Audio.sfx("tick")
+			_say_err(ui)
 			d.queue_redraw()
 		"apply":
 			var text: String = ui.get("text", "")
@@ -934,6 +949,7 @@ func dlg_action(d: ShareDialog, key: String) -> void:
 			if not apply_code(text):
 				open({"mode": "paste", "text": text, "err": "Код не распознан — прогресс не тронут."})
 				Audio.sfx("bad")
+				_say_err(dlg.ui)
 		"yes":
 			var what: String = ui["yes"][0]
 			var val: Dictionary = ui["yes"][1]
@@ -990,6 +1006,7 @@ func dlg_action(d: ShareDialog, key: String) -> void:
 			if a.is_empty():
 				ui["err"] = "Отметь хотя бы одно задание."
 				Audio.sfx("bad")
+				_say_err(ui)
 				d.queue_redraw()
 				return
 			if OS.has_feature("web"):

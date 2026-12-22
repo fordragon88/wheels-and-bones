@@ -934,9 +934,13 @@ static func pc_old_book(job: Dictionary) -> int:
 
 
 func _pc_draw(lines: Array, x: float, size: int, col: Color, bold: bool) -> void:
+	if lines.is_empty():
+		return
+	var was := UI.cap_whole(_card, " ".join(lines.map(func(ln: Array) -> String: return ln[0])), Vector2(x, lines[0][1]))
 	for ln: Array in lines:
 		if float(ln[1]) + UI.line_height(size, bold) <= _card.size.y - 2:     # строка за низом — не рисуем
 			UI.draw_text(_card, ln[0], Vector2(x, ln[1]), size, col, bold)
+	UI.cap_on = was
 
 
 ## Карточка компьютера с кучками: фон (без угла под «СНОСКИ МАНУАЛА») и содержимое.
@@ -1162,9 +1166,11 @@ static func sn_draw_inline(ci: CanvasItem, r: Rect2, lay: Dictionary, size: int)
 	var x := r.position.x + SN_PX
 	UI.draw_text(ci, sn_title(), Vector2(x, y), size, UI.GOOD, true)
 	var lines: PackedStringArray = lay["lines"]
+	var was := UI.cap_whole(ci, " ".join(lines), Vector2(x + float(lay["tw"]), y))
 	for k in lines.size():
 		UI.draw_text(ci, lines[k], Vector2(x + (float(lay["tw"]) + SN_TGAP if k == 0 else 0.0), y), size, UI.WHITE)
 		y += float(lay["lh"])
+	UI.cap_on = was
 
 
 ## Итог шага в полосе телефона сейчас.
@@ -1199,9 +1205,11 @@ func _draw_step_strip(sr: Rect2) -> void:
 	var y := sr.position.y + floorf((sr.size.y - (maxi(1, lines.size()) * lh - 2)) / 2.0)
 	UI.draw_text(_card, sn_title(), Vector2(sr.position.x + 12, y), s, UI.GOOD, true)
 	var x := sr.position.x + 12 + float(lay["tw"]) + 14
+	var was := UI.cap_whole(_card, " ".join(lines), Vector2(x, y))
 	for ln in lines:
 		UI.draw_text(_card, ln, Vector2(x, y), s, UI.WHITE)
 		y += lh
+	UI.cap_on = was
 
 
 ## «Из мануала: X, с. N» (_note_head), уже переведённое.

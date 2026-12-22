@@ -919,11 +919,13 @@ func act_pos(pid: String) -> Vector2:
 	return Vector2(UI.W / 2.0, 300)
 
 
-func complete_base_step(st_: Dictionary) -> void:
+## told = false — о шаге скажет вызвавший («Шаг пропущен — правильно: …»).
+func complete_base_step(st_: Dictionary, told: bool = true) -> void:
 	action.start(st_["tool"], true, act_pos(st_["part"]))
 	last_note = st_.get("note", "")
 	Audio.sfx("ok")
-	Nav.step_note(last_note)                  # 28.11: не в шапке — над коляской, в карточке или полосе (step_note_place)
+	if told:
+		Nav.step_note(last_note)              # 28.11: не в шапке — над коляской, в карточке или полосе (step_note_place)
 	_ok_t = t
 	_ok_pos = get_local_mouse_position()
 	step_idx += 1
@@ -987,7 +989,7 @@ func step_skip() -> void:
 	close_mini()
 	mistakes += 2
 	log_actions.append([st_["tool"], st_["part"], "skip"])
-	complete_base_step(st_)
+	complete_base_step(st_, false)            # 22.12 (аудит, A10): вслух звучало и «Шаг выполнен», и сноска дважды
 	var msg := "%s: %s → %s." % [Loc.t("Шаг пропущен — правильно"), Loc.t(Content.tools[st_["tool"]]["name"]),
 		Loc.t(Content.part_name(st_["part"]))]
 	if st_.get("note", "") != "":
@@ -1039,14 +1041,21 @@ func sync_head() -> void:
 		_bar.queue_redraw()
 
 
+## Клавиатура стоит на «Я НЕ СОГЛАСЕН» — кнопка не исчезает из-под фокуса, пока с неё не ушли (22.12, аудит, A9).
+func _dispute_held() -> bool:
+	return UI.kb_active and _dispute_btn != null and _dispute_btn.visible and _dispute_btn.has_focus()
+
+
 func dispute_visible() -> bool:
-	return not dispute.is_empty() and not dispute["sent"] and t - float(dispute["t"]) < 25.0 and Nav.feedback == null 		and not (ride != null and ride.riding())
+	return not dispute.is_empty() and not dispute["sent"] and (t - float(dispute.get("back", dispute["t"])) < 25.0 or _dispute_held()) and Nav.feedback == null 		and not (ride != null and ride.riding())
 
 
 func open_dispute() -> void:
 	var d := dispute
 	Nav.open_feedback(d, func(sent: bool, online: bool) -> void:
-		if not sent:
+		if not sent:                           # окно отменили — кнопка снова на 25 с, и фокус (его вернёт Nav) есть куда
+			d["back"] = t
+			sync_head()
 			return
 		d["sent"] = true
 		var refunded := false
@@ -1458,9 +1467,11 @@ func _draw_deco() -> void:
 			if UI.phone():                       # телефон: «буквой Г» под «◂ ШАГ ▸», высота — до коляски этого задания
 				var sz := instr_size(instr, -1, ph_instr_room())
 				var y := INSTR_Y
+				var was := UI.cap_whole(_deco, instr, Vector2(360, y))
 				for ln in instr_lines(instr, sz):
 					UI.draw_text(_deco, ln, Vector2(360, y), sz, UI.WHITE)
 					y += UI.line_height(sz) + 2
+				UI.cap_on = was
 			else:
 				UI.draw_wrapped(_deco, instr, Vector2(360, INSTR_Y), instr_width(), instr_size(instr), UI.WHITE)
 			UI.draw_text(_deco, Loc.t("ДЕТАЛЬ"), Vector2(980, 70), 16, UI.AMBER, true)

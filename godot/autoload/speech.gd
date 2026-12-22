@@ -4,7 +4,9 @@ extends Node
 ## Чем говорит (как в game.py: чтец игрока важнее голоса системы):
 ##   test   — самопроверка и снимки (--test): НИЧЕГО не звучит, фразы только пишутся в журнал (history);
 ##   web    — браузер: фраза всегда уходит в скрытую область aria-live страницы (её читает чтец страницы), голосом
-##            браузера (Web Speech, wnbSay) — только при F2; проверено web_smoke (текст в #wnb-live, вызов голоса);
+##            браузера (Web Speech, wnbSay) — только при F2; проверено web_smoke (текст в #wnb-live, вызов голоса).
+##            Областей две (22.12, аудит, A7): срочная #wnb-live — фразы с interrupt, она обрывает чтеца; вежливая
+##            #wnb-live-q — фразы «в очередь» (реплики героев, подсказки): чтец дочитывает начатое, потом её;
 ##   reader — на компьютере работает чтец экрана (NVDA, JAWS, Экранный диктор): фразы — в «живую область» Godot
 ##            (AccessKit), фокус чтец читает сам по именам элементов — своим голосом фокус НЕ дублируем;
 ##   tts    — чтеца нет: голос системы (Windows — SAPI/OneCore) на языке игры, скорость из настроек;
@@ -15,7 +17,7 @@ signal spoke(text: String)
 
 var history: Array[String] = []           # что сказано (для тестов и повтора), до 200 фраз
 var kind: String = ""
-var _queue: Array = []                    # [текст, interrupt]
+var _queue: Array = []                    # [текст, interrupt, fresh]
 var _voice: String = ""
 var _live: Label                          # «живая область» для чтеца экрана (AccessKit)
 var _uid: int = 0
@@ -97,11 +99,12 @@ static func clean(text: String) -> String:
 	return t
 
 
-## В очередь кадра (Game.say). Текст уже на языке игры.
-func say(text: String, interrupt: bool = false) -> void:
+## В очередь кадра (Game.say). Текст уже на языке игры. fresh — экран или окно сменились: в браузере строки прежнего
+## экрана убрать из вежливой области (иначе приветствие титула лежало бы в странице и в мастерской; 22.12).
+func say(text: String, interrupt: bool = false, fresh: bool = false) -> void:
 	if text.strip_edges() == "":
 		return
-	_queue.append([text, interrupt])
+	_queue.append([text, interrupt, fresh])
 
 
 ## Сразу, мимо очереди (Speech.say в game.py — «Озвучка выключена» и т. п.).
@@ -114,14 +117,16 @@ func _process(_dt: float) -> void:
 		return
 	var parts: Array = []
 	var intr := false
+	var fresh := false
 	for q: Array in _queue:
 		parts.append(q[0])
 		intr = intr or q[1]
+		fresh = fresh or q[2]
 	_queue.clear()
-	_output(clean(" ".join(parts)), intr)
+	_output(clean(" ".join(parts)), intr, fresh)
 
 
-func _output(text: String, interrupt: bool) -> void:
+func _output(text: String, interrupt: bool, fresh: bool = false) -> void:
 	if text == "":
 		return
 	history.append(text)
@@ -131,8 +136,8 @@ func _output(text: String, interrupt: bool) -> void:
 	var on: bool = Settings.a11y.get("on", false)
 	match kind:
 		"web":                                 # чтец страницы читает всегда, голос браузера — по F2
-			JavaScriptBridge.eval("window.wnbSay && wnbSay(%s, %s, %s)" % [JSON.stringify(text), str(interrupt).to_lower(),
-				str(on).to_lower()], true)
+			JavaScriptBridge.eval("window.wnbSay && wnbSay(%s, %s, %s, %s)" % [JSON.stringify(text),
+				str(interrupt).to_lower(), str(on).to_lower(), str(fresh).to_lower()], true)
 		"reader":
 			if on:
 				_live_say(text)
@@ -174,20 +179,34 @@ func last() -> String:
 	return history[-1] if not history.is_empty() else ""
 
 
-## Браузер: скрытая область aria-live + голос браузера по F2 (wnbSay в game.py; проверено web_smoke: текст появляется
-## в #wnb-live, голос — speechSynthesis, в проверке подменён заглушкой).
+## Браузер: скрытые области aria-live + голос браузера по F2 (wnbSay в game.py; проверено web_smoke: текст появляется
+## в #wnb-live или #wnb-live-q, голос — speechSynthesis, в проверке подменён заглушкой). До 22.12 область была одна, и
+## реплика героя «в очередь» стирала итог шага, который чтец ещё не дочитал (аудит, A7). В вежливой фразы добавляются
+## отдельными строками (чтец объявляет каждую новую), хранятся последние четыре; новый экран или окно (fresh) — заново.
 func _web_setup() -> void:
 	JavaScriptBridge.eval("""(function(){
 	  if (window.wnbSay) return;
-	  var live = document.getElementById('wnb-live');   // есть в странице сборки (web/shell.html)
-	  if (!live) {
-	    live = document.createElement('div');
-	    live.id = 'wnb-live'; live.setAttribute('aria-live', 'assertive'); live.setAttribute('role', 'status');
-	    live.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden';
-	    document.body.appendChild(live);
+	  function area(id, mode, role) {                   // обе есть в странице сборки (web/shell.html)
+	    var d = document.getElementById(id);
+	    if (!d) {
+	      d = document.createElement('div');
+	      d.id = id; d.setAttribute('aria-live', mode); d.setAttribute('role', role);
+	      d.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden';
+	      document.body.appendChild(d);
+	    }
+	    return d;
 	  }
-	  window.wnbSay = function(t, intr, voice){
-	    live.textContent = ''; setTimeout(function(){ live.textContent = t; }, 30);
+	  var live = area('wnb-live', 'assertive', 'status'), queue = area('wnb-live-q', 'polite', 'log');
+	  window.wnbSay = function(t, intr, voice, fresh){
+	    if (intr) {
+	      queue.textContent = '';                       // новое срочное — недочитанная очередь уже не нужна
+	      live.textContent = ''; setTimeout(function(){ live.textContent = t; }, 30);
+	    } else {
+	      if (fresh) queue.textContent = '';            // строки прежнего экрана
+	      var p = document.createElement('div');
+	      p.textContent = t; queue.appendChild(p);
+	      while (queue.childNodes.length > 4) queue.removeChild(queue.firstChild);
+	    }
 	    if (!voice || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;   // браузер без голоса
 	    if (intr) speechSynthesis.cancel();
 	    var u = new SpeechSynthesisUtterance(t);

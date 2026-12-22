@@ -38,7 +38,9 @@ func _draw() -> void:
 	brand_rect = Rect2()
 	if brand:
 		var b := Loc.t("КОЛЁСА И КОСТИ")
+		var was := UI.cap_whole(self, "", Vector2.ZERO)     # клавиша T: название игры в каждой шапке не читаем (как game.py)
 		brand_rect = UI.draw_text(self, b, Vector2(right, 16), 18, UI.GHOST, true, 2)
+		UI.cap_on = was
 		text_rects.append(brand_rect)
 		right -= UI.text_width(b, 18, true) + 16
 	var x0 := left

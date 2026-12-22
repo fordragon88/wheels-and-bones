@@ -93,6 +93,12 @@ func update_a11y() -> void:
 	accessibility_name = nm.strip_edges()
 
 
+## Имя для чтеца nm, а у выбранного пункта (active: открытая вкладка, урок, клиент) — «…, выбрано», как a11y_items в
+## game.py (22.12, аудит, A4: выбор был виден только цветом).
+func name_picked(nm: String) -> void:
+	accessibility_name = nm + (", " + Loc.t("выбрано") if active else "")
+
+
 func set_label(lbl: String, sub_text: String = "") -> void:
 	label = lbl
 	sub = sub_text

@@ -135,6 +135,27 @@ static func status_y(y: float, w: float, p: Rect2, note: String) -> float:
 	return y - maxf(0.0, bottom - (p.end.y - 72 - 6))
 
 
+## Строка окна кода «Скопировано… / Копирую… / Не удалось…» (по-русски). ok = null — браузер ещё не ответил.
+func status_text() -> String:
+	var ok: Variant = ui.get("ok")
+	if ok == null:
+		return "Копирую…"
+	if ok == true:
+		return "Скопировано в буфер обмена ✔"
+	if ui.get("kind") == "text":
+		return "Не удалось скопировать — перепиши итог с экрана."
+	if OS.has_feature("web"):
+		return "Не удалось скопировать — выдели строку выше и скопируй." if UI.touch() else \
+			"Не удалось скопировать — выдели строку выше и нажми Ctrl+C."   # 1.12 (G3): сенсорный — без клавиш
+	return "Буфер обмена недоступен — перепиши или сфотографируй код."
+
+
+## Она же вслух; пока исход неизвестен — "" (22.12, аудит, A2: чтец слышал «Скопировано», когда копирование не удалось).
+func said_status() -> String:
+	var ok: Variant = ui.get("ok")
+	return "" if ok == null else ("Скопировано в буфер обмена." if ok == true else status_text())
+
+
 ## Ряд кнопок окна; телефон — высота 56.
 @warning_ignore("integer_division")
 static func _row(p: Rect2, specs: Array, y: float) -> Array:
@@ -151,8 +172,9 @@ func _ready() -> void:
 	build()
 
 
-func build() -> void:
-	# пересборка («СНЯТЬ ВСЁ», «ОТПРАВИТЬ»): фокус и пункт клавиатуры — на тех же по имени кнопках
+func build(quiet: bool = false) -> void:
+	# пересборка («СНЯТЬ ВСЁ», «ОТПРАВИТЬ»): фокус и пункт клавиатуры — на тех же по имени кнопках; quiet — кнопку с
+	# фокусом вслух не называть (пришёл исход отправки: её название обрывало сообщение; 22.12, аудит, A5)
 	var fo := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var fnm := fo.name if fo != null and is_ancestor_of(fo) else StringName()
 	var kb := A11y.kb_save(self)
@@ -196,7 +218,7 @@ func build() -> void:
 	A11y.kb_restore(self, kb)
 	var n := find_child(fnm, true, false) if fnm != StringName() else null
 	if n is Control and (n as Control).focus_mode != Control.FOCUS_NONE:
-		UI.focus_later(n as Control)
+		UI.focus_later(n as Control, quiet)
 	queue_redraw()
 
 
@@ -236,6 +258,7 @@ func action(key: String) -> void:
 		ui["err"] = ""
 		Audio.sfx("tick")
 		_update_picks()
+		A11y.say_state(get_node_or_null("Pick_" + k) as Control)      # отмечено или снято (22.12, аудит, A4)
 		queue_redraw()
 		return
 	Share.dlg_action(self, key)
@@ -286,18 +309,8 @@ func _draw() -> void:
 				y = p.end.y - 128
 			y = status_y(y, w, p, str(ui.get("note", "")))
 			var ok: Variant = ui.get("ok")
-			var st := "Скопировано в буфер обмена ✔"
-			if ok == null:
-				st = "Копирую…"
-			elif ok == false:
-				if ui.get("kind") == "text":
-					st = "Не удалось скопировать — перепиши итог с экрана."
-				elif OS.has_feature("web"):
-					st = "Не удалось скопировать — выдели строку выше и скопируй." if UI.touch() else \
-						"Не удалось скопировать — выдели строку выше и нажми Ctrl+C."   # 1.12 (G3): сенсорный — без клавиш
-				else:
-					st = "Буфер обмена недоступен — перепиши или сфотографируй код."
-			UI.draw_text_w(self, Loc.t(st), Vector2(x, y), w, 16, UI.GOOD if ok == true else (UI.GREY if ok == null else UI.AMBER), true)
+			UI.draw_text_w(self, Loc.t(status_text()), Vector2(x, y), w, 16,
+				UI.GOOD if ok == true else (UI.GREY if ok == null else UI.AMBER), true)
 			if ui.get("note", "") != "":
 				UI.draw_wrapped(self, Loc.t(ui["note"]), Vector2(x, y + 26), w, 14, UI.GREY, false, 2, -1, 2)
 		"paste":
@@ -427,6 +440,20 @@ class ShareField extends Control:
 		focus_mode = Control.FOCUS_ALL
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		mouse_default_cursor_shape = Control.CURSOR_IBEAM
+		focus_entered.connect(_to_page)
+		focus_exited.connect(_from_page)
+
+	# Браузер (22.12, аудит, A1): клавиатура пришла на поле (↑, Tab) — печатать в поле страницы, его фокус — туда же.
+	# На сенсорном экране без клавиатуры не трогаем: фокус поля страницы открыл бы экранную клавиатуру.
+	func _to_page() -> void:
+		if _wid != "" and _web() and (UI.kb_active or not UI.touch()):
+			JavaScriptBridge.eval("wnbField.focus()", true)
+
+	# Фокус ушёл на кнопку или задание (крестовина, LB и RB геймпада) — курсор из поля страницы тоже: опрос видел «курсор в
+	# поле» и сразу возвращал фокус сюда, геймпадом с поля было не уйти (22.12, независимая проверка)
+	func _from_page() -> void:
+		if _wid != "" and _web():
+			JavaScriptBridge.eval("wnbField.blur()", true)
 
 	func value() -> String:
 		return str(dlg.ui.get(key, ""))
@@ -468,29 +495,50 @@ class ShareField extends Control:
 		return OS.has_feature("web") and not Share.test_mode
 
 	func _web_sync() -> void:
+		if focus_mode == Control.FOCUS_NONE:        # поверх окна справка — поле страницы спрятать (как wnbText), текст — в ui
+			if _wid != "":
+				_poll()
+				JavaScriptBridge.eval("wnbField.hide()", true)
+				_wid = ""
+			return
 		var xf := get_viewport().get_final_transform() * get_global_transform_with_canvas()
 		var r := xf * Rect2(Vector2.ZERO, size)
 		if _wid == "" or not r.is_equal_approx(_placed):
 			var first := _wid == ""
 			_wid = "%s_%d" % [key, get_instance_id()]
 			_placed = r
-			JavaScriptBridge.eval("wnbField.show(%s, %f, %f, %f, %f, %s, %d, %s, %f)" % [JSON.stringify(_wid), r.position.x,
+			# поле страницы забирает клавиатуру, только если фокус здесь (или играют мышью): после «СНЯТЬ ВСЁ» с клавиатуры
+			# фокус остаётся на кнопке (22.12, аудит, A1)
+			JavaScriptBridge.eval("wnbField.show(%s, %f, %f, %f, %f, %s, %d, %s, %f, %s)" % [JSON.stringify(_wid), r.position.x,
 				r.position.y, r.size.x, r.size.y, JSON.stringify(value()), max_len,
-				JSON.stringify(Loc.t("Код или ссылка") if key == "text" else Loc.t("Имя")), float(UI.fs(16)) * xf.get_scale().y], true)
+				JSON.stringify(Loc.t("Код или ссылка") if key == "text" else Loc.t("Имя")), float(UI.fs(16)) * xf.get_scale().y,
+				str(has_focus() or not UI.kb_active).to_lower()], true)
 			if first:
 				return
+		var p := _poll()
+		# курсор в поле страницы — пункт клавиатуры здесь: Tab, ↑ и ↓ (страница отдаёт их игре) ведут отсюда (A1)
+		if p.get("foc", false) and (not has_focus() or A11y.kb_cur != self):
+			A11y.focus_known(self)
+			grab_focus()
+			A11y.kb_cur = self
+		# Не сразу, а в конце кадра, как после нажатия клавиши: сообщение окна и его новый пункт звучат одной фразой. Прямо
+		# отсюда «Код не распознан…» обрывало название поля в следующем кадре (22.12, независимая проверка)
+		if int(p.get("esc", 0)) > 0:
+			Nav.back.call_deferred()
+		elif int(p.get("enter", 0)) > 0:
+			dlg.action.call_deferred("apply" if key == "text" else "make")
+
+	# Что в поле страницы: {v, enter, esc, foc}; текст — сразу в ui. {} — страница не ответила.
+	func _poll() -> Dictionary:
 		var p: Variant = JSON.parse_string(str(JavaScriptBridge.eval("wnbField.poll()", true)))
 		if not p is Dictionary:
-			return
+			return {}
 		var v := str(p.get("v", ""))
 		for z: String in Share.ZW:
 			v = v.replace(z, "")
 		if v != value():
 			set_value(v)
-		if int(p.get("esc", 0)) > 0:
-			Nav.back()
-		elif int(p.get("enter", 0)) > 0:
-			dlg.action("apply" if key == "text" else "make")
+		return p
 
 	func _exit_tree() -> void:
 		if _wid != "":
