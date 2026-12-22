@@ -954,7 +954,7 @@ async def sc_play(b):
     await p.key("F2", 800)
     st = await p.state()
     spoken = await p.pg.evaluate("window.__spoken.slice(-3)")
-    live = await p.pg.evaluate("(document.getElementById('wnb-live')||{}).textContent || ''")
+    live = await live_text(p)
     check(st.get("speech_on") is True, f"{p.name}: F2 включил озвучку")
     check(bool(live), f"{p.name}: текст в aria-live: «{live[:80]}»")
     check(bool(spoken), f"{p.name}: голос браузера вызван (заглушка): {spoken[:2]}")
@@ -2739,6 +2739,261 @@ async def sc_restore(b):
           f"{c.name}: возврат отдал свой прогресс ({sorted(st.get('done', []))}); загруженный — в копии ({ls[1]})")
     c.check_console()
     await c.ctx.close()
+
+# ---------------- окна кодов с клавиатуры и живые области чтеца (аудит 22.12, A1, A2, A7) ----------------
+
+AE_JS = "(()=>{const a=document.activeElement;return a?(a.id||a.tagName):'нет'})()"
+FLD_JS = "(()=>{const f=document.getElementById('wnb-field');return f?[getComputedStyle(f).display,f.readOnly,f.value]:null})()"
+LIVE_JS = """(()=>{const g=i=>{const e=document.getElementById(i);return e?[...(e.children.length?e.children:[e])].map(x=>x.textContent):null};
+    return {now: (g('wnb-live')||['']).join(' '), queue: g('wnb-live-q')}})()"""
+CLIP_DENY_JS = """(() => { const deny = () => Promise.reject(new Error('denied'));
+    try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: deny, readText: deny } }); } catch (e) {}
+    document.execCommand = function () { return false; }; })();"""
+
+
+SAYS_JS = """(() => { window.__says = []; const f = window.wnbSay;
+    window.wnbSay = function (t, now, on) { __says.push([t, !!now]); return f.apply(this, arguments); }; })()"""
+
+
+async def kb_open(p, name, wait=700, limit=60):
+    """Дойти стрелкой ↓ до пункта name и нажать Enter — как игрок без мыши (игра тогда произносит и пункты)."""
+    for _ in range(limit):
+        if (await p.state()).get("kb") == name:
+            await p.key("Enter", wait)
+            return True
+        await p.key("ArrowDown", 150)
+    return False
+
+
+async def live_text(p):
+    """Что стоит в обеих живых областях страницы (срочная и очередь) — одной строкой."""
+    r = await p.pg.evaluate(LIVE_JS)
+    return " | ".join([r["now"]] + (r["queue"] or []))
+
+
+async def sc_codekeys(b):
+    """Аудит 22.12: окна кодов в браузере — с клавиатуры и для чтеца.
+    1) «Ссылка-задание»: фокус в поле страницы «Имя»; ↓ ведёт к заданиям, ↑ и Tab / Shift+Tab — обратно в поле, набранное
+       цело; отметка произносится; «СНЯТЬ ВСЁ» с клавиатуры не уводит фокус в поле; Esc закрывает (раньше из поля не
+       выводили ни стрелки, ни Tab).
+    2) Копирование удалось: «Копирую…», потом «Скопировано» — и в живой области.
+    3) Копирование не удалось: чтец НЕ слышит «Скопировано», слышит «Не удалось…»; Esc, Enter и ↓ из поля «только чтение»
+       работают (раньше окно с клавиатуры было не закрыть).
+    4) Живые области: фраза «в очередь» не стирает срочную, срочная очищает очередь, в очереди не больше четырёх; новое
+       окно или экран начинают очередь заново (строки прежнего экрана из страницы уходят).
+    5) Геймпад: крестовина, LB и RB уводят с поля; под справкой поле страницы спрятано (независимая проверка).
+    6) Enter в самом поле кода: ошибка или вопрос звучат и не обрываются названием пункта; R с кнопки их повторяет.
+    7) После отказа копирования поле «Имя» снова печатает."""
+    p = await new_page(b, "codekeys", legacy=SKIP_SEED)
+    await p.boot()
+    await title_ready(p)
+    await p.press("Start", wait=1200)
+    await p.wait(lambda s: s.get("screen") == "hub", "мастерская", 15)
+    await game_tab(p)
+    await p.press("Share_build", wait=900)
+    await p.wait(lambda s: s.get("share_dlg") == "builder", "окно «Ссылка-задание»", 10)
+    ae = await p.pg.evaluate(AE_JS)
+    await p.pg.keyboard.type("Anna")
+    await p.key("ArrowDown", 400)
+    st = await p.state()
+    ae1 = await p.pg.evaluate(AE_JS)
+    first = st.get("kb", "")
+    check(ae == "wnb-field" and ae1 == "canvas" and first.startswith("Pick_"),
+          f"{p.name}: окно открылось — курсор в поле ({ae}); ↓ ведёт к заданиям (фокус {ae1}, пункт {first})")
+    await p.key("Enter", 400)
+    st = await p.state()
+    fld = await p.pg.evaluate(FLD_JS)
+    check(", selected" in (st.get("speech") or "") and fld and fld[2] == "Anna",
+          f"{p.name}: Enter отметил задание и сказал это («{(st.get('speech') or '')[-60:]}»), имя в поле цело ({fld and fld[2]})")
+    await p.key("ArrowUp", 400)
+    back = [await p.pg.evaluate(AE_JS), (await p.state()).get("kb")]
+    await p.pg.keyboard.type("B")
+    await p.pg.wait_for_timeout(300)
+    fld = await p.pg.evaluate(FLD_JS)
+    check(back == ["wnb-field", "Field"] and fld[2] == "AnnaB",
+          f"{p.name}: ↑ вернула в поле ({back}), печать продолжается с конца («{fld[2]}»)")
+    await p.key("Tab", 400)
+    t1 = [await p.pg.evaluate(AE_JS), (await p.state()).get("kb")]
+    await p.key("Shift+Tab", 400)
+    t2 = [await p.pg.evaluate(AE_JS), (await p.state()).get("kb")]
+    check(t1[0] == "canvas" and t1[1].startswith("Pick_") and t2 == ["wnb-field", "Field"],
+          f"{p.name}: Tab — к следующей группе ({t1}), Shift+Tab — обратно в поле ({t2})")
+    await p.key("Shift+Tab", 400)                         # с поля назад — к последней группе, «Кнопки»: СНЯТЬ ВСЁ — первая
+    k = (await p.state()).get("kb")
+    await p.key("Enter", 700)
+    st = await p.state()
+    ae2 = await p.pg.evaluate(AE_JS)
+    check(k == "Btn_clear" and ae2 == "canvas" and st.get("kb") == "Btn_clear" and st.get("share_dlg") == "builder",
+          f"{p.name}: «СНЯТЬ ВСЁ» с клавиатуры ({k}) — фокус остался на кнопке ({ae2}, {st.get('kb')})")
+    await p.key("Escape", 500)
+    st = await p.state()
+    check(st.get("share_dlg") == "" and st.get("settings") is True, f"{p.name}: Esc закрыл окно, настройки открыты")
+    # копирование удалось
+    await p.press("Share_code", wait=1500)
+    st = await p.wait(lambda s: s.get("share_dlg") == "show" and s.get("share_ok") is not None, "ответ браузера о буфере", 10)
+    live = await live_text(p)
+    check(st.get("share_ok") is True and "Copied to the clipboard" in live,
+          f"{p.name}: копирование удалось — окно ok={st.get('share_ok')}, в живой области «{live[:120]}»")
+    # живые области: срочная и очередь
+    r = await p.pg.evaluate("""(async () => { const w = ms => new Promise(r => setTimeout(r, ms));
+        const L = document.getElementById('wnb-live'), Q = document.getElementById('wnb-live-q'), o = [];
+        wnbSay('NOW-1', true, false); await w(80);
+        wnbSay('Q-1', false, false); wnbSay('Q-2', false, false); await w(80);
+        o.push([L.textContent, [...Q.children].map(x => x.textContent)]);
+        for (let i = 3; i < 9; i++) wnbSay('Q-' + i, false, false); await w(60);
+        o.push([L.textContent, [...Q.children].map(x => x.textContent)]);
+        wnbSay('NEW', false, false, true); await w(60);
+        o.push([L.textContent, [...Q.children].map(x => x.textContent)]);
+        wnbSay('NOW-2', true, false); await w(80);
+        o.push([L.textContent, Q.children.length]);
+        return {o, live: [L.getAttribute('aria-live'), Q.getAttribute('aria-live')]}; })()""")
+    check(r["o"] == [["NOW-1", ["Q-1", "Q-2"]], ["NOW-1", ["Q-5", "Q-6", "Q-7", "Q-8"]], ["NOW-1", ["NEW"]], ["NOW-2", 0]]
+          and r["live"] == ["assertive", "polite"],
+          f"{p.name}: живые области — очередь не стирает срочную, срочная и новый экран очищают очередь: {r['o']}, {r['live']}")
+    p.check_console()
+    await p.ctx.close()
+
+    # геймпад (независимая проверка 22.12): с поля «Имя» уводят крестовина и LB/RB — раньше опрос поля сразу возвращал фокус
+    g = await new_page(b, "codekeys_pad", legacy=SKIP_SEED)
+    await g.ctx.add_init_script(PAD_JS)
+    await g.boot()
+    await title_ready(g)
+    await g.press("Start", wait=1200)
+    await g.wait(lambda s: s.get("screen") == "hub", "мастерская", 15)
+    await game_tab(g)
+    await g.pg.evaluate("__padConnect(0)")
+    await g.pg.wait_for_timeout(700)
+    await g.press("Share_build", wait=900)
+    await g.wait(lambda s: s.get("share_dlg") == "builder", "окно «Ссылка-задание»", 10)
+
+    async def pad(btn, wait=450):
+        await g.pg.evaluate("(b) => __padBtn(0, b, true)", btn)
+        await g.pg.wait_for_timeout(120)
+        await g.pg.evaluate("(b) => __padBtn(0, b, false)", btn)
+        await g.pg.wait_for_timeout(wait)
+        return [await g.pg.evaluate(AE_JS), (await g.state()).get("kb")]
+    await g.pg.keyboard.type("Ann")
+    seq = [await pad(13) for _ in range(3)]                # крестовина вниз
+    check(all(x[0] == "canvas" and x[1].startswith("Pick_") for x in seq) and len({x[1] for x in seq}) == 3,
+          f"{g.name}: крестовина ↓ ×3 с поля «Имя» — по заданиям: {seq}")
+    st = await g.state()
+    await pad(0)                                           # A — отметить
+    st = await g.state()
+    check(", selected" in (st.get("speech") or ""), f"{g.name}: A отметила задание («{(st.get('speech') or '')[-50:]}»)")
+    up = [await pad(12) for _ in range(3)]                 # крестовина вверх — обратно в поле
+    await g.pg.keyboard.type("a")
+    await g.pg.wait_for_timeout(300)
+    fld = await g.pg.evaluate(FLD_JS)
+    check(up[-1] == ["wnb-field", "Field"] and fld[2] == "Anna", f"{g.name}: ↑ вернула в поле ({up[-1]}), имя «{fld[2]}»")
+    rb, lb = await pad(5), await pad(4)
+    check(rb[0] == "canvas" and rb[1].startswith("Pick_") and lb == ["wnb-field", "Field"],
+          f"{g.name}: RB — к заданиям ({rb}), LB — обратно в поле ({lb})")
+    # справка поверх окна: поле страницы спрятано, после неё — на месте с текстом
+    await pad(13)
+    await g.key("F1", 600)
+    st, fld = await g.state(), await g.pg.evaluate(FLD_JS)
+    await g.shot("1_help")
+    hid = st.get("help") is True and fld[0] == "none"
+    await g.key("Escape", 600)
+    st, fld2 = await g.state(), await g.pg.evaluate(FLD_JS)
+    check(hid and st.get("help") is False and st.get("share_dlg") == "builder" and fld2[0] == "block" and fld2[2] == "Anna",
+          f"{g.name}: справка поверх окна — поле страницы спрятано ({fld[0]}), после неё — {fld2[0]}, «{fld2[2]}»")
+    await pad(1)                                           # B — закрыть
+    st = await g.state()
+    check(st.get("share_dlg") == "" and st.get("settings") is True, f"{g.name}: B закрыла окно, настройки открыты")
+    g.check_console()
+    await g.ctx.close()
+
+    # Enter в самом поле кода: сообщение и новый пункт — одной фразой, ошибку не обрывает название поля
+    w = await new_page(b, "codekeys_enter", legacy=SKIP_SEED)
+    await w.boot()
+    await title_ready(w)
+    await w.press("Start", wait=1200)
+    await w.wait(lambda s: s.get("screen") == "hub", "мастерская", 15)
+    await game_tab(w)
+    await w.press("Share_code", wait=1200)
+    good = (await w.wait(lambda s: s.get("share_text"), "код прогресса", 10)).get("share_text")
+    await w.key("Escape", 500)
+    await w.pg.evaluate(SAYS_JS)
+    for bad in (True, False):                             # окно — с клавиатуры: мышью игра пункты не называет, обрывать нечему
+        check(await kb_open(w, "Share_paste"), f"{w.name}: до «ВСТАВИТЬ КОД» дошли стрелкой")
+        await w.wait(lambda s: s.get("share_dlg") == "paste", "окно «Вставить код»", 10)
+        await w.pg.keyboard.insert_text("nonsense" if bad else good)
+        await w.pg.wait_for_timeout(300)
+        await w.pg.evaluate("window.__says = []")
+        await w.key("Enter", 900)
+        st = await w.state()
+        says = await w.pg.evaluate("window.__says")
+        want = "Code not recognised" if bad else "Load progress from this code?"
+        cut = [x for x in says if want in x[0]]
+        after = says[says.index(cut[-1]) + 1:] if cut else []
+        check(st.get("share_dlg") == ("paste" if bad else "confirm") and len(cut) == 1 and not any(x[1] for x in after),
+              f"{w.name}: Enter в поле, {'неверный' if bad else 'верный'} код — «{want}» звучит и не обрывается: {says}")
+        if bad:                                            # R с кнопки повторяет ошибку, в поле буква — это буква
+            await w.key("ArrowDown", 400)
+            await w.pg.evaluate("window.__says = []")
+            await w.key("r", 400)
+            says = await w.pg.evaluate("window.__says")
+            await w.key("ArrowUp", 400)
+            await w.key("r", 300)
+            fld = await w.pg.evaluate(FLD_JS)
+            check(any(want in x[0] for x in says) and fld[2] == "nonsenser",
+                  f"{w.name}: R с кнопки повторила ошибку ({says}), в поле — буква («{fld[2]}»)")
+        await w.key("Escape", 600)
+    w.check_console()
+    await w.ctx.close()
+
+    q = await new_page(b, "codekeys_deny", legacy=SKIP_SEED)
+    await q.ctx.add_init_script(CLIP_DENY_JS)
+    q.allow += ["Setting OS clipboard is only possible", "denied"]
+    await q.boot()
+    await title_ready(q)
+    await q.press("Start", wait=1200)
+    await q.wait(lambda s: s.get("screen") == "hub", "мастерская", 15)
+    await game_tab(q)
+    for how in ("Escape", "Enter", "ArrowDown"):
+        await q.pg.evaluate("window.__lives = []; if (!window.__liveObs) { window.__liveObs = new MutationObserver(() => {"
+                            "for (const i of ['wnb-live', 'wnb-live-q']) { const t = document.getElementById(i).textContent; if (t) __lives.push(t); } });"
+                            "for (const i of ['wnb-live', 'wnb-live-q']) __liveObs.observe(document.getElementById(i), {childList: true, subtree: true, characterData: true}); }")
+        await q.press("Share_code", wait=1500)
+        st = await q.wait(lambda s: s.get("share_dlg") == "show" and s.get("share_ok") is not None, "ответ браузера о буфере", 10)
+        await q.pg.wait_for_timeout(500)
+        fld = await q.pg.evaluate(FLD_JS)
+        ae = await q.pg.evaluate(AE_JS)
+        said = " | ".join(await q.pg.evaluate("window.__lives"))
+        check(st.get("share_ok") is False and fld and fld[0] == "block" and fld[1] is True and ae == "wnb-field"
+              and "Could not copy" in said and "Copied to the clipboard" not in said,
+              f"{q.name}: копирование не удалось ({how}) — окно ok={st.get('share_ok')}, код в поле только для чтения; чтецу: "
+              f"«Could not copy…» {'Could not copy' in said}, ложного «Copied…» {'Copied to the clipboard' in said}")
+        await q.key(how, 700)
+        st = await q.state()
+        ae = await q.pg.evaluate(AE_JS)
+        if how == "ArrowDown":
+            check(ae == "canvas" and st.get("kb", "").startswith("Btn_") and st.get("share_dlg") == "show",
+                  f"{q.name}: ↓ из поля — к кнопкам окна ({ae}, {st.get('kb')})")
+        else:
+            check(st.get("share_dlg") == "" and st.get("settings") is True and ae == "canvas",
+                  f"{q.name}: {how} из поля — окно закрыто ({st.get('share_dlg')!r}), фокус у игры ({ae})")
+    await q.shot("1_copy_failed")
+    # ссылка-задание не скопировалась → Esc → конструктор: поле «Имя» печатает (раньше оставалось «только чтение»)
+    await q.key("Escape", 500)
+    await q.press("Share_build", wait=900)
+    await q.press("Pick_flat", wait=300)
+    await q.press("Btn_make", wait=1500)
+    await q.wait(lambda s: s.get("share_dlg") == "show" and s.get("share_ok") is False, "ссылка не скопирована", 10)
+    await q.pg.wait_for_timeout(400)
+    ro = (await q.pg.evaluate(FLD_JS))[1]
+    await q.key("Escape", 800)
+    st = await q.state()
+    box = await q.pg.evaluate("(()=>{const r=document.getElementById('wnb-field').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    await q.pg.mouse.click(*box)
+    await q.pg.keyboard.type("Olga")
+    await q.pg.wait_for_timeout(300)
+    fld = await q.pg.evaluate(FLD_JS)
+    check(ro is True and st.get("share_dlg") == "builder" and fld == ["block", False, "Olga"],
+          f"{q.name}: ссылка не скопировалась (поле только чтение: {ro}) → Esc → «Имя» печатает: {fld}")
+    q.check_console()
+    await q.ctx.close()
 
 
 async def text_state(p):
@@ -6567,7 +6822,8 @@ SCENARIOS = {"boot": sc_boot, "play": sc_play, "links": sc_links, "migrate": sc_
              "prof": sc_prof, "screens": sc_screens, "tabs": sc_tabs, "store": sc_store, "loader": sc_loader,
              "netfail": sc_netfail, "fsexit": sc_fsexit, "res": sc_resparam, "zoom": sc_zoom, "assign": sc_assign,
              "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "headmsg": sc_headmsg, "barty": sc_barty, "fixshots": sc_fixshots, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
-             "embed": sc_embed, "counter": sc_counter, "nostore": sc_nostore, "nostore2": sc_nostore2, "sendresult": sc_sendresult, "gllost": sc_gllost, "restore": sc_restore}
+             "embed": sc_embed, "counter": sc_counter, "nostore": sc_nostore, "nostore2": sc_nostore2, "sendresult": sc_sendresult, "gllost": sc_gllost, "restore": sc_restore,
+             "codekeys": sc_codekeys}
 TIMEOUT ={"screens": 5400, "phonetext": 7200, "embed": 1800,            # все экраны × 4 прохода — долго
            # a11y — 7 загрузок игры подряд (calm, kb_order, 4 × calm_*, перезагрузка): под нагрузкой (Firefox, 29.11)
            # не уложились в 600 с (TimeoutError на calm_unset); проверки те же, ждём дольше
