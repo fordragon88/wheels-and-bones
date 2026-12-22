@@ -2279,6 +2279,8 @@ async def sc_sendresult(b):
     4) Итог изменился между попытками (окно итога открывается и до конца задания: сделан 1 пункт из 2, отправка не
        удалась, потом задание доделано): уходит НОВЫЙ итог с обоими пунктами, а не прежний неполный; прежний убран
        из очереди страницы.
+    5) Аудит 22.12 (S2): неполный итог ушёл УСПЕШНО, потом доделан ещё пункт — пометка «отправлено» снимается, полный
+       итог уходит новым запросом (раньше кнопка гасла навсегда).
     В настоящую таблицу ничего не уходит: адрес перехвачен (fb_route)."""
     p = await new_page(b, "send_fail", legacy=SKIP_SEED)
     await fb_route(p)
@@ -2462,6 +2464,279 @@ async def sc_sendresult(b):
           f"{c.name}: итог помечен отправленным ({s.get('assign_sent')}); прежний неполный итог убран из очереди "
           f"страницы — позже сам не уйдёт ({q[:60]})")
     await c.shot("2_full_sent")
+    c.check_console()
+    await c.ctx.close()
+
+    # 5) аудит 22.12 (S2): неполный итог ушёл УСПЕШНО → доделан ещё пункт → пометка «отправлено» снята, полный итог
+    #    уходит новым запросом (раньше кнопка гасла навсегда и у учителя оставалось «1 из 2»)
+    g = await new_page(b, "send_partial", legacy=SKIP_SEED)
+    await fb_route(g)
+    await g.boot("&jobs=flat,caster&from=" + urllib.parse.quote("Анна"))
+    await g.wait(lambda s: bool(s.get("assign")), "задание из ссылки", 20)
+    await title_ready(g)
+    await g.press("Start", wait=1200)
+    await g.wait(lambda s: s.get("screen") == "hub", "мастерская задания", 15)
+    await job_to_hub(g, "flat")
+    await g.pg.wait_for_timeout(900)
+    await g.press("Summary", wait=900)                    # «ИТОГ ЗАДАНИЯ — что уже сделано»
+    await g.wait(lambda s: s.get("share_dlg") == "summary", "окно итога до конца задания", 10)
+    await g.pg.wait_for_timeout(600)
+    await g.press("Btn_send", wait=100)
+    st, dt = await wait_toast(g, SENT_WORDS + UNSENT_WORDS, 8)
+    await g.pg.wait_for_timeout(700)
+    s = await g.state()
+    d1 = json.loads(g.fb[0]["body"]) if g.fb else {}
+    part = bool((d1.get("jobs") or {}).get("flat", {}).get("done")) and not (d1.get("jobs") or {}).get("caster", {}).get("done")
+    check(len(g.fb) == 1 and _has(st, SENT_WORDS) and part and s.get("assign_sent") is True,
+          f"{g.name}: сделан 1 пункт из 2 — неполный итог ушёл ({part}) и помечен отправленным ({s.get('assign_sent')}), "
+          f"запросов {len(g.fb)}")
+    await g.press("Btn_send", wait=900)                   # итог тот же — «УЖЕ ОТПРАВЛЕНО»
+    check(len(g.fb) == 1, f"{g.name}: пока итог тот же, нажатие ничего не шлёт (запросов {len(g.fb)})")
+    await g.press("Btn_close", wait=700)
+    await job_to_hub(g, "caster")
+    await g.wait(lambda s: s.get("share_dlg") == "summary", "окно итога после второго пункта", 15)
+    await g.pg.wait_for_timeout(900)
+    s = await g.state()
+    check(s.get("assign_sent") is False,
+          f"{g.name}: доделан второй пункт — пометка «отправлено» снята ({s.get('assign_sent')}): полный итог можно отправить")
+    await g.shot("1_can_send_again")
+    await toast_gone(g)
+    await g.press("Btn_send", wait=100)
+    st, dt = await wait_toast(g, SENT_WORDS + UNSENT_WORDS, 8)
+    await g.pg.wait_for_timeout(700)
+    s = await g.state()
+    d2 = json.loads(g.fb[1]["body"]) if len(g.fb) > 1 else {}
+    full = all((d2.get("jobs") or {}).get(k, {}).get("done") for k in ("flat", "caster"))
+    check(len(g.fb) == 2 and _has(st, SENT_WORDS) and full and bool(d2.get("uid")) and d2.get("uid") != d1.get("uid")
+          and s.get("assign_sent") is True,
+          f"{g.name}: полный итог ушёл новым запросом (оба пункта: {full}, uid другой: {d2.get('uid') != d1.get('uid')}) "
+          f"и помечен отправленным ({s.get('assign_sent')}); запросов {len(g.fb)}")
+    await g.pg.reload()
+    await g.wait(lambda s: s.get("screen") in ("title", "hub"), "перезагрузка", 60)
+    await g.pg.wait_for_timeout(3000)
+    s = await g.state()
+    check(s.get("assign_sent") is True and len(g.fb) == 2,
+          f"{g.name}: после перезагрузки итог по-прежнему отправлен ({s.get('assign_sent')}), новых запросов нет "
+          f"({len(g.fb) - 2})")
+    g.check_console()
+    await g.ctx.close()
+
+
+# ---------------- «Вернуть прежний прогресс» (аудит 22.12, S1 и S4) ----------------
+
+RESTORE_FIVE = ["bearing", "brake", "caster", "flat", "spokes"]
+RESTORED_WORDS = ("Your previous progress is back.", "Прежний прогресс возвращён.")
+CONFIRM_WAIT = 1000                                        # мс: дольше защиты «ДА» (0,7 с) в вопросах о замене прогресса
+RESTORE_LS = """(() => { const g = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return 'битый'; } };
+    const d = x => (x && x.done) ? x.done.slice().sort() : x;
+    return [d(g('wnb-godot:save.json')), d(g('wnb-godot:save.bak.json')), localStorage.getItem('wnb-godot:save.bak.sig') || ''];
+})()"""
+
+
+def godot_seed(save, bak=None):
+    """Сохранение (и копия прежнего прогресса) Godot-версии — ключами localStorage до запуска игры, раз на вкладку."""
+    js = f"localStorage.setItem('wnb-godot:save.json', {json.dumps(json.dumps(save))});"
+    if bak is not None:
+        js += f"localStorage.setItem('wnb-godot:save.bak.json', {json.dumps(json.dumps(bak))});"
+    return "if (!sessionStorage.getItem('wnb-test-godot-seeded')) {" + js + "sessionStorage.setItem('wnb-test-godot-seeded', '1');}"
+
+
+def progress_save(ids, skipped=True):
+    return {"done": sorted(ids), "garage": [[j, 3] for j in ids], "exam_passed": False, "seat_done": [],
+            "seat_quiz_ok": False, "tutorial_skipped": skipped, "ending_seen": False}
+
+
+async def game_tab(p):
+    """Настройки → вкладка «Игра» (из мастерской или с титула)."""
+    await p.press("Gear", wait=900)
+    if not (await p.state()).get("settings"):
+        await p.press("Gear", wait=900)
+    await p.press("Tab_game", wait=600)
+
+
+async def restore_ask(p):
+    """«Вернуть прежний прогресс» → открыт вопрос. Состояние игры с вопросом (или {} — вопроса нет)."""
+    await game_tab(p)
+    await p.press("Share_restore", wait=700)
+    st = await p.wait(lambda s: s.get("share_dlg") == "confirm", "вопрос перед возвратом прогресса", 10)
+    await p.pg.wait_for_timeout(CONFIRM_WAIT)             # «ДА» вопроса молчит первые 0,7 с (защита от двойного нажатия)
+    return st
+
+
+async def restore_yes(p):
+    await p.press("Btn_yes", wait=1200)
+    await p.wait(lambda s: s.get("share_dlg") == "" and not s.get("settings"), "возврат выполнен, окна закрыты", 10)
+    await p.pg.wait_for_timeout(400)
+    return await p.state(), await p.pg.evaluate(RESTORE_LS)
+
+
+async def sc_restore(b):
+    """Аудит 22.12 (S1, S4): «Вернуть прежний прогресс» в настоящем браузере (localStorage).
+    1) Сценарий аудита: сейчас 5 ремонтов, в копии — пустой прогресс (когда-то прогресс перенесли кодом на новое
+       устройство). Кнопка открывает вопрос и ничего не меняет; «НЕТ» и Esc — всё как было; «ДА» — обмен: в игре
+       прежний прогресс, нынешний — в копии, кнопка осталась; второй раз «ДА» — все 5 на месте; перезагрузка страницы —
+       то же. Раньше кнопка срабатывала сразу, копия удалялась, а нынешний прогресс пропадал.
+    2) Телефон, английский: вопрос и обмен.
+    3) Свой прогресс → код другого прогресса вставлен ДВАЖДЫ → в копии по-прежнему свой, возврат отдаёт свой (раньше
+       вторая вставка затирала копию своего прогресса).
+    Плюс двойное нажатие: два щелчка в левую часть «Сбросить прогресс» (компьютер) и два касания в правый нижний край
+    «Вернуть прежний прогресс» (телефон) не проходят сквозь вопрос — «ДА» молчит первые 0,7 с после его появления."""
+    empty = progress_save([], skipped=False)
+    p = await new_page(b, "restore")
+    await p.ctx.add_init_script(godot_seed(progress_save(RESTORE_FIVE), empty))
+    await p.boot()
+    await title_ready(p)
+    await p.press("Lang", wait=500)                       # браузер стартует по-английски — русский кнопкой
+    await p.press("Start", wait=1200)
+    st = await p.wait(lambda s: s.get("screen") == "hub", "мастерская", 15)
+    ls = await p.pg.evaluate(RESTORE_LS)
+    check(sorted(st.get("done", [])) == RESTORE_FIVE and ls[1] == [],
+          f"{p.name}: исходное — в игре 5 ремонтов ({len(st.get('done', []))}), в копии пустой прогресс ({ls[1]})")
+    # двойной щелчок по левой части «СБРОСИТЬ ПРОГРЕСС»: «ДА, СБРОСИТЬ» появляется под курсором — срабатывать не должна
+    # (раньше второй щелчок стирал прогресс без возврата)
+    await game_tab(p)
+    st = await p.state()
+    r = next((x for x in st.get("buttons", []) if x[0] == "Reset"), None)
+    if check(r is not None, f"{p.name}: кнопка «Сбросить прогресс» на вкладке «Игра» ({r})"):
+        x, y = r[1] + r[3] * 0.15, r[2] + r[4] * 0.5
+        await p.tap_xy(x, y)
+        await p.pg.wait_for_timeout(130)
+        await p.tap_xy(x, y)
+        await p.pg.wait_for_timeout(900)
+        st = await p.state()
+        names = [x_[0] for x_ in st.get("buttons", [])]
+        ls = await p.pg.evaluate(RESTORE_LS)
+        check(sorted(st.get("done", [])) == RESTORE_FIVE and ls[0] == RESTORE_FIVE and st.get("screen") == "hub"
+              and "ResetYes" in names,
+              f"{p.name}: двойной щелчок по «Сбросить прогресс» — прогресс цел ({len(st.get('done', []))} в игре, "
+              f"{ls[0]} в хранилище), вопрос на экране ({'ResetYes' in names}), экран {st.get('screen')}")
+        await p.shot("0_reset_question")
+        if "ResetNo" in names:
+            await p.press("ResetNo", wait=600)
+    if (await p.state()).get("settings"):
+        await p.key("Escape", 600)
+    st = await restore_ask(p)
+    ls = await p.pg.evaluate(RESTORE_LS)
+    check(st.get("share_dlg") == "confirm" and sorted(st.get("done", [])) == RESTORE_FIVE and ls[0] == RESTORE_FIVE
+          and ls[1] == [],
+          f"{p.name}: одно нажатие — открыт вопрос («{st.get('share_dlg')}»), прогресс и копия не тронуты (в игре "
+          f"{len(st.get('done', []))}, копия {ls[1]})")
+    info(f"{p.name}: озвучка вопроса: «{(st.get('speech') or '')[:230]}»")
+    await p.shot("1_confirm")
+    await p.press("Btn_no", wait=700)
+    st = await p.state()
+    ls = await p.pg.evaluate(RESTORE_LS)
+    check(st.get("share_dlg") == "" and st.get("settings") is True and sorted(st.get("done", [])) == RESTORE_FIVE
+          and ls[0] == RESTORE_FIVE and ls[1] == [],
+          f"{p.name}: «НЕТ» — вопрос закрыт, настройки открыты ({st.get('settings')}), ничего не изменилось; фокус "
+          f"клавиатуры — {st.get('kb')}")
+    await p.press("Share_restore", wait=700)
+    await p.wait(lambda s: s.get("share_dlg") == "confirm", "вопрос (второй раз)", 10)
+    await p.key("Escape", 700)
+    st = await p.state()
+    ls = await p.pg.evaluate(RESTORE_LS)
+    check(st.get("share_dlg") == "" and st.get("settings") is True and sorted(st.get("done", [])) == RESTORE_FIVE
+          and ls[1] == [], f"{p.name}: Esc — вопрос закрыт, настройки открыты, ничего не изменилось")
+    await p.press("Share_restore", wait=700)
+    await p.wait(lambda s: s.get("share_dlg") == "confirm", "вопрос (третий раз)", 10)
+    st, ls = await restore_yes(p)
+    check(st.get("done") == [] and ls[0] == [] and ls[1] == RESTORE_FIVE,
+          f"{p.name}: «ДА» — обмен: в игре прежний (пустой) прогресс ({st.get('done')}), нынешние 5 ремонтов — в копии "
+          f"({ls[1]})")
+    check(_has(st, RESTORED_WORDS) and st.get("screen") == "hub",
+          f"{p.name}: плашка «{st.get('toast', '')[:40]}», экран {st.get('screen')}")
+    await p.shot("2_swapped")
+    st = await restore_ask(p)                             # кнопка осталась: тем же путём — обратно
+    check(st.get("share_dlg") == "confirm", f"{p.name}: после возврата кнопка осталась и снова спрашивает")
+    await p.shot("3_confirm_back")
+    st, ls = await restore_yes(p)
+    check(sorted(st.get("done", [])) == RESTORE_FIVE and ls[0] == RESTORE_FIVE and ls[1] == [],
+          f"{p.name}: второй возврат — все 5 ремонтов на месте ({sorted(st.get('done', []))}), в копии снова пустой "
+          f"прогресс ({ls[1]})")
+    await p.pg.reload()
+    await p.wait(lambda s: s.get("screen") in ("title", "hub"), "перезагрузка", 60)
+    await p.pg.wait_for_timeout(1500)
+    st = await p.state()
+    check(sorted(st.get("done", [])) == RESTORE_FIVE,
+          f"{p.name}: после перезагрузки страницы 5 ремонтов на месте ({sorted(st.get('done', []))})")
+    p.check_console()
+    await p.ctx.close()
+
+    q = await new_page(b, "restore_phone", touch=True, mobile=True, w=740, h=360, dpr=3)
+    await q.ctx.add_init_script(godot_seed(progress_save(RESTORE_FIVE), empty))
+    await orient(q, 740, 360, True, 3)
+    await q.boot()
+    await title_ready(q)
+    await q.press("Start", wait=1200)
+    await q.wait(lambda s: s.get("screen") == "hub", "мастерская (телефон)", 15)
+    # телефон: «ДА» вопроса заходит на нижний край кнопки — двойное касание туда не должно менять прогресс
+    await game_tab(q)
+    st = await q.state()
+    r = next((x for x in st.get("buttons", []) if x[0] == "Share_restore"), None)
+    if check(r is not None, f"{q.name}: кнопка «Вернуть прежний прогресс» ({r})"):
+        x, y = r[1] + r[3] * 0.85, r[2] + r[4] * 0.92
+        await q.tap_xy(x, y)
+        await q.pg.wait_for_timeout(150)
+        await q.tap_xy(x, y)
+        await q.pg.wait_for_timeout(900)
+        st = await q.state()
+        ls = await q.pg.evaluate(RESTORE_LS)
+        check(sorted(st.get("done", [])) == RESTORE_FIVE and ls[0] == RESTORE_FIVE and ls[1] == [],
+              f"{q.name}: двойное касание по правому нижнему краю кнопки — прогресс и копия целы (в игре "
+              f"{len(st.get('done', []))}, копия {ls[1]}; окно «{st.get('share_dlg')}»)")
+        if st.get("share_dlg") == "confirm":
+            await q.press("Btn_no", wait=600)
+    if (await q.state()).get("settings"):
+        await q.key("Escape", 600)
+    st = await restore_ask(q)
+    check(st.get("share_dlg") == "confirm" and sorted(st.get("done", [])) == RESTORE_FIVE,
+          f"{q.name}: телефон, английский — вопрос открыт, прогресс не тронут")
+    await q.shot("1_confirm")
+    st, ls = await restore_yes(q)
+    check(st.get("done") == [] and ls[0] == [] and ls[1] == RESTORE_FIVE and _has(st, RESTORED_WORDS),
+          f"{q.name}: «YES» — обмен (в игре {st.get('done')}, в копии {ls[1]}), плашка «{st.get('toast', '')[:40]}»")
+    q.check_console()
+    await q.ctx.close()
+
+    # код другого прогресса — из самой игры (вкладка с прогрессом [brake] → «Скопировать код»)
+    a = await new_page(b, "restore_code")
+    await a.ctx.add_init_script(godot_seed(progress_save(["brake"])))
+    await a.boot()
+    await title_ready(a)
+    await a.press("Start", wait=1200)
+    await a.wait(lambda s: s.get("screen") == "hub", "мастерская (источник кода)", 15)
+    await game_tab(a)
+    await a.press("Share_code", wait=800)
+    code = await clip_text(a)
+    await a.ctx.close()
+    if not check(code.startswith("P."), f"restore_code: код прогресса [brake] получен ({code[:20]}…)"):
+        return
+    own = ["flat", "spokes"]
+    c = await new_page(b, "restore_twice")
+    await c.ctx.add_init_script(godot_seed(progress_save(own)))
+    await c.boot()
+    await title_ready(c)
+    await c.press("Start", wait=1200)
+    await c.wait(lambda s: s.get("screen") == "hub", "мастерская (свой прогресс)", 15)
+    for i in (1, 2):
+        await game_tab(c)
+        await c.press("Share_paste", wait=800)
+        await c.pg.fill("#wnb-field", code)
+        await c.pg.press("#wnb-field", "Enter")
+        await c.wait(lambda s: s.get("share_dlg") == "confirm", f"вопрос о загрузке кода ({i})", 10)
+        await c.pg.wait_for_timeout(CONFIRM_WAIT)
+        await c.press("Btn_yes", wait=1200)
+        st = await c.wait(lambda s: s.get("share_dlg") == "" and s.get("done") == ["brake"], f"код загружен ({i})", 10)
+        await c.pg.wait_for_timeout(400)
+        ls = await c.pg.evaluate(RESTORE_LS)
+        check(ls[0] == ["brake"] and ls[1] == own,
+              f"{c.name}: код вставлен {i}-й раз — в игре {ls[0]}, в копии свой прогресс {ls[1]}"
+              + ("" if i == 1 else " (раньше вторая вставка клала в копию прогресс из кода)"))
+    st = await restore_ask(c)
+    await c.shot("1_confirm")
+    st, ls = await restore_yes(c)
+    check(sorted(st.get("done", [])) == own and ls[0] == own and ls[1] == ["brake"],
+          f"{c.name}: возврат отдал свой прогресс ({sorted(st.get('done', []))}); загруженный — в копии ({ls[1]})")
     c.check_console()
     await c.ctx.close()
 
@@ -2659,7 +2934,7 @@ async def sc_tabs(b):
     await a.pg.wait_for_timeout(500)
     await a.press("Gear", wait=600)
     await a.press("Tab_game", wait=400)
-    await a.press("Reset", wait=400)
+    await a.press("Reset", wait=900)                      # «ДА, СБРОСИТЬ» молчит первые 0,7 с (22.12)
     await a.press("ResetYes", wait=1200)
     st = await a.wait(lambda s: s.get("screen") == "title", "A: титул после сброса", 15)
     check(st.get("done") == [], f"tabs: A сбросила прогресс ({st.get('done')})")
@@ -2688,7 +2963,7 @@ async def sc_tabs(b):
     await a.pg.bring_to_front()
     await a.press("Gear", wait=600)
     await a.press("Tab_game", wait=400)
-    await a.press("Reset", wait=400)
+    await a.press("Reset", wait=900)                      # «ДА, СБРОСИТЬ» молчит первые 0,7 с (22.12)
     await a.press("ResetYes", wait=1200)
     await a.wait(lambda s: s.get("screen") == "title", "A: титул после сброса", 15)
     gen_a = json.loads(await a.pg.evaluate("localStorage.getItem('wnb-godot:save.json')") or "{}").get("gen")
@@ -2791,6 +3066,10 @@ async def sc_store(b):
           f"store: сохранение Godot из user:// (IndexedDB) перенесено в localStorage один раз: done={st.get('done')}, "
           f"moved={keys[0]}, ключ save.json={keys[1]}")
     p.allow += ["SecurityError", "insecure"]
+    # 22.12: Firefox изредка (1 прогон из 4) отдаёт «pageerror: The operation was aborted» (AbortError) со страницы
+    # «?fill=1» — оборванная загрузка при уходе с неё на следующий адрес (тот же род помехи, что «Error in input
+    # stream» выше); к хранилищу отношения не имеет. pageerror список allow не смотрит — убираем из собранного
+    p.errors = [e for e in p.errors if not (e.startswith("pageerror: The operation was aborted") and "fill=1" in e)]
     p.check_console()
     await p.ctx.close()
     for tag, js in (("throw", "Object.defineProperty(window, 'indexedDB', { configurable: true, get() { throw new "
@@ -6288,7 +6567,7 @@ SCENARIOS = {"boot": sc_boot, "play": sc_play, "links": sc_links, "migrate": sc_
              "prof": sc_prof, "screens": sc_screens, "tabs": sc_tabs, "store": sc_store, "loader": sc_loader,
              "netfail": sc_netfail, "fsexit": sc_fsexit, "res": sc_resparam, "zoom": sc_zoom, "assign": sc_assign,
              "pad": sc_pad, "bg": sc_bg, "music": sc_music, "phonetext": sc_phonetext, "phonebig": sc_phonebig, "toolbig": sc_toolbig, "toolpc": sc_toolpc, "toast": sc_toast, "stepnote": sc_stepnote, "jobhead": sc_jobhead, "headmsg": sc_headmsg, "barty": sc_barty, "fixshots": sc_fixshots, "sfxout": sc_sfxout, "diag": sc_diag, "envphone": sc_envphone, "muteicon": sc_muteicon, "volslide": sc_volslide, "seatrough": sc_seatrough,
-             "embed": sc_embed, "counter": sc_counter, "nostore": sc_nostore, "nostore2": sc_nostore2, "sendresult": sc_sendresult, "gllost": sc_gllost}
+             "embed": sc_embed, "counter": sc_counter, "nostore": sc_nostore, "nostore2": sc_nostore2, "sendresult": sc_sendresult, "gllost": sc_gllost, "restore": sc_restore}
 TIMEOUT ={"screens": 5400, "phonetext": 7200, "embed": 1800,            # все экраны × 4 прохода — долго
            # a11y — 7 загрузок игры подряд (calm, kb_order, 4 × calm_*, перезагрузка): под нагрузкой (Firefox, 29.11)
            # не уложились в 600 с (TimeoutError на calm_unset); проверки те же, ждём дольше
