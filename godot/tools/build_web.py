@@ -22,6 +22,7 @@
          с game.py). По умолчанию — тестовый адрес (DEFAULT_BASE).
 --serve [PORT] — после сборки раздать build/web/ локально (http://127.0.0.1:PORT/, по умолчанию 8060)."""
 import argparse
+import glob
 import gzip
 import hashlib
 import json
@@ -476,6 +477,17 @@ def copy_frames():
                   pred=lambda rel: rel.endswith(".webp") and (rel.startswith("turntable/") or rel.startswith("anim/")))
 
 
+def posters():
+    """Заставка загрузки и праздничные постеры (страница выбирает по дате): art_tests/web_splash*.jpg → splash*.jpg.
+    Каждая картинка, названная в стилях страницы, должна лежать рядом с ней — иначе вместо постера пустой фон."""
+    for fn in sorted(glob.glob(os.path.join(ROOT, "art_tests", "web_splash*.jpg"))):
+        shutil.copy2(fn, os.path.join(OUT, os.path.basename(fn)[len("web_"):]))
+    html = open(os.path.join(OUT, "index.html"), encoding="utf-8").read()
+    miss = [n for n in sorted(set(re.findall(r"url\((splash\w*\.jpg)\)", html))) if not os.path.exists(os.path.join(OUT, n))]
+    if miss:
+        raise SystemExit(f"нет картинки заставки: {', '.join(miss)} (ждём в art_tests как web_<имя>)")
+
+
 def report(exe, pck, themes):
     p = lambda fn: os.path.join(OUT, fn)
     wasm, js = p(exe + ".wasm"), p(exe + ".js")
@@ -547,9 +559,7 @@ def build(base_url=DEFAULT_BASE, sync=False, counter=True):
     exe, pck = stamp()
     tag = add_counter(counter)
     log(f"   licenses.txt — {licenses() // 1024} КБ (игра, шрифты, движок Godot и его библиотеки)")
-    splash = os.path.join(ROOT, "art_tests", "web_splash.jpg")
-    if os.path.exists(splash):
-        shutil.copy2(splash, os.path.join(OUT, "splash.jpg"))
+    posters()
     sizes = report(exe, pck, themes)
     code = re.search(r"https://([\w-]+)\.goatcounter\.com", tag)
     with open(os.path.join(OUT, "build_info.json"), "w", encoding="utf-8") as f:

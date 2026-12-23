@@ -26,6 +26,9 @@ html, body { width: 100%; height: 100%; background: #18161e; overflow: hidden; t
 #wnb-load { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
   justify-content: flex-end; padding-bottom: 8vh; box-sizing: border-box; color: #f0b85a; transition: opacity .6s;
   background: linear-gradient(to bottom, rgba(0,0,0,0) 45%, rgba(10,8,14,.75) 100%), #1d1b24 url(splash.jpg) center / cover no-repeat; }
+/* праздничный постер: класс на <html> ставит скрипт сразу под стилями; браузер качает только одну картинку */
+.wnb-xmas #wnb-load { background-image: linear-gradient(to bottom, rgba(0,0,0,0) 45%, rgba(10,8,14,.75) 100%), url(splash_xmas.jpg); }
+.wnb-newyear #wnb-load { background-image: linear-gradient(to bottom, rgba(0,0,0,0) 45%, rgba(10,8,14,.75) 100%), url(splash_newyear.jpg); }
 #wnb-load .t { font: bold clamp(30px, 6vw, 60px) Georgia, "Times New Roman", serif; letter-spacing: 2px;
   text-shadow: 0 2px 16px #000, 0 0 3px #000; margin-bottom: 10px; }
 #wnb-load progress { width: min(460px, 80vw); height: 14px; accent-color: #e8a33d; }
@@ -66,6 +69,18 @@ html, body, #canvas { overscroll-behavior: none; }
   background: rgba(0,0,0,.6); font: bold 13px sans-serif; opacity: .9; }
 @media (max-height: 480px) { #wnb-load { padding-bottom: 3vh; } #wnb-load .t { margin-bottom: 4px; } }
 </style>
+<script>
+// Постер заставки к праздникам (владелец, 23.12: один — на Рождество, второй — на Новый год) — по дате на устройстве
+// игрока: 15–26 декабря — splash_xmas.jpg, 27 декабря – 10 января — splash_newyear.jpg, остальное время — splash.jpg.
+// ?poster=xmas|newyear|0 — показать нужный в любой день (0 — обычный).
+(function () {
+  var d = new Date(), k = (d.getMonth() + 1) * 100 + d.getDate();          // 1225 — 25 декабря
+  var p = k >= 1215 && k <= 1226 ? 'xmas' : k >= 1227 || k <= 110 ? 'newyear' : '';
+  var q = /[?&]poster=(xmas|newyear|0)(&|#|$)/.exec(location.search);
+  if (q) p = q[1] === '0' ? '' : q[1];
+  if (p) document.documentElement.classList.add('wnb-' + p);
+})();
+</script>
 <script>
 // --- окружение (28.11, отзыв с iPhone: телефонный режим не включился): ОДНО правило для страницы и игры (ui.gd
 // touch()/phone() берут его отсюда). Маленький экран — меньшая сторона экрана < 600 CSS px. Телефон — маленький экран

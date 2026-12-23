@@ -6817,7 +6817,47 @@ async def embed_phone(b):
     await q.ctx.close()
 
 
-SCENARIOS = {"boot": sc_boot, "play": sc_play, "links": sc_links, "migrate": sc_migrate, "net404": sc_net404,
+async def sc_poster(b):
+    """Постер заставки по дате (23.12): 15–26 декабря — рождественский, 27 декабря – 10 января — новогодний, в остальные
+    дни обычный; ?poster= сильнее даты. Движок и пакет не качаем — смотрим только страницу. Границы дней — по часам
+    игрока: первый день с 00:01, последний до 23:59."""
+    xm, ny, plain = "splash_xmas.jpg", "splash_newyear.jpg", "splash.jpg"
+    days = [((2026, 12, 14, 23, 59), "", plain), ((2026, 12, 15, 0, 1), "", xm), ((2026, 12, 25, 12, 0), "", xm),
+            ((2026, 12, 26, 23, 59), "", xm), ((2026, 12, 27, 0, 1), "", ny), ((2026, 12, 31, 23, 59), "", ny),
+            ((2027, 1, 1, 0, 1), "", ny), ((2027, 1, 10, 23, 59), "", ny), ((2027, 1, 11, 0, 1), "", plain),
+            ((2027, 7, 1, 12, 0), "", plain), ((2027, 7, 1, 12, 0), "&poster=xmas", xm),
+            ((2027, 7, 1, 12, 0), "&poster=newyear", ny), ((2026, 12, 25, 12, 0), "&poster=0", plain)]
+    for i, (d, q, want) in enumerate(days):
+        asked = []
+
+        async def hook(r, path):
+            fn = path.rsplit("/", 1)[-1]
+            if fn.startswith("splash"):
+                asked.append(fn)
+            if path.endswith((".wasm", ".pck")):
+                await r.abort()
+                return True
+            return False
+        phone = i in (3, 5)                               # два снимка — как на телефоне боком
+        p = await new_page(b, f"poster_{i}", hook=hook, **(dict(w=844, h=390, touch=True, mobile=True) if phone else {}))
+        await p.ctx.add_init_script("(() => { const D0 = Date, T = new D0(%d, %d, %d, %d, %d).getTime() - D0.now();"
+                                    "window.Date = class extends D0 { constructor(...a) { if (a.length) super(...a);"
+                                    " else super(D0.now() + T); } static now() { return D0.now() + T; } }; })();"
+                                    % (d[0], d[1] - 1, d[2], d[3], d[4]))
+        await p.pg.goto(URL + "?test=1" + q, wait_until="domcontentloaded")
+        got = await p.pg.evaluate("""(async () => { const l = document.getElementById('wnb-load');
+            const u = /url\\("([^"]+)"\\)/.exec(getComputedStyle(l).backgroundImage)[1];
+            const m = new Image(); m.src = u; try { await m.decode(); } catch (e) {}
+            return { file: u.split('/').pop(), w: m.naturalWidth, h: m.naturalHeight }; })()""")
+        when = "%02d.%02d %02d:%02d" % (d[2], d[1], d[3], d[4])
+        check(got["file"] == want and (got["w"], got["h"]) == (1280, 720) and set(asked) == {want},
+              f"poster: {when}{' ' + q[1:] if q else ''} — {want}, другие картинки не качаются ({got}, {sorted(set(asked))})")
+        if i in (2, 3, 5, 6, 9):
+            await p.shot(want[:-4])
+        await p.ctx.close()
+
+
+SCENARIOS = {"boot": sc_boot, "poster": sc_poster, "play": sc_play, "links": sc_links, "migrate": sc_migrate, "net404": sc_net404,
              "guild": sc_guild, "phone": sc_phone, "stale": sc_stale, "a11y": sc_a11y, "fps": sc_fpshud, "plates": sc_plates, "feedback": sc_feedback, "perf": sc_perf,
              "prof": sc_prof, "screens": sc_screens, "tabs": sc_tabs, "store": sc_store, "loader": sc_loader,
              "netfail": sc_netfail, "fsexit": sc_fsexit, "res": sc_resparam, "zoom": sc_zoom, "assign": sc_assign,

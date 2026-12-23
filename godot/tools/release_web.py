@@ -263,8 +263,9 @@ def embed_claim():
 #                              turntable/, anim/ (кадры);
 #   game.py                  — sync_content.py: проезд героев (ride.json), звуки, game_consts.json, talk.json;
 #   build_web.py             — тег счётчика посещений (build_web.counter_tag);
-#   art_tests/web_splash.jpg — заставка загрузки.
-BUILD_INPUTS = ["godot", "assets", "game.py", "build_web.py", "art_tests/web_splash.jpg"]
+#   art_tests/web_splash*.jpg — заставка загрузки и праздничные постеры (build_web.posters).
+BUILD_INPUTS = ["godot", "assets", "game.py", "build_web.py", "art_tests/web_splash.jpg",
+                "art_tests/web_splash_xmas.jpg", "art_tests/web_splash_newyear.jpg"]
 
 
 def code_dirty(root=None):
