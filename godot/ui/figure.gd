@@ -92,7 +92,7 @@ static func make_scene(screen: String, md: String = "breathe") -> Figure:
 ## Заранее загрузить петли экранов (Game._scene_loops_web в game.py; браузер — качать с сайта): «живой» Мартин
 ## (IDLE_LOOPS martin.png → martin_idle: реплики, его задание) — с титула и на любом экране (игра могла открыться
 ## ссылкой-заданием), лес — на титуле и во вступлении, праздник — в мастерской, итоге и гараже, когда до вечеринки
-## ≤ 1 задания, и на празднике/титрах. Зовёт Screen._process каждый кадр (want_loop держит набор в памяти, пока зовут).
+## ≤ 1 задания или кнопка вечеринки уже есть (был на ней до новых заданий, 26.12), и на празднике/титрах. Зовёт Screen._process каждый кадр (want_loop держит набор в памяти, пока зовут).
 static func want_scene_loops(screen: String) -> void:
 	if Settings.calm():
 		return
@@ -100,7 +100,7 @@ static func want_scene_loops(screen: String) -> void:
 	if screen == "title" or screen == "intro":
 		Frames.want_loop(str(scene_loop("intro").get("loop", "")))
 	if screen == "ending" or screen == "credits" or ((screen == "hub" or screen == "result" or screen == "garage")
-			and SaveGame.user_done_count() >= Content.jobs.size() - 1):
+			and (SaveGame.user_done_count() >= Content.jobs.size() - 1 or SaveGame.ending_seen)):
 		Frames.want_loop(str(scene_loop("ending").get("loop", "")))
 
 

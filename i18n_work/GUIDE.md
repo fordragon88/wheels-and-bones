@@ -36,6 +36,7 @@ Ivushka the Dryad · Дракончик Искра → Iskra the Dragonling · �
 Saira the Lizardfolk Cartographer · Барсучиха-пасечница Матильда → Matilda the Badger Beekeeper · Баба Яга → Baba Yaga ·
 Русалка Ольга → Olga the Mermaid · Леший → Leshy · Мумия Сенеб → Seneb the Mummy (до 22.10 — Ра) · Змей Горыныч →
 Zmey Gorynych · Оборотень Вольф → Wolf the Werewolf.
+Новогодние и Кощей (26.12.2026): Снеговик → Snowman · Олень Торвальд → Thorvald the Reindeer · Щелкунчик → Nutcracker · Снежинка → Snowflake · Коза-Дереза → Dereza the Goat · Кощей Бессмертный → Koschei the Deathless.
 Эльфийка → Elf · Оборотень → Werewolf · Гном/гномка → Dwarf (Бренна) · Фея → Fairy · Орк → Orc · Тролль → Troll ·
 Гоблин-механик → Goblin mechanic · Чародейка → Sorceress · Голем → Golem · Кентавр → Centaur.
 
@@ -58,6 +59,9 @@ Zmey Gorynych · Оборотень Вольф → Wolf the Werewolf.
 мультиметр → multimeter · зарядка → charger · рулетка → tape measure ·
 контроллер → controller · джойстик → joystick · пыльник → (joystick) boot ·
 батарея → battery · предохранитель / автомат → fuse / circuit breaker ·
+гнездо зарядки → charging socket · фиксатор резьбы (паста средней силы) → medium-strength threadlocker ·
+стойки спинки → backrest posts · шарики быстросъёмной оси → locking balls · ручка траектории → track control handle ·
+носками врозь / внутрь → toed out / toed in · антиопрокидыватели → anti-tippers (задние опорные ролики → rear anti-tip casters) ·
 разъём → connector · проводка → wiring · мотор → motor ·
 рычаг расцепления / свободный ход → freewheel lever / freewheel mode ·
 флаттер / кастор бьёт → caster flutter · люфт → play (looseness) ·

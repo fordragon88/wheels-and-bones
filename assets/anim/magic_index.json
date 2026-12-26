@@ -44,6 +44,21 @@
    480
   ]
  },
+ "magic_deer": {
+  "art": "client_deer.png",
+  "fps": 12.0,
+  "n": 45,
+  "portrait": [
+   56.21,
+   61.38,
+   384.89,
+   356.79
+  ],
+  "size": [
+   872,
+   480
+  ]
+ },
  "magic_dracula": {
   "art": "client_q6edge2.png",
   "fps": 12.0,
@@ -56,6 +71,21 @@
   ],
   "size": [
    634,
+   480
+  ]
+ },
+ "magic_goat": {
+  "art": "client_goat.png",
+  "fps": 12.0,
+  "n": 45,
+  "portrait": [
+   44.57,
+   48.37,
+   299.46,
+   382.61
+  ],
+  "size": [
+   683,
    480
   ]
  },
@@ -134,6 +164,21 @@
    480
   ]
  },
+ "magic_koschei": {
+  "art": "client_koschei.png",
+  "fps": 12.0,
+  "n": 45,
+  "portrait": [
+   44.57,
+   48.37,
+   261.96,
+   382.61
+  ],
+  "size": [
+   645,
+   480
+  ]
+ },
  "magic_leshy": {
   "art": "client_leshy.png",
   "fps": 12.0,
@@ -194,6 +239,21 @@
    480
   ]
  },
+ "magic_nutcracker": {
+  "art": "client_nutcracker.png",
+  "fps": 12.0,
+  "n": 45,
+  "portrait": [
+   44.57,
+   48.37,
+   226.09,
+   382.61
+  ],
+  "size": [
+   609,
+   480
+  ]
+ },
  "magic_olga": {
   "art": "client_rusalka.png",
   "fps": 12.0,
@@ -236,6 +296,36 @@
   ],
   "size": [
    685,
+   480
+  ]
+ },
+ "magic_snowflake": {
+  "art": "client_snowflake.png",
+  "fps": 12.0,
+  "n": 45,
+  "portrait": [
+   44.57,
+   48.37,
+   286.41,
+   382.61
+  ],
+  "size": [
+   670,
+   480
+  ]
+ },
+ "magic_snowman": {
+  "art": "client_snowman.png",
+  "fps": 12.0,
+  "n": 45,
+  "portrait": [
+   48.4,
+   52.66,
+   329.26,
+   374.47
+  ],
+  "size": [
+   747,
    480
   ]
  },

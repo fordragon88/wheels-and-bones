@@ -402,9 +402,18 @@ static func _wrap_lines(text: String, width: float, size: float, bold: bool) -> 
 	return out
 
 
-## Обрезать строку с «…», чтобы влезла (fit_text: сначала шрифт до 75 %, потом «…»). Возврат [текст, размер].
-static func fit_text(text: String, width: float, size: int, bold: bool = false) -> Array:
-	var sz := fit_size(text, width, size, int(size * 0.75), bold)
+## Самый мелкий кегль, который на экране ещё не мельче px пикселей: для 11 — 11, 10, 9, 8 при 100, 112, 125, 150 %
+## (26.12: осмотр и окно учителя при крупном тексте — лучше буквы помельче, чем «…» или строка за рамкой).
+static func small_size(px: int = 11) -> int:
+	var s := px
+	while s > 1 and py_round((s - 1) * Settings.text_k()) >= px:
+		s -= 1
+	return s
+
+
+## Обрезать строку с «…», чтобы влезла (fit_text: сначала шрифт до 75 % или до lo, потом «…»). Возврат [текст, размер].
+static func fit_text(text: String, width: float, size: int, bold: bool = false, lo: int = 0) -> Array:
+	var sz := fit_size(text, width, size, lo if lo > 0 else int(size * 0.75), bold)
 	var s := text
 	if text_width(s, sz, bold) > width:
 		while s != "" and text_width(s + "…", sz, bold) > width:

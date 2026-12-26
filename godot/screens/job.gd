@@ -360,6 +360,11 @@ func part_rect(i: int) -> Rect2:
 	return Rect2(980, 96 + i * 42, 280, 36)
 
 
+## Верх заголовка колонки деталей: 70; крупный заголовок (150 %) — чуть выше, чтобы не ложился на первую строку (26.12).
+func col_head_y() -> float:
+	return minf(70, part_rect(0).position.y - 1 - UI.line_height(16, true))
+
+
 func right_col_top() -> float:
 	if UI.phone():
 		return ph_top() + job["parts"].size() * PH_ROW
@@ -381,6 +386,55 @@ func diag_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for i in n:
 		out.append(Rect2(980, top + i * (h + 8), 280, h))
+	return out
+
+
+## Кегль и рамки карточек диагноза: [кегль, рамки]. Обычно карточки одной высоты (diag_rects), кегль 14–11. 26.12:
+## при 8 деталях и крупном тексте диагноз даже кеглем 11 был выше своей карточки — вторая строка ложилась на рамку,
+## третья уходила под следующую карточку. Тогда на компьютере высота у каждой своя, по числу строк (лишнее место —
+## поровну); не хватает и так — кегль мельче 11, но на экране не мельче, чем 11 при обычном тексте (diag_fit_check).
+const DIAG_PAD := 8.0                         # поля карточки сверху и снизу вместе
+const DIAG_MIN_H := 32.0
+
+
+func diag_layout() -> Array:
+	var rects := diag_rects()
+	var n := rects.size()
+	var lo := UI.small_size()
+	for s: int in [14, 13, 12, 11]:
+		if (_diag_heights(rects, s).max() as float) <= rects[0].size.y:
+			return [s, rects]
+	if UI.phone():
+		for s in range(10, lo - 1, -1):
+			if (_diag_heights(rects, s).max() as float) <= rects[0].size.y:
+				return [s, rects]
+		return [lo, rects]
+	var room := rects[n - 1].end.y + 8 - rects[0].position.y - (n - 1) * 8      # последняя карточка — до самого низа места
+	for s in range(14, lo - 1, -1):
+		var hs := _diag_heights(rects, s).map(func(h: float) -> float: return maxf(h, DIAG_MIN_H))
+		var rest: float = room - (hs.reduce(func(a: float, b: float) -> float: return a + b) as float)
+		if rest < 0 and s > lo:
+			continue
+		var y := rects[0].position.y
+		for i in n:
+			var h: float = maxf(hs[i], floorf(minf(68, hs[i] + maxf(0, rest) / n)))      # длинному — сколько нужно
+			rects[i] = Rect2(rects[i].position.x, y, rects[i].size.x, h)
+			y += h + 8
+		return [s, rects]
+	return [lo, rects]
+
+
+## Высота, которая нужна каждой карточке при кегле s; слово шире карточки («Антиопрокидыватели» на телефоне) — INF.
+func _diag_heights(rects: Array[Rect2], s: int) -> Array:
+	var out: Array = []
+	for i in rects.size():
+		var w := rects[i].size.x - 24
+		var ls := UI.wrap_lines(Loc.t(job["diagnosis"][i]["text"]), w, s)
+		var h := ls.size() * (UI.line_height(s) + 2) + DIAG_PAD
+		for ln in ls:
+			if UI.text_width(ln, s) > w:
+				h = INF
+		out.append(h)
 	return out
 
 
@@ -579,6 +633,7 @@ func build() -> void:
 	ride.art = job["client_art"]
 	ride.stop_x = chair_rect().get_center().x
 	add_child(ride)
+	move_child(ride, _deco.get_index())        # 26.12: герой едет позади надписей — при крупном тексте кивер закрывал слово
 	_fx = Control.new()
 	_fx.name = "Fx"
 	_fx.size = size
@@ -666,18 +721,9 @@ func _build_diagnose() -> void:
 	var parts: Array = job["parts"]
 	for i in parts.size():
 		_part_row(i, parts[i])
-	var rects := diag_rects()
-	_dsize = 11
-	for s: int in [14, 13, 12, 11]:
-		_dsize = s
-		var ok := true
-		for i in rects.size():
-			var n := UI.wrap_lines(Loc.t(job["diagnosis"][i]["text"]), rects[i].size.x - 24, s).size()
-			if n * (UI.line_height(s) + 2) > rects[i].size.y - 12:
-				ok = false
-				break
-		if ok:
-			break
+	var lay := diag_layout()
+	_dsize = lay[0]
+	var rects: Array[Rect2] = lay[1]
 	for i in rects.size():
 		var b := GameButton.make(rects[i], "", UI.CYAN)
 		b.name = "Diag_%d" % i
@@ -1456,8 +1502,9 @@ func _draw_deco() -> void:
 			if UI.phone():                  # телефон: диагнозы — рядом под коляской, подпись — у их левого края
 				UI.draw_text(_deco, Loc.t("ДИАГНОЗ"), Vector2(24, cr.end.y + 4), 16, UI.CYAN if unlocked else UI.DIM, true)
 			else:
-				UI.draw_text(_deco, Loc.t("ДИАГНОЗ"), Vector2(980, right_col_top() + 6), 16, UI.CYAN if unlocked else UI.DIM, true)
-			UI.draw_text(_deco, Loc.t("ОСМОТРЕТЬ"), Vector2(980, 70), 16, UI.AMBER, true)
+				UI.draw_text(_deco, Loc.t("ДИАГНОЗ"), Vector2(980, minf(right_col_top() + 6, right_col_top() + 29 - UI.line_height(16, true))),
+					16, UI.CYAN if unlocked else UI.DIM, true)
+			UI.draw_text(_deco, Loc.t("ОСМОТРЕТЬ"), Vector2(980, col_head_y()), 16, UI.AMBER, true)
 		"repair":
 			var n := steps().size()
 			var hdr := UI.draw_text(_deco, Loc.tf("РЕМОНТ — шаг {0}/{1}", [mini_safe_idx() + 1, n]), Vector2(360, 70), 20,
@@ -1474,7 +1521,7 @@ func _draw_deco() -> void:
 				UI.cap_on = was
 			else:
 				UI.draw_wrapped(_deco, instr, Vector2(360, INSTR_Y), instr_width(), instr_size(instr), UI.WHITE)
-			UI.draw_text(_deco, Loc.t("ДЕТАЛЬ"), Vector2(980, 70), 16, UI.AMBER, true)
+			UI.draw_text(_deco, Loc.t("ДЕТАЛЬ"), Vector2(980, col_head_y()), 16, UI.AMBER, true)
 		"test":
 			UI.draw_text(_deco, Loc.t("ТЕСТ-ДРАЙВ"), Vector2(360, 70), 20, UI.GOOD, true)
 			var test := Loc.t(job.get("test", ""))
@@ -1558,7 +1605,7 @@ func deco_rects() -> Array:
 			out.append(["строка «Осмотри детали»", tl])
 			if UI.phone():
 				out.append(["«ДИАГНОЗ»", _text_rect(Loc.t("ДИАГНОЗ"), Vector2(24, cr.end.y + 4), 16, true)])
-			out.append(["заголовок колонки", _text_rect(Loc.t("ОСМОТРЕТЬ"), Vector2(980, 70), 16, true)])
+			out.append(["заголовок колонки", _text_rect(Loc.t("ОСМОТРЕТЬ"), Vector2(980, col_head_y()), 16, true)])
 		"repair":
 			var n := steps().size()
 			var hdr := _text_rect(Loc.tf("РЕМОНТ — шаг {0}/{1}", [mini_safe_idx() + 1, n]), Vector2(360, 70), 20, true)
@@ -1575,7 +1622,7 @@ func deco_rects() -> Array:
 					y += UI.line_height(sz) + 2
 			else:
 				out.append_array(_wrapped_rects("текст шага", instr, Vector2(360, INSTR_Y), instr_width(), instr_size(instr)))
-			out.append(["заголовок колонки", _text_rect(Loc.t("ДЕТАЛЬ"), Vector2(980, 70), 16, true)])
+			out.append(["заголовок колонки", _text_rect(Loc.t("ДЕТАЛЬ"), Vector2(980, col_head_y()), 16, true)])
 		"test":
 			out.append(["заголовок фазы", _text_rect(Loc.t("ТЕСТ-ДРАЙВ"), Vector2(360, 70), 20, true)])
 			var test := Loc.t(job.get("test", ""))
@@ -1639,6 +1686,18 @@ func _row_sig() -> Array:
 	return _rows_sig
 
 
+## Название детали в строке списка: [текст, кегль]; ✔ осмотра (done) и книжка сноски (book) отнимают место справа.
+## 26.12: при крупном тексте кегль бывает и мельче 75 % — «Ключ и регулятор с…» хуже, чем буквы в 12 пикселей.
+func part_label(pid: String, done: bool, book: bool = false) -> Array:
+	var w := part_rect(0).size.x
+	var pw := w - 56                                              # 150 %: название не заходит на ✔ / книжку
+	if done:
+		pw = minf(pw, w - 10 - UI.text_width("✔", 15) - 6 - 34)
+	elif book:
+		pw = minf(pw, w - 16 - 9 - 6 - 34)
+	return UI.fit_text(Loc.t(Content.part_name(pid)), pw, 16, false, UI.small_size())
+
+
 func _draw_part_row(b: GameButton, _r: Rect2) -> void:
 	var pid: String = b.get_meta("pid")
 	var i: int = b.get_meta("i")
@@ -1652,12 +1711,7 @@ func _draw_part_row(b: GameButton, _r: Rect2) -> void:
 	b.draw_circle(nc, 11, UI.INK, true, -1, true)
 	UI.draw_ring(b, nc, 11, UI.GOOD if (phase == "diagnose" and inspected.has(pid)) else UI.AMBER, 2)
 	UI.draw_text(b, str(i + 1), nc, 13, UI.WHITE, true, 1)
-	var pw := r.size.x - 56                                       # 150 %: название не заходит на ✔ / книжку
-	if phase == "diagnose" and inspected.has(pid):
-		pw = minf(pw, r.size.x - 10 - UI.text_width("✔", 15) - 6 - 34)
-	elif phase == "repair" and _part_note(pid).size() > 0:
-		pw = minf(pw, r.size.x - 16 - 9 - 6 - 34)
-	var f: Array = UI.fit_text(Loc.t(Content.part_name(pid)), pw, 16)
+	var f := part_label(pid, phase == "diagnose" and inspected.has(pid), phase == "repair" and _part_note(pid).size() > 0)
 	var fh := floorf(UI.line_height(16) / 2.0)
 	UI.draw_text(b, f[0], Vector2(r.position.x + 34, nc.y - fh + floorf((16 - int(f[1])) / 2.0)), f[1], UI.WHITE)
 	if phase == "diagnose" and inspected.has(pid):

@@ -74,12 +74,17 @@ LEGACY_ROOT = ["wheels_and_bones.apk", "wheels_and_bones.tar.gz", "anim", "turnt
 KEEP_ROOT = ["README.md", ".nojekyll", "test"]            # из web_deploy как есть
 LOCAL_PORT = int(os.environ.get("WNB_SITE_PORT", "8066"))
 SMOKE_ONLY = "boot,play,links,migrate,phone,embed,counter"      # counter — с 12.12 (в запросе счётчику нет строки адреса)
-PAGES_LIMIT = 1024 ** 3                                   # GitHub Pages: опубликованный сайт ≤ 1 ГБ
+PAGES_LIMIT = 1024 ** 3                                   # GitHub Pages: опубликованный сайт ≤ 1 ГБ (over_pages)
 GIT_ID = ["-c", "user.name=fordragon88", "-c", "user.email=98241749+fordragon88@users.noreply.github.com"]
 
 
 def log(msg=""):
     print(msg, flush=True)
+
+
+def over_pages(total, what):
+    """Больше предела Pages — причина не отправлять (раньше доля только печаталась; аудит 26.12, KA5); иначе None."""
+    return None if total <= PAGES_LIMIT else f"{what}: {mb(total)} — больше предела GitHub Pages {mb(PAGES_LIMIT)}"
 
 
 def main_url():
@@ -340,6 +345,9 @@ def cmd_stage(a):
         f"pygame из web_deploy {head[:8]}; первая загрузка {first:.1f} МБ (в блоке WordPress: about {claim} MB)")
     for k in sorted(parts, key=lambda k: -parts[k]):
         log(f"   {k:24s} {mb(parts[k]):>10}")
+    over = over_pages(total, "собранный сайт")
+    if over:
+        raise SystemExit("STAGE: " + over + " — выкладывать нельзя, сначала уменьшить")
     if claim is not None and abs(claim - first) > 1.5:
         log(f"   ! в wordpress_embed_godot.html «about {claim} MB», а первая загрузка {first:.1f} МБ — поправь текст блока")
 
@@ -624,6 +632,13 @@ def cmd_rehearse(a):
     assemble(SITE_REH, REH_URL, legacy=not a.no_legacy, classic_counter=False,
              keep=[n for n in KEEP_ROOT if n != "test"])
     restore_test_build()
+    # на тестовом сайте рядом с rehearsal/ лежит прежняя тестовая сборка — предел один на всё
+    reh = os.path.join(TEST_DIR, REH_DIR)
+    rest = sum(os.path.getsize(os.path.join(d, f)) for d, ds, fs in os.walk(TEST_DIR) for f in fs
+               if os.path.relpath(d, TEST_DIR).split(os.sep)[0] not in (".git", REH_DIR))
+    over = over_pages(rest + site_summary(SITE_REH)[1], f"тестовый сайт вместе с репетицией ({mb(rest)} — не репетиция)")
+    if over:
+        raise SystemExit("REHEARSE: " + over + f" — не отправляю ({reh} не менялась)")
     added, changed, removed = mirror_into(SITE_REH, TEST_DIR, REH_DIR)
     log(f"   {TEST_DIR}\\{REH_DIR}: +{len(added)} ~{len(changed)} -{len(removed)} файлов")
     git(TEST_DIR, "add", "-A", "--", REH_DIR)
@@ -668,8 +683,11 @@ def plan_deploy():
 def deploy_blockers(man):
     """Почему выкладывать нельзя: проверка check не пройдена для этого дерева, входы сборки (код godot/, данные
     assets/, game.py …: BUILD_INPUTS) изменились после stage, или godot/content, из которого собран site_main, был
-    старее своих входов (content_commit)."""
+    старее своих входов (content_commit), или сайт больше предела Pages."""
     out = []
+    over = over_pages(man.get("bytes", 0), "собранный сайт")
+    if over:
+        out.append(over)
     ck = man.get("check") or {}
     if not ck.get("ok"):
         out.append("нет пройденной проверки этого дерева (python godot/tools/release_web.py check): "

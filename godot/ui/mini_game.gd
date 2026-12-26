@@ -44,7 +44,7 @@ static func make(st: Dictionary) -> MiniGame:
 	m.cfg = st["mini"]
 	m.kind = m.cfg["kind"]
 	if m.kind == "pump":
-		m.value = 0
+		m.value = int(m.cfg.get("start", 0))   # start — шина не пустая, а слабая (koschei_allcourt)
 	elif m.kind == "gap":
 		m.value = int(m.cfg.get("start", m.cfg["mx"]))
 	elif m.kind == "ping":
@@ -193,9 +193,16 @@ func _gui_input(_e: InputEvent) -> void:
 	accept_event()
 
 
+## Значение с единицей: «4 мм», «−6°» — градусы без пробела, минус знаком, а не дефисом (26.12, Торвальд). Вслух
+## значение шкалы говорит имя дорожки (GapTrack): там дефис, голос читает его «минус».
+func _val_text() -> String:
+	var u := Loc.t(str(cfg["unit"]))
+	return ("%d%s%s" % [value, "" if u == "°" else " ", u]).replace("-", "−")
+
+
 func _say_value() -> void:
 	var zone := _in_zone(value)
-	Speech.say("%d %s" % [value, Loc.t(cfg["unit"])] + ((", " + Loc.t("зелёная зона")) if zone else ""), true)
+	Speech.say(_val_text() + ((", " + Loc.t("зелёная зона")) if zone else ""), true)
 
 
 # ---------------- действия (как mini_* в game.py) ----------------
@@ -342,9 +349,9 @@ func _draw_gap() -> void:
 	UI.draw_round_rect(self, trk, Color(0, 0, 0, 0), UI.DIM, 2, 6)
 	var vx := trk.position.x + trk.size.x * (value - mn) / span
 	UI.draw_round_rect(self, Rect2(vx - 3, trk.position.y - 8, 6, trk.size.y + 16), UI.CYAN, Color(), 0, 3)
-	UI.draw_text(self, str(cfg["mn"]).trim_suffix(".0"), Vector2(trk.position.x, trk.end.y + 8), 13, UI.GREY)
+	UI.draw_text(self, str(cfg["mn"]).trim_suffix(".0").replace("-", "−"), Vector2(trk.position.x, trk.end.y + 8), 13, UI.GREY)
 	UI.draw_text(self, str(cfg["mx"]).trim_suffix(".0"), Vector2(trk.end.x, trk.end.y + 8), 13, UI.GREY, false, 2)
-	var text := "%s: %d %s" % [Loc.t(cfg.get("label", "Значение")), value, Loc.t(cfg["unit"])]
+	var text := "%s: %s" % [Loc.t(cfg.get("label", "Значение")), _val_text()]
 	var sz := 26
 	while sz > 16 and UI.text_width(text, sz, true) > P.size.x - 48:
 		sz -= 1

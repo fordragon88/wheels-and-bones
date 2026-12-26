@@ -46,10 +46,13 @@ def bg_color(f):
     return np.median(b, 0).astype(np.float32)
 
 
-def stabilize(fr, bgs, mode):
+def stabilize(fr, bgs, mode, win=0, side="both"):
     """Герой «уплывает» в кадре (Тилли: 80 px вправо за клип — петля не замыкается). Сдвиг — по жёсткой части
     коляски: левый и правый край силуэта в нижней трети (колёса, подножка; руки и крылья выше). Края сглажены
-    кубической кривой по времени (дрейф плавный, край даёт шум ±1 px), сдвиг дробный, поле — цветом фона."""
+    кубической кривой по времени (дрейф плавный, край даёт шум ±1 px), сдвиг дробный, поле — цветом фона.
+    win > 0 — вместо кривой скользящее среднее по стольким кадрам: снимает и качание «вперёд-назад» (скутер
+    Снеговика ходил на ±10 px за полторы секунды) — коляска стоит в кадре, шевелится только герой.
+    side — по какому краю мерить: у Торвальда лыжные палки уходят за заднее колесо, у него «right»."""
     xs = []
     for f, b in zip(fr, bgs):
         c = f.astype(np.int16)
@@ -58,10 +61,14 @@ def stabilize(fr, bgs, mode):
         on = kv < 40
         rows = np.where(on.any(1))[0]
         cols = np.where(on[int(rows.min() + 0.66 * (rows.max() - rows.min())):].any(0))[0]
-        xs.append((cols.min() + cols.max()) / 2)
+        xs.append({"left": cols.min(), "right": cols.max()}.get(side, (cols.min() + cols.max()) / 2))
     xs = np.array(xs, np.float64)
     t = np.arange(len(xs))
-    fit = np.polyval(np.polyfit(t[1:], xs[1:], 3), t)                 # кадр 0 — исходная картинка
+    if win:
+        q = np.pad(xs[1:], win // 2, mode="edge")
+        fit = np.concatenate([xs[:1], np.convolve(q, np.ones(win) / win, mode="valid")[:len(xs) - 1]])
+    else:
+        fit = np.polyval(np.polyfit(t[1:], xs[1:], 3), t)             # кадр 0 — исходная картинка
     fit[0] = xs[0]
     dx = fit - np.median(fit)
     out = np.empty_like(fr)
@@ -119,7 +126,7 @@ def pick_loop(fr, bgs, lmin=18, lmax=72, step=1):
 
 
 # ---------- ключ ----------
-def key_frame(f, bg, mode, lo, hi, choke=0.15, thin=0, trap_near=0):
+def key_frame(f, bg, mode, lo, hi, choke=0.15, thin=0, trap_near=0, red_thin=False):
     c = f.astype(np.float32)
     r, g, b = c[..., 0], c[..., 1], c[..., 2]
     if mode == "green":                                                  # «экранность»: насколько канал фона
@@ -152,6 +159,16 @@ def key_frame(f, bg, mode, lo, hi, choke=0.15, thin=0, trap_near=0):
     dot = (ch * u).sum(-1)
     cos = dot / (np.linalg.norm(ch, axis=-1) * np.linalg.norm(u) + 1e-6)
     t = np.clip(dot / (u * u).sum(), 0, None)
+    # Красное на пурпурном (скутер Снеговика, 26.12.2026): t у него ложный, из него вычитался его же цвет, и по краю
+    # красной рамы шли оливковые крапинки. Рядом с настоящим красным (плотное, R выше остальных на 70) снимаем не
+    # больше доли фона в точке — той же «экранности» уже после распутывания; у чёрных и серых кромок всё как прежде
+    if mode != "green":
+        red = ((a > 0.98) & (c[..., 0] - np.maximum(c[..., 1], c[..., 2]) > 70)).astype(np.uint8)
+        red = cv2.dilate(cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)), np.ones((7, 7), np.uint8)) > 0
+        if red_thin:                                                     # красные спицы в 1–2 px (Кощей): без этого
+            red |= ((a > 0.3) & (c[..., 0] - np.maximum(c[..., 1], c[..., 2]) > 70)       # желтели
+                    & (c[..., 1] < 0.45 * c[..., 0]))
+        t = np.where(red, np.minimum(t, np.clip((np.minimum(c[..., 0], c[..., 2]) - c[..., 1]) / kb, 0, None)), t)
     band = near & (a > 0)
     dark = (a > 0) & (c.max(-1) < 60)
     fix = (band | dark) & (cos > 0.5)
@@ -331,7 +348,13 @@ def main():
     ap.add_argument("--margin", type=int, default=6)
     ap.add_argument("--thin", type=float, default=0, help="сохранять тонкие светлые детали: порог «светлее фона» (14)")
     ap.add_argument("--trap-near", type=int, default=0, help="чистить «зажатый фон» только в N px от края (Искра: 12)")
+    ap.add_argument("--red-thin", action="store_true",
+                    help="пурпурный фон: беречь красные линии в 1–2 px (красные спицы Кощея)")
     ap.add_argument("--stab", action="store_true", help="снять плавный дрейф героя по горизонтали (Тилли)")
+    ap.add_argument("--stab-win", type=int, default=0,
+                    help="с --stab: снять и качание вперёд-назад, окно сглаживания в кадрах, нечётное (Снеговик: 5)")
+    ap.add_argument("--stab-side", choices=["both", "left", "right"], default="both",
+                    help="край силуэта для --stab (Торвальд: right — палки торчат за левый край)")
     ap.add_argument("--out", default=os.path.join(ROOT, "assets", "anim"))
     args = ap.parse_args()
     lo = args.lo if args.lo is not None else 0.2
@@ -340,7 +363,7 @@ def main():
     fr = read_frames(args.mp4)
     bgs = [bg_color(f) for f in fr]
     if args.stab:
-        fr, drift, resid = stabilize(fr, bgs, args.key)
+        fr, drift, resid = stabilize(fr, bgs, args.key, args.stab_win, args.stab_side)
         print(f"{args.name}: выравнивание — дрейф {drift:.0f} px снят, остаток края ±{resid:.1f} px")
     keep, src_fps = dedup(fr, bgs)
     if len(keep) < len(fr):
@@ -359,7 +382,7 @@ def main():
 
     rgbs, alphas = [], []
     for i in idx:
-        rgb, a = key_frame(fr[i], bgs[i], args.key, lo, hi, args.choke, args.thin, args.trap_near)
+        rgb, a = key_frame(fr[i], bgs[i], args.key, lo, hi, args.choke, args.thin, args.trap_near, args.red_thin)
         rgbs.append(rgb)
         alphas.append(a)
     if args.fade and len(idx) > 2 * args.fade and args.step == 1:                           # шов: последние кадры плавно в кадры до начала
@@ -367,7 +390,7 @@ def main():
             j = s - args.fade + k                                        # кадр, который шёл бы перед первым
             if j < 1:
                 break
-            rp, ap_ = key_frame(fr[j], bgs[j], args.key, lo, hi, args.choke, args.thin, args.trap_near)
+            rp, ap_ = key_frame(fr[j], bgs[j], args.key, lo, hi, args.choke, args.thin, args.trap_near, args.red_thin)
             t = (k + 1) / (args.fade + 1)
             p = len(idx) - args.fade + k
             rgbs[p] = rgbs[p] * (1 - t) + rp * t

@@ -286,6 +286,7 @@ func build() -> void:
 	ride.chair_art = job["chair_art"]
 	ride.job_id = job["id"]
 	add_child(ride)
+	move_child(ride, _deco.get_index())        # 26.12: герой едет позади надписей (как в job.gd)
 	_fx = Control.new()
 	_fx.name = "Fx"
 	_fx.size = size

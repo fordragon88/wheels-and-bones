@@ -177,8 +177,9 @@ func _tech_shot(name: String) -> void:
 				await _wait(0.3)
 			await get_tree().process_frame
 			await get_tree().process_frame
-		"tech_test", "tech_ride", "tech_result":
-			scr = await _tech_open("truing")
+		"tech_test", "tech_ride", "tech_result", "tech_test_toe", "tech_test_t_battery", "tech_test_t_battery_q6", \
+		"tech_test_t_pulse6", "tech_test_t_q6brake":                 # 26.12: коляска Гильдии крупно, до проверки
+			scr = await _tech_open(name.trim_prefix("tech_test_") if name.begins_with("tech_test_") else "truing")
 			for p: String in scr.job.get("manual", []):
 				scr.manual_viewed[p] = true
 			for st: Dictionary in scr.job["steps"]:
@@ -187,7 +188,7 @@ func _tech_shot(name: String) -> void:
 			scr.mistakes = 0
 			Nav.toast.timer = 0.0
 			await _wait(1.0)
-			if name != "tech_test":
+			if not name.begins_with("tech_test"):
 				Frames.want_loop(RideView.tech_loop("truing"))
 				Frames.flush()
 				scr._test_pressed()
@@ -419,6 +420,17 @@ func _share_shot(name: String) -> void:
 			Nav.go("hub")
 			await _wait(0.4)
 			Share.open({"mode": "result", "res": res})
+		"share_all":                          # итог задания со всеми заданиями и примерками, 36 строк (26.12); ставить последним
+			Share._close_dlg()
+			var all_ids: Array = Share.job_ids() + Share.seat_ids()
+			Share.start_assignment(Share.assign_parse({"jobs": Share.job_ids(), "seat": Share.seat_ids(), "from": "Анна",
+				"title": "Всё сразу"}))
+			for k in all_ids.size():
+				if k % 3 != 2:
+					SaveGame.assign_record(all_ids[k], k % 5, 61 + k * 17)
+			Nav.go("hub")
+			await _wait(0.4)
+			Share.open({"mode": "summary"})
 		"share_resume":
 			Share._close_dlg()
 			SaveGame.assign["active"] = true
@@ -494,8 +506,8 @@ func _run() -> void:
 	if "--phone" in args:                     # телефонный режим (касания и раскладка UI.phone()), файлы phone_<имя>.png
 		UI._touch = 1
 		UI.set_phone(true)
-	Settings.lang = "ru"
-	Loc.code = "ru"
+	Settings.lang = "en" if "--shots-en" in args else "ru"
+	Loc.code = Settings.lang
 	get_viewport().gui_disable_input = true
 	SaveGame.tutorial_skipped = true          # как в ref_shots.py
 	for name: String in want:
@@ -528,6 +540,26 @@ func stage(name: String) -> void:
 		Frames.want_loop("barty_wave")
 		Frames.flush()
 		await _wait(3.0)
+	elif name.begins_with("hubpage_"):       # hubpage_<с 0>: страница мастерской (26.12: заданий стало 27)
+		Nav.hub_page = int(name.trim_prefix("hubpage_"))
+		Nav.go("hub")
+		Frames.flush()
+		await _wait(1.0)
+	elif name.begins_with("garageall_"):     # garageall_<с 0>: гараж со всеми колясками, страница
+		SaveGame.garage.clear()
+		for gi in Content.jobs.size():
+			SaveGame.garage.append([Content.jobs[gi]["id"], [3, 2, 1][gi % 3]])
+			SaveGame.done[Content.jobs[gi]["id"]] = true
+		Nav.garage_page = int(name.trim_prefix("garageall_"))
+		Nav.go("garage")
+		await _wait(1.5)
+	elif name.begins_with("resultn_"):       # resultn_<задание>_<вариант>: итог этого задания, без анимации портрета
+		var rp := name.trim_prefix("resultn_").rsplit("_", true, 1)
+		Nav.go("job", {"job": rp[0], "variant": int(rp[1])})
+		await _wait(0.5)
+		Nav.go("result", {"job": Nav.current.job, "stars": 3, "gag": Content.talk["martin"]["good"][0], "mistakes": 0})
+		SaveGame.done[rp[0]] = true
+		await _wait(2.0)
 	elif name.begins_with("guild_"):
 		SaveGame.done.clear()
 		SaveGame.exam_passed = name == "guild_diploma"
@@ -638,6 +670,28 @@ func stage(name: String) -> void:
 			m.dull = {1: true, 5: true}
 			m.tested = {0: true, 1: true}
 		await _wait(0.6)
+	elif name.begins_with("minijob_"):       # minijob_<задание>_<вариант>: первая мини-игра этого задания (26.12)
+		var mj := name.trim_prefix("minijob_").rsplit("_", true, 1)
+		SaveGame.done[mj[0]] = true
+		Nav.go("job", {"job": mj[0], "variant": int(mj[1])})
+		Frames.flush()
+		await _wait(0.5)
+		var scr: Node = Nav.current
+		for pid: String in scr.job["parts"].slice(0, 2):
+			scr.inspect_part(pid)
+		for i in scr.job["diagnosis"].size():
+			if scr.job["diagnosis"][i]["correct"]:
+				scr.choose_diagnosis(i)
+				break
+		scr = Nav.current
+		while scr.phase == "repair" and not scr.cur_step().get("mini") is Dictionary:
+			scr.step_skip()
+		Nav.toast.timer = 0.0
+		if scr.phase == "repair":
+			var st: Dictionary = scr.cur_step()
+			scr.select_tool(st["tool"])
+			scr.part_clicked(st["part"])
+		await _wait(0.8)
 	elif name in ["ride_done_mora", "ride_done_tilly"]:      # после проезда у коляски — только портрет клиента (21.11)
 		var scr: Node = await _to_repair("joystick" if name == "ride_done_mora" else "spokes")
 		while scr.phase == "repair":
@@ -685,8 +739,25 @@ func stage(name: String) -> void:
 		Frames.want_loop("barty_wave")
 		Frames.flush()
 		await _wait(3.0)
+	elif name.begins_with("magicn_"):        # magicn_<задание>@<0…100>: «волшебство» на портрете, доля сценки (26.12)
+		var mp := name.trim_prefix("magicn_").split("@")
+		Nav.go("job", {"job": mp[0], "variant": 0})
+		Frames.flush()
+		await _wait(0.5)
+		var pt: MagicPortrait = Nav.current.portrait
+		for _i in 40:                                             # браузер: кадры качаются с сайта — дождаться
+			Frames.want_loop(pt.loop_name)
+			if Frames.loop_ready(pt.loop_name):
+				break
+			await _wait(0.25)
+		pt.t += 10.0                                              # часы портрета — вперёд: начало сценки не в минусе
+		pt.start(pt.t)
+		await _wait(0.1)
+		pt.magic_t0 = pt.t - pt._dur() * float(mp[1]) / 100.0
+		await _wait(0.05)
 	elif name.begins_with("testn_"):         # testn_<задание>_<вариант>: ремонт пройден «ШАГ ▸» — экран проезда
-		var tp := name.trim_prefix("testn_").rsplit("_", true, 1)    # (web_smoke barty, 1.12: внешняя проверка Q2)
+		var at := name.get_slice("@", 1) if name.contains("@") else ""    # …@<0…100>: герой едет, доля проезда (26.12)
+		var tp := name.get_slice("@", 0).trim_prefix("testn_").rsplit("_", true, 1)    # (web_smoke barty, 1.12: внешняя проверка Q2)
 		SaveGame.done[tp[0]] = true
 		Nav.go("job", {"job": tp[0], "variant": int(tp[1])})
 		Frames.flush()
@@ -704,6 +775,16 @@ func stage(name: String) -> void:
 		Nav.toast.timer = 0.0
 		await _wait(1.0)
 		Nav.toast.timer = 0.0
+		if at != "":
+			scr.mistakes = 0
+			var hero := RideView.hero_loop(scr.job["client_art"])
+			Frames.want_loop(hero)
+			Frames.flush()
+			await _wait(1.0)
+			scr.start_ride()
+			await _wait(0.2)
+			scr.ride.t0 = scr.ride.t - scr.ride.secs() * minf(float(at), 99.0) / 100.0
+			await _wait(0.05 if float(at) < 100.0 else 1.5)
 	elif name.begins_with("ghost:"):         # ghost:<кусок>: реплика Барти (talk barty) с этим куском — сейчас на экране
 		var scr: Node = Nav.current          # задания (web_smoke barty, 1.12: внешняя проверка Q1, Q4)
 		for kind: String in Content.talk.get("barty", {}):
@@ -776,17 +857,29 @@ func stage(name: String) -> void:
 		Nav.toast.timer = 0.0
 		await _wait(1.0)
 		Nav.toast.timer = 0.0
+	elif name.begins_with("diagn_"):              # diagn_<задание>_<вариант> — осмотр закончен, выбор диагноза
+		var dg := name.trim_prefix("diagn_").rsplit("_", true, 1)
+		Nav.go("job", {"job": dg[0], "variant": int(dg[1])})
+		Frames.flush()
+		await _wait(1.0)
+		for pid: String in Nav.current.job["parts"]:
+			Nav.current.inspect_part(pid)
+		Nav.toast.timer = 0.0
+		Frames.flush()
+		await _wait(1.2)
+		Nav.toast.timer = 0.0
 	elif name.begins_with("job_"):
-		var jid := name.trim_prefix("job_").trim_suffix("_diagnose").trim_suffix("_inspected")
+		var only := name.get_slice("@", 1) if name.contains("@") else ""   # job_flat_inspected@spokes — улика этой детали
+		var jid := name.get_slice("@", 0).trim_prefix("job_").trim_suffix("_diagnose").trim_suffix("_inspected")
 		Nav.go("job", {"job": jid, "variant": 0})
 		Frames.want_loop("barty_wave")
 		Frames.flush()
 		await _wait(3.0)
-		if name.ends_with("_inspected"):
+		if name.get_slice("@", 0).ends_with("_inspected"):
 			var scr: Node = Nav.current
 			scr.inspect_part(scr.job["parts"][0])
 			await _wait(0.5)
-			scr.inspect_part(scr.job["parts"][1])
+			scr.inspect_part(only if only != "" else scr.job["parts"][1])
 			scr.chair.yaw = scr.chair.view_yaw() + 0.7
 			scr.chair.t0 = -1e9
 			Frames.flush()

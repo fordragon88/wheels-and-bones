@@ -2752,6 +2752,155 @@ func guild_fit_check(runner: Node) -> Array:
 	return [n_fail, n_spec, bad, min_sz, n_card]
 
 
+## 26.12 (проверка после новогодних заданий): осмотр — текст каждого диагноза целиком в своей карточке, карточки не
+## заходят друг на друга, на «СНОСКИ МАНУАЛА» и за низ экрана, буквы не мельче обычных 11 пикселей; названия деталей —
+## без «…». Все варианты всех заданий × RU/EN × 100/112/125/150 % × обычный/«лёгкий» шрифт × ПК/телефон.
+## Возврат: [карточек × сочетаний, нарушения, {кегль: сколько экранов}, экранов с карточками разной высоты].
+func diag_fit_check(runner: Node) -> Array:
+	R = runner
+	var t0: int = UI._touch
+	var p0: int = UI._phone
+	var lang0 := Loc.code
+	var text0: int = Settings.a11y.get("text", 0)
+	var font0: bool = Settings.a11y.get("font", false)
+	var bad: PackedStringArray = []
+	var n := 0
+	var sizes := {}
+	var uneven := 0
+	Engine.time_scale = 25.0
+	SaveGame.reset()
+	SaveGame.tutorial_skipped = true
+	for ph: bool in [false, true]:
+		for tx: int in [0, 1, 2, 3]:
+			for ef: bool in [false, true]:
+				for lang: String in ["ru", "en"]:
+					_settings(ph, tx, ef, lang)
+					var key := "%s %s %d%% %s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
+						"лёгкий" if ef else "обычный"]
+					for j: Dictionary in Content.jobs:
+						for v in maxi(1, (j.get("variants", []) as Array).size()):
+							Nav.go("job", {"job": j["id"], "variant": v})
+							await R._frames(1)
+							var scr: Node = Nav.current
+							var tag := "осмотр %s %s/%d" % [key, j["id"], v + 1]
+							var s: int = scr._dsize
+							sizes[s] = int(sizes.get(s, 0)) + 1
+							if UI.fs(s) < 11:
+								bad.append("%s: диагнозы кеглем %d — %d пикселей" % [tag, s, UI.fs(s)])
+							var floor_y: float = 712.0
+							var nb := scr.get_node_or_null("Notes") as Control
+							if nb and not ph:
+								floor_y = nb.position.y - 4
+							var prev := Rect2()
+							var hs := {}
+							for b: GameButton in scr._diag_btns:
+								n += 1
+								var r := Rect2(b.position, b.size)
+								hs[r.size.y] = true
+								var txt := Loc.t(scr.job["diagnosis"][int(b.get_meta("i"))]["text"])
+								var ls := UI.wrap_lines(txt, r.size.x - 24, s)
+								var th := 6 + ls.size() * (UI.line_height(s) + 2) - 2
+								if th > r.size.y - 4 + 0.01:
+									bad.append("%s: «%s» — %d строк кеглем %d, низ %d, карточка %d" % [tag, txt.left(40), ls.size(), s, th, r.size.y])
+								for ln: String in ls:
+									if UI.text_width(ln, s) > r.size.x - 24 + 0.5:
+										bad.append("%s: «%s» шире карточки" % [tag, ln])
+								if prev.has_area() and r.intersects(prev):
+									bad.append("%s: карточка %s на соседней %s" % [tag, _fmt_r(r), _fmt_r(prev)])
+								if r.end.y > floor_y + 0.01:
+									bad.append("%s: карточка %s ниже %d" % [tag, _fmt_r(r), floor_y])
+								prev = r
+							if hs.size() > 1:
+								uneven += 1
+							for pid: String in scr.job["parts"]:
+								for nm: Array in [scr.part_label(pid, true), scr.part_label(pid, false, true)]:   # с ✔ и с книжкой
+									if str(nm[0]) != Loc.t(Content.part_name(pid)):
+										bad.append("%s: деталь обрезана «%s»" % [tag, nm[0]])
+										break
+	SaveGame.reset()
+	_restore(t0, p0, lang0, text0, font0)
+	Nav.go("hub")
+	await R._frames(2)
+	return [n, bad, sizes, uneven]
+
+
+## 26.12: окно учителя со всеми пунктами сразу (27 заданий и 9 примерок) — конструктор, «Итог задания» и «Результат
+## ученика»: каждый пункт нарисован; в конструкторе — целиком, в итогах из двух столбцов поломка может кончаться на «…»,
+## но имя клиента видно всё. RU/EN × 100/112/125/150 % × обычный/«лёгкий» шрифт × ПК/телефон.
+## Возврат: [пунктов × окон × сочетаний, нарушения].
+func share_fit_check(runner: Node) -> Array:
+	R = runner
+	var t0: int = UI._touch
+	var p0: int = UI._phone
+	var lang0 := Loc.code
+	var text0: int = Settings.a11y.get("text", 0)
+	var font0: bool = Settings.a11y.get("font", false)
+	var bad: PackedStringArray = []
+	var n := 0
+	Engine.time_scale = 25.0
+	SaveGame.reset()
+	SaveGame.tutorial_skipped = true
+	var items: Array = Share.job_ids() + Share.seat_ids()
+	for ph: bool in [false, true]:
+		for tx: int in [0, 1, 2, 3]:
+			for ef: bool in [false, true]:
+				for lang: String in ["ru", "en"]:
+					_settings(ph, tx, ef, lang)
+					var key := "%s %s %d%% %s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
+						"лёгкий" if ef else "обычный"]
+					Nav.go("hub")
+					await R._frames(1)
+					for what: String in ["builder", "summary", "result"]:
+						if what == "builder":
+							Share.open({"mode": "builder", "sel": items.duplicate(), "name": "Анна"})
+						elif what == "summary":
+							Share.start_assignment(Share.assign_parse({"jobs": Share.job_ids(), "seat": Share.seat_ids(), "from": "Анна",
+								"title": "Всё сразу"}))
+							for i in items.size():                    # половина сделана: «ошибок 12 · 65:10» и «не сделано»
+								if i % 2 == 0:
+									SaveGame.assign_record(items[i], 12, 3910)
+							Nav.go("hub")
+							await R._frames(1)
+							Share.open({"mode": "summary"})
+						else:
+							var res := Share.assign_result()
+							Share._close_dlg()
+							SaveGame.exit_assignment()
+							Share.open({"mode": "result", "res": res})
+						UI.seen = {}
+						UI.seen_on = true
+						Share.dlg.queue_redraw()
+						for c: Node in Share.dlg.get_children():
+							if c is CanvasItem:
+								(c as CanvasItem).queue_redraw()
+						await R._frames(2)
+						UI.seen_on = false
+						var drawn: Array = UI.seen.keys()
+						for id: String in items:
+							n += 1
+							var j := Content.job_by_id(id)
+							var full := what == "builder"
+							var want: Array = [Share.item_label(id)]
+							if full and not j.is_empty():
+								want = [Loc.t(j["client"]), Loc.t(j["title"])]
+							var least := "" if j.is_empty() else Loc.t(j["client"]) + " —"
+							for w: String in want:
+								var got: Array = drawn.map(func(d: String) -> String: return d.trim_prefix("✔ ").trim_prefix("○ ")).filter(
+									func(d: String) -> bool: return d == w or (d.ends_with("…") and w.begins_with(d.trim_suffix("…"))))
+								if w in got or (not full and least != "" and got.any(func(d: String) -> bool: return d.begins_with(least))):
+									continue
+								bad.append("%s, %s: «%s» %s" % [key, {"builder": "конструктор", "summary": "итог задания",
+									"result": "результат ученика"}[what], w, "обрезано: «%s»" % got[0] if got else "не нарисовано"])
+						if what != "summary":
+							Share._close_dlg()
+	UI.seen = {}
+	SaveGame.reset()
+	_restore(t0, p0, lang0, text0, font0)
+	Nav.go("hub")
+	await R._frames(2)
+	return [n, bad]
+
+
 ## 05.12 (четвёртая внешняя проверка, H6): телефон, ремонт без выбранного инструмента — строка-подсказка над плитками
 ## (общая подсказка и фраза про сноски мануала, ToolPanel.big_hint_layout) целиком, без «…»: задания со сносками ×
 ## RU/EN × 100/112/125/150 % × обычный/«лёгкий» × касание/мышь; кегль не мельче дна 11.

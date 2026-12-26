@@ -256,6 +256,7 @@ func toggle_help() -> void:
 ## Модальное окно поверх экрана (и поверх настроек): окно кодов и ссылок.
 func show_modal(c: Control) -> void:
 	_remember_focus(c)
+	_update_text_cap()                         # потолок 125 % — до _ready окна: высота карточек конструктора — по тексту (26.12)
 	overlay.get_node("Top").add_child(c)
 	overlay.get_node("Top").move_child(toast, -1)
 	sync_focus(c.call("first_focus") if c.has_method("first_focus") else null)

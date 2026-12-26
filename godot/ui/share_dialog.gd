@@ -6,7 +6,7 @@ extends Control
 ##   confirm  — «ПОДТВЕРДИ» (загрузить прогресс / начать задание);
 ##   result   — «РЕЗУЛЬТАТ УЧЕНИКА» (чужой код результата, только чтение);
 ##   summary  — «ИТОГ ЗАДАНИЯ» (код результата, текстом, в таблицу, выйти из задания, в мастерскую);
-##   builder  — «ССЫЛКА-ЗАДАНИЕ»: 21 поломка и 9 примерок по порядку отметок, «От кого», код/ссылка;
+##   builder  — «ССЫЛКА-ЗАДАНИЕ»: все поломки и 9 примерок по порядку отметок, «От кого», код/ссылка;
 ##   resume   — (нет в game.py, просьба владельца 12.11) запуск без ссылки при незаконченном задании:
 ##              «Продолжить задание» или «Обычная игра».
 ## Состояние окна — словарь ui (как share_ui); «назад» (окно «скопировано») — словарь прежнего окна.
@@ -68,6 +68,8 @@ func field_key() -> String:
 	return {"paste": "text", "builder": "name"}.get(mode(), "")
 
 
+## Рамки строк конструктора. Рядов под поломки: компьютер — 7, телефон — 5 (ниже примерки, поле имени и кнопки);
+## не помещаются — добавляется столбец (26.12: заданий стало 27 — 4 столбца на компьютере и 6 на телефоне).
 @warning_ignore("integer_division")
 func pick_rects() -> Array:
 	if mode() != "builder":
@@ -76,19 +78,23 @@ func pick_rects() -> Array:
 	var cw := int((p.size.x - 56 - 24) / 3)
 	var out: Array = []
 	var jobs: Array = Share.job_ids()
-	if UI.phone():                               # телефон: 5 столбцов, строки 56 через 64
-		var cwp := int((p.size.x - 56 - 4 * 12) / 5)
+	if UI.phone():                               # телефон: строки 56 через 64
+		var nc := maxi(5, (jobs.size() + 4) / 5)
+		var cwp := int((p.size.x - 56 - (nc - 1) * 12) / nc)
 		for i in jobs.size():
-			out.append([jobs[i], Rect2(p.position.x + 28 + (i % 5) * (cwp + 12), p.position.y + 86 + (i / 5) * 64, cwp, 56)])
-		var rows := (jobs.size() + 4) / 5
+			out.append([jobs[i], Rect2(p.position.x + 28 + (i % nc) * (cwp + 12), p.position.y + 86 + (i / nc) * 64, cwp, 56)])
+		var rows := (jobs.size() + nc - 1) / nc
 		var y1 := p.position.y + 86 + rows * 64 + 24
 		var seats_p: Array = Share.seat_ids()
 		for i in seats_p.size():
-			out.append([seats_p[i], Rect2(p.position.x + 28 + (i % 5) * (cwp + 12), y1 + (i / 5) * 64, cwp, 56)])
+			out.append([seats_p[i], Rect2(p.position.x + 28 + (i % nc) * (cwp + 12), y1 + (i / nc) * 64, cwp, 56)])
 		return out
+	var jc := maxi(3, (jobs.size() + 6) / 7)
+	var jw := int((p.size.x - 56 - (jc - 1) * 12) / jc)
+	var jh := clampi(int(UI.line_height(14) + UI.line_height(12)) + 7, 42, 48)      # крупный текст: две строки выше (26.12)
 	for i in jobs.size():
-		out.append([jobs[i], Rect2(p.position.x + 28 + (i / 7) * (cw + 12), p.position.y + 86 + (i % 7) * 42, cw, 38)])
-	var y0 := p.position.y + 86 + 7 * 42 + 30
+		out.append([jobs[i], Rect2(p.position.x + 28 + (i / 7) * (jw + 12), p.position.y + 86 + (i % 7) * jh, jw, jh - 4)])
+	var y0 := p.position.y + 86 + 7 * jh + 30
 	var seats: Array = Share.seat_ids()
 	for i in seats.size():
 		out.append([seats[i], Rect2(p.position.x + 28 + (i % 3) * (cw + 12), y0 + (i / 3) * 37, cw, 32)])
@@ -355,8 +361,8 @@ func _draw() -> void:
 				UI.BAD if ui.get("err", "") != "" else (UI.GOOD if n else UI.GREY), true)
 
 
-func _fit(s: String, pos: Vector2, width: float, size_: int, col: Color, bold: bool = false) -> void:
-	var f: Array = UI.fit_text(s, width, size_, bold)
+func _fit(s: String, pos: Vector2, width: float, size_: int, col: Color, bold: bool = false, lo: int = 0) -> void:
+	var f: Array = UI.fit_text(s, width, size_, bold, lo)
 	@warning_ignore("integer_division")
 	UI.draw_text(self, f[0], Vector2(pos.x, pos.y + (size_ - int(f[1])) / 2), f[1], col, bold)
 
@@ -388,42 +394,101 @@ func _code_block(r: Rect2, text: String, size_: int = 17) -> void:
 		y += lh + 3
 
 
+## Строки итога: через 26, один столбец или два. Не помещаются и в два (26.12: 27 заданий и 9 примерок — до 36 строк,
+## а места на 30–34) — ряды плотнее и буквы под их высоту: раньше лишние строки молча не рисовались (share_fit_check).
 @warning_ignore("integer_division")
 func _result_rows(r: Rect2, res: Dictionary) -> void:
 	var rows: Array = res["rows"]
 	var per := maxi(1, int(r.size.y / 26))
 	var cols := 1 if rows.size() <= per else 2
+	var step := 26.0
+	var top_sz := 15
+	if rows.size() > per * 2:
+		per = (rows.size() + 1) / 2
+		step = floorf(r.size.y / per)
+		while top_sz > UI.small_size() and UI.line_height(top_sz) > step:
+			top_sz -= 1
 	var cw := int((r.size.x - 16 * (cols - 1)) / cols)
 	for i in mini(rows.size(), per * cols):
 		var row: Array = rows[i]
 		var x := r.position.x + (i / per) * (cw + 16)
-		var y := r.position.y + (i % per) * 26
+		var y := r.position.y + (i % per) * step
 		var rs := Loc.t("ошибок %d · %s" % [int(row[2]), Share.fmt_secs(row[3])]) if row[1] else Loc.t("не сделано")
-		var rsz := (14 if cols == 1 else 13) if row[1] else 13
+		var rsz := mini(top_sz, (14 if cols == 1 else 13) if row[1] else 13)
 		var rw := UI.text_width(rs, rsz)              # E37.1 (game.py): название не заходит под «ошибок … · время»
-		_fit(("✔ " if row[1] else "○ ") + Share.item_label(row[0]), Vector2(x, y),
-			minf(cw - (150 if cols == 1 else 96), cw - rw - 10), 15, UI.GOOD if row[1] else UI.GREY)
+		var nm := ("✔ " if row[1] else "○ ") + Share.item_label(row[0])
+		var nw := minf(cw - (150 if cols == 1 else 96), cw - rw - 10)
+		var lo := int(top_sz * 0.75)                  # поломка может кончиться на «…», но имя клиента видно всё (26.12)
+		while lo > UI.small_size() and UI.text_width(nm.get_slice(" — ", 0) + " —…", lo) > nw:
+			lo -= 1
+		_fit(nm, Vector2(x, y), nw, top_sz, UI.GOOD if row[1] else UI.GREY, false, lo)
 		UI.draw_text(self, rs, Vector2(x + cw, y + 1), rsz,
 			(UI.WHITE if int(row[2]) == 0 else UI.AMBER) if row[1] else UI.DIM, false, 2)
 
 
+## Номер отмеченной плитки — каким по счёту этот пункт увидит ученик (0 — не отмечена). В ссылке сначала ремонты, потом
+## примерки (Share.assign_items), внутри — порядок отметок. Раньше был общий порядок отметок: примерка, отмеченная
+## первой, показывала «1.», а у ученика стояла после ремонтов (аудит 26.12, KA4).
+func pick_no(k: String) -> int:
+	return Share.assign_items(Share._builder_assign(ui)).find(k) + 1
+
+
 func _draw_pick(b: GameButton, r: Rect2) -> void:
 	var k: String = b.get_meta("k")
-	var sel: Array = ui.get("sel", [])
-	var on := k in sel
-	UI.draw_text(b, ("%d." % (sel.find(k) + 1)) if on else "○", Vector2(r.position.x + 10, r.get_center().y - 9), 14,
-		UI.GOOD if on else UI.DIM, true)
+	var no := pick_no(k)
+	var on := no > 0
+	UI.draw_text_w(b, ("%d." % no) if on else "○", Vector2(r.position.x + 10, r.get_center().y - 9), 27, 14,
+		UI.GOOD if on else UI.DIM, true)              # 26.12: «27.» крупным текстом заходило на имя
 	var j := Content.job_by_id(k)
-	if not j.is_empty():
-		_fit_on(b, Loc.t(j["client"]), Vector2(r.position.x + 38, r.position.y + 3), r.size.x - 46, 14, UI.WHITE)
-		_fit_on(b, Loc.t(j["title"]), Vector2(r.position.x + 38, r.position.y + 20), r.size.x - 46, 12, UI.GREY)
+	if UI.phone():
+		var seat := j.is_empty()
+		_pick_cell(b, Rect2(r.position.x + 38, r.position.y, r.size.x - 44, r.size.y),
+			Share.item_label(k) if seat else Loc.t(j["client"]), "" if seat else Loc.t(j["title"]),
+			UI.GREY if seat and not on else UI.WHITE)
+	elif not j.is_empty():
+		# 26.12: крупный текст — обе строки внутри карточки (раньше вторая ложилась на рамку); столбцов стало 4 — длинной
+		# поломке буквы мельче, а не «…»
+		var s := 14
+		while s > 10 and UI.line_height(s) + UI.line_height(s - 2) > r.size.y:
+			s -= 1
+		var h1 := UI.line_height(s)
+		var y1 := minf(3, floorf((r.size.y - h1 - UI.line_height(s - 2)) / 2.0))
+		_fit_on(b, Loc.t(j["client"]), Vector2(r.position.x + 38, r.position.y + y1), r.size.x - 46, s, UI.WHITE)
+		_fit_on(b, Loc.t(j["title"]), Vector2(r.position.x + 38, r.position.y + maxf(20, y1 + h1)), r.size.x - 46, s - 2, UI.GREY,
+			UI.small_size(9))
 	else:
 		_fit_on(b, Share.item_label(k), Vector2(r.position.x + 38, r.get_center().y - 9), r.size.x - 46, 14,
 			UI.WHITE if on else UI.GREY)
 
 
-static func _fit_on(ci: CanvasItem, s: String, pos: Vector2, width: float, size_: int, col: Color) -> void:
-	var f: Array = UI.fit_text(s, width, size_)
+## Телефон: ячейка узкая, но высокая — имя и поломка с переносом, а не с «…» (26.12: столбцов стало 6). Кегль — самый
+## крупный, при котором помещается и по высоте, и по ширине самого длинного слова.
+static func _pick_cell(ci: CanvasItem, r: Rect2, head: String, sub: String, col: Color) -> void:
+	var s := 14
+	var lo := 10 if Settings.text_k() <= 1.0 else 8      # крупный текст: 8 × 1,3 — всё равно не мельче обычных 10
+	var h1 := 0.0
+	var h2 := 0.0
+	while true:
+		var l1 := UI.wrap_lines(head, r.size.x, s)
+		var l2 := UI.wrap_lines(sub, r.size.x, s - 2) if sub != "" else PackedStringArray()
+		h1 = l1.size() * (UI.line_height(s) + 1)
+		h2 = l2.size() * (UI.line_height(s - 2) + 1)
+		var ok := h1 + h2 <= r.size.y - 5
+		for ln in l1:
+			ok = ok and UI.text_width(ln, s) <= r.size.x
+		for ln in l2:
+			ok = ok and UI.text_width(ln, s - 2) <= r.size.x
+		if ok or s <= lo:
+			break
+		s -= 1
+	var y := roundf(r.get_center().y - (h1 + h2) / 2.0)
+	UI.draw_wrapped(ci, head, Vector2(r.position.x, y), r.size.x, s, col, false, 1.0)
+	if sub != "":
+		UI.draw_wrapped(ci, sub, Vector2(r.position.x, y + h1), r.size.x, s - 2, UI.GREY, false, 1.0)
+
+
+static func _fit_on(ci: CanvasItem, s: String, pos: Vector2, width: float, size_: int, col: Color, lo: int = 0) -> void:
+	var f: Array = UI.fit_text(s, width, size_, false, lo)
 	@warning_ignore("integer_division")
 	UI.draw_text(ci, f[0], Vector2(pos.x, pos.y + (size_ - int(f[1])) / 2), f[1], col)
 

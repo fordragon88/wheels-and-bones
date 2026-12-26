@@ -3,7 +3,7 @@ extends Node
 ## компилируется раньше, чем появляются их имена).
 ## Самопроверка без окна:
 ##   D:\Godot\Godot_v4.7.2-stable_win64_console.exe --headless --path godot -s res://tests/selftest.gd -- --test
-## Проверяет: автозагрузки на месте, все .gd компилируются, содержание читается (21 задание, 27 вариантов
+## Проверяет: автозагрузки на месте, все .gd компилируются, содержание читается (27 заданий, 38 вариантов
 ## поломок, 6 про-заданий — как SELFTEST pygame-версии), у каждого задания есть портрет, коляска и кадры поворота
 ## (36 файлов, первый читается), палитра совпадает с game.py, у каждой строки, которую показывают титул, мастерская,
 ## экран задания (все задания и варианты) и окно настроек, есть английский вариант; проходит титул → мастерская →
@@ -13,8 +13,8 @@ extends Node
 ## Части, которые идут и отдельно (--only), и в полной самопроверке, в этом порядке. Остальное в ней — ядро («core»).
 ## Новую часть добавить сюда и в _part — полный прогон и tools/selftest_parallel.py возьмут её сами.
 const PARTS := ["speech", "kborder", "arrows", "switch", "pad", "rides", "brenna", "martin",
-	"fixes", "touch", "phone", "mute", "toast", "stepnote", "jobhead", "barty", "tips", "heads", "guildfit", "bookhint",
-	"review-kb", "review-web", "review-port", "review-1206", "review-1212", "review-1222", "review-1222a"]
+	"fixes", "touch", "phone", "mute", "toast", "stepnote", "jobhead", "barty", "tips", "heads", "guildfit", "diagfit", "sharefit", "bookhint",
+	"review-kb", "review-web", "review-port", "review-1206", "review-1212", "review-1222", "review-1222a", "review-1226"]
 
 const AUTOLOADS := ["Settings", "Loc", "Content", "SaveGame", "Audio", "Frames", "Speech", "Nav"]
 
@@ -54,8 +54,8 @@ func _run() -> void:
 	var n_jobs: int = Content.jobs.size()
 	var n_var: int = Content.variant_count()
 	var n_tech: int = Content.tech_jobs.size()
-	if n_jobs != 21 or n_var != 27 or n_tech != 6:
-		err("ждали 21 задание (27 вариантов) + 6 про-заданий, есть %d (%d) + %d" % [n_jobs, n_var, n_tech])
+	if n_jobs != 27 or n_var != 38 or n_tech != 6:
+		err("ждали 27 заданий (38 вариантов) + 6 про-заданий, есть %d (%d) + %d" % [n_jobs, n_var, n_tech])
 	for job: Dictionary in Content.jobs:
 		for key: String in ["client_art", "chair_art"]:
 			if Content.texture(job[key]) == null:
@@ -213,15 +213,15 @@ func _run() -> void:
 				"pad": pad_line = got
 				_: rides.append(got)
 		ride_line = "; ".join(rides)
-	# --- кружки деталей: как _m3d_spots в pygame (flat, вариант 0, исходный ракурс; числа — из game.py) ---
+	# --- кружки деталей: как _m3d_spots в pygame (flat, вариант 0, исходный ракурс; числа — из game.py, с 26.12 — модель Bob) ---
 	Nav.go("job", {"job": "flat", "variant": 0})
 	await _frames(2)
 	var ch: ChairView = Nav.current.chair
 	ch.t0 = -1e9
 	if ch.rect() != Rect2(320, 152, 511, 404):
 		err("коляска flat: прямоугольник %s, в pygame (320, 152, 511, 404)" % ch.rect())
-	var want_spots := {"tire": [408, 319, 20], "tube": [418, 479, 20], "valve": [497, 476, 20], "rim": [401, 421, 20],
-		"brake": [554, 380, 20], "spokes": [477, 360, 20]}
+	var want_spots := {"tire": [407, 319, 20], "tube": [434, 481, 20], "valve": [359, 376, 20], "rim": [415, 423, 20],
+		"brake": [523, 369, 20], "spokes": [462, 367, 20]}
 	for sp: Array in ch.spots():
 		var w: Array = want_spots.get(sp[0], [])
 		if w.is_empty() or absi(sp[1] - w[0]) > 1 or absi(sp[2] - w[1]) > 1 or sp[3] != w[2]:
@@ -240,7 +240,7 @@ func _run() -> void:
 	SaveGame.reset()
 	await _flow_mouse()
 	await _flow_keyboard()
-	_finish("бот прошёл %d/%d вариантов (%d шагов, как в pygame); событиями мыши и клавиатуры — %s; вступление и «пропустить», гараж, вечеринка, титры, справка F1, настройки, замечания (%d запросов = game.py, в сеть — ничего); Гильдия: %d/6 про-заданий в двух порядках, %d провалов по безопасности = game.py, спеки, экзамен (сдача, лимит, пересдача), мышью и клавиатурой; Кабинет посадки: %d случаев × сетка (%d положений ползунков) = game.py, позы уроков и зачёта (%d кадров перехода) = game.py, %s, сохранение, замечание = game.py; Коды и ссылки: кодов game.py прочитано %d (P/J/R, те же данные), битых отвергнуто %d, ссылок и разборов = game.py %d, своих кодов и ссылок для check_share.py %d; прогресс: копировать → сбросить → вставить → тот же, «вернуть прежний»; %s; «продолжить / обычная игра»; итог в таблицу = game.py (в сеть — ничего); Озвучка: %d/%d сводок, подписей фокуса и фраз клавиш = game.py (RU/EN; известное — инструменты в порядке кучек: %d, кнопка звука: %d), в тестах голос не звучит; %s; %s; %s; %d .gd, кадры поворота у всех 21 коляски, перевод: %d строк%s" % [bot[0], n_var, bot[1], ", ".join(ev_jobs), Feedback.captured.size(), gbot[0], gbot[1], seat_n[0], seat_n[1], seat_n[2], seat_line, sh[0], sh[1], sh[2], share_out.size(), sh_line, sp_res[0], sp_res[1], speech_tools_known, speech_sound_known, sw_line, pad_line, ride_line, n_gd, n_audit,
+	_finish("бот прошёл %d/%d вариантов (%d шагов, как в pygame); событиями мыши и клавиатуры — %s; вступление и «пропустить», гараж, вечеринка, титры, справка F1, настройки, замечания (%d запросов = game.py, в сеть — ничего); Гильдия: %d/6 про-заданий в двух порядках, %d провалов по безопасности = game.py, спеки, экзамен (сдача, лимит, пересдача), мышью и клавиатурой; Кабинет посадки: %d случаев × сетка (%d положений ползунков) = game.py, позы уроков и зачёта (%d кадров перехода) = game.py, %s, сохранение, замечание = game.py; Коды и ссылки: кодов game.py прочитано %d (P/J/R, те же данные), битых отвергнуто %d, ссылок и разборов = game.py %d, своих кодов и ссылок для check_share.py %d; прогресс: копировать → сбросить → вставить → тот же, «вернуть прежний»; %s; «продолжить / обычная игра»; итог в таблицу = game.py (в сеть — ничего); Озвучка: %d/%d сводок, подписей фокуса и фраз клавиш = game.py (RU/EN; известное — инструменты в порядке кучек: %d, кнопка звука: %d), в тестах голос не звучит; %s; %s; %s; %d .gd, кадры поворота у всех колясок, перевод: %d строк%s" % [bot[0], n_var, bot[1], ", ".join(ev_jobs), Feedback.captured.size(), gbot[0], gbot[1], seat_n[0], seat_n[1], seat_n[2], seat_line, sh[0], sh[1], sh[2], share_out.size(), sh_line, sp_res[0], sp_res[1], speech_tools_known, speech_sound_known, sw_line, pad_line, ride_line, n_gd, n_audit,
 		"" if _drawn > 0 else " (без окна _draw не вызывается — проверены строки данных и обработчиков)"] + "; " + fx_line,
 		n_jobs, n_var, n_tech)
 
@@ -321,6 +321,15 @@ func _review_1222a() -> String:
 	return line
 
 
+## Аудит 26.12 (Codex): задания по ссылке, код прогресса, номера плиток учителя — tests/review_1226_check.gd.
+func _review_1226() -> String:
+	var rc: Node = (load("res://tests/review_1226_check.gd") as GDScript).new()
+	add_child(rc)
+	var line: String = await rc.run(self)
+	rc.queue_free()
+	return line
+
+
 ## Телефонный режим: цели для пальца не мельче 56, без пересечений; выключен — как было (tests/phone_check.gd).
 func _phone_check() -> String:
 	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
@@ -357,7 +366,7 @@ func _stepnote_check() -> String:
 		print("ИТОГ ШАГА телефон %s: из %d не влезло в обычную полосу %d (выше на ≤ %d px), на окно коляски %d (≤ %d px)" % [
 			k, sp[k][4], sp[k][0], sp[k][1], sp[k][3], sp[k][2]])
 	var a: Dictionary = r[2].get("телефон ru 100% обычный", {})
-	return "ИТОГ ШАГА: телефон — проверено %d (27 вариантов × шаги со сноской × RU/EN × 100/125/150 %% × шрифт; RU 100 %%: в полосе %d, под кнопкой проверки %d), нарушений %d; компьютер — в шапке (настоящий ход)" % [
+	return "ИТОГ ШАГА: телефон — проверено %d (38 вариантов × шаги со сноской × RU/EN × 100/125/150 %% × шрифт; RU 100 %%: в полосе %d, под кнопкой проверки %d), нарушений %d; компьютер — в шапке (настоящий ход)" % [
 		r[0], a.get("strip", 0), a.get("bottom", 0), r[1].size()]
 
 
@@ -492,6 +501,35 @@ func _guild_fit_check() -> String:
 		err(b)
 	return "ГИЛЬДИЯ — ТЕКСТ В РАМКАХ: разбор провала (все шаги безопасности и лимит экзамена) — %d, спецификаций — %d, карточек «✔ сдано» (метка не на миниатюре, всё в карточке) — %d (RU/EN × 100/112/125/150 %% × обычный/лёгкий × ПК/телефон), нарушений %d; мельчайший кегль разбора %d" % [
 		r[0], r[1], r[4], r[2].size(), r[3]]
+
+
+## Осмотр: диагноз целиком в своей карточке, название детали — в своей строке (26.12; phone_check.diag_fit_check).
+func _diag_fit_check() -> String:
+	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
+	add_child(pc)
+	var r: Array = await pc.diag_fit_check(self)
+	pc.queue_free()
+	for b: String in r[1]:
+		err(b)
+	var sz: PackedStringArray = []
+	var ks: Array = r[2].keys()
+	ks.sort()
+	for k: int in ks:
+		sz.append("%d — %d" % [k, r[2][k]])
+	return "ОСМОТР — ДИАГНОЗЫ И ДЕТАЛИ ЦЕЛИКОМ (все варианты × RU/EN × 100/112/125/150 %% × обычный/лёгкий × ПК/телефон): карточек %d, нарушений %d; кегль: %s; карточки разной высоты — на %d экранах" % [
+		r[0], r[1].size(), ", ".join(sz), r[3]]
+
+
+## Окно учителя: конструктор и итоги со всеми заданиями и примерками (26.12; phone_check.share_fit_check).
+func _share_fit_check() -> String:
+	var pc: Node = (load("res://tests/phone_check.gd") as GDScript).new()
+	add_child(pc)
+	var r: Array = await pc.share_fit_check(self)
+	pc.queue_free()
+	for b: String in r[1]:
+		err(b)
+	return "ОКНО УЧИТЕЛЯ — ВСЕ ПУНКТЫ ЦЕЛИКОМ (конструктор, итог задания, результат ученика × RU/EN × 100/112/125/150 %% × обычный/лёгкий × ПК/телефон): строк %d, нарушений %d" % [
+		r[0], r[1].size()]
 
 
 ## Телефон: строка-подсказка над плитками без «…» (четвёртая внешняя проверка 05.12, H6; phone_check.book_hint_check).
@@ -1171,7 +1209,7 @@ func _flow_intro() -> void:
 		err("«Пропустить обучение»: нет мастерской со всеми клиентами")
 
 
-## Гараж после починки, финал после всех 21, титры с титула и с вечеринки.
+## Гараж после починки, финал после всех заданий, титры с титула и с вечеринки.
 func _flow_garage_ending() -> void:
 	SaveGame.reset()
 	SaveGame.tutorial_skipped = true
@@ -1181,7 +1219,7 @@ func _flow_garage_ending() -> void:
 	await _frames(2)
 	if Nav.current_name != "garage" or Nav.current._cards.size() != 0:
 		err("пустой гараж не открылся")
-	# все 21, кроме одного, уже починены — последний ведёт на вечеринку
+	# все, кроме одного, уже починены — последний ведёт на вечеринку
 	for j: Dictionary in Content.jobs:
 		if j["id"] != "flat":
 			SaveGame.done[j["id"]] = true
@@ -1240,7 +1278,7 @@ func _flow_garage_ending() -> void:
 	Nav.go("hub")
 	await _frames(2)
 	if Nav.current.get_node_or_null("Party") == null:
-		err("мастерская: после всех 21 нет «НА ВЕЧЕРИНКУ!»")
+		err("мастерская: после всех заданий нет «НА ВЕЧЕРИНКУ!»")
 	Nav.go("title")
 	await _frames(2)
 	Nav.current.st = 3.0
@@ -2922,6 +2960,8 @@ func _part(what: String) -> String:
 			line = await _review_1222()
 		"review-1222a":                      # аудит 22.12, озвучка и рисунки (tests/review_1222_a11y_check.gd)
 			line = await _review_1222a()
+		"review-1226":                       # аудит 26.12: KA1–KA4 (tests/review_1226_check.gd)
+			line = await _review_1226()
 		"instr-sizes":                       # обзор 26.11, E22: инструкция ремонта — было/стало по всем шагам
 			var rw: Node = (load("res://tests/review_web_check.gd") as GDScript).new()
 			add_child(rw)
@@ -2953,6 +2993,10 @@ func _part(what: String) -> String:
 			line = await _tips_check()
 		"guildfit":                          # провал Гильдии и спецификация — текст в рамках (H4, H7, 05.12)
 			line = await _guild_fit_check()
+		"diagfit":                           # осмотр: диагнозы и названия деталей — целиком (26.12)
+			line = await _diag_fit_check()
+		"sharefit":                          # окно учителя со всеми 36 пунктами — целиком (26.12)
+			line = await _share_fit_check()
 		"bookhint":                          # телефон: строка-подсказка над плитками без «…» (H6, 05.12)
 			line = await _book_hint_check()
 		"heads":                             # плашки заголовков кучек (R7, 1.12)
@@ -3085,7 +3129,7 @@ func _flow_switch(jobs: Array, techs: Array) -> String:
 	ctl_mode = "switch"
 	SaveGame.reset()
 	SaveGame.tutorial_skipped = true
-	SaveGame.ending_seen = true                  # вечеринка после 21-го ремонта — не в этой проверке
+	SaveGame.ending_seen = true                  # вечеринка после последнего ремонта — не в этой проверке
 	for key: String in jobs:
 		await _flow_repair(key, true)
 	for jid: String in techs:
@@ -3801,7 +3845,7 @@ func _flow_arrows() -> String:
 	ctl_mode = "arrows"
 	kb_presses = 0
 	SaveGame.reset()
-	SaveGame.ending_seen = true                  # вечеринка после 21-го ремонта — не в этой проверке
+	SaveGame.ending_seen = true                  # вечеринка после последнего ремонта — не в этой проверке
 	Nav.go("title")
 	await _frames(2)
 	Nav.current.st = 3.0

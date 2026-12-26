@@ -129,10 +129,13 @@ def lint_mini(m, where, errs):
     need = PUMP_MIN_ZONE if m["kind"] == "pump" else GAP_MIN_ZONE
     if hi - lo < need:
         errs.append(f"{where}: зелёная зона {m['kind']} {lo}–{hi} {m.get('unit', '')} уже {need}")
+    st = m.get("start", 0 if m["kind"] == "pump" else mx)
+    if not mn <= st <= mx or lo <= st <= hi:
+        errs.append(f"{where}: начальное значение {st} вне шкалы или уже в зелёной зоне")
 
 
 NUM = r"(\d+(?:[.,]\d+)?(?:/\d+)?)"
-RU_UNITS = [("psi", r"psi"), ("kPa", r"кПа"), ("bar", r"бар"), ("Nm", r"Н[·⋅.]?м"), ("deg", r"°"),
+RU_UNITS = [("psi", r"psi"), ("kPa", r"кПа"), ("bar", r"бар(?:а|ов)?"), ("Nm", r"Н[·⋅.]?м"), ("deg", r"°"),
             ("mm", r"мм"), ("cm", r"см"), ("in", r"[″\"]|дюйм\w*")]
 EN_UNITS = [("psi", r"psi"), ("kPa", r"kPa"), ("bar", r"bar"), ("Nm", r"N[·⋅.]?m|newton[- ]met\w+"),
             ("deg", r"°|degrees?"), ("mm", r"mm|millimet\w+"), ("cm", r"cm|centimet\w+"),

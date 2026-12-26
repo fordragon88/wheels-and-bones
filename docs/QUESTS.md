@@ -18,7 +18,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 - *Valve* — The valve is intact, but there's no air.
 - *Rim* — The rim is true, no dents.
 - *Wheel lock* — The wheel lock is fine — it has nothing to do with this.
-- *Spokes* — The spokes ring normally.
+- *Spokes* — The spokes are molded: intact, no cracks.
 
 **Diagnosis options**
 
@@ -32,7 +32,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Hands and eyes → *Part:* Valve  
    *Hint:* Barty: “The master always let the spirit out of the wheel first. Solemnly.”  
    *After the step:* With the tube deflated, the tire comes off easily.
-2. Slide a tire lever between the rim and the tire, lever the bead over the rim, and hook the lever onto a spoke.  
+2. Slide a tire lever between the rim and the tire, lever the bead over the rim, and hold the lever in place.  
    *Tool:* Tire lever → *Part:* Tire (also accepted: Rim)  
    *Hint:* Barty: “He did it with two shoehorns! ...or not.”  
    *After the step:* Tire levers are plastic — hold them at the end; they break easily.  
@@ -1519,6 +1519,647 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 **Test:** Without the chest, Gorynych drives uphill to the castle without stopping. All three heads are happy.  
 **What you learn:** The Jazzy 614 main circuit breaker trips on overload and protects the motors and electronics. Wait a minute, press the button, switch on the joystick; if it trips again and again — take it to service. The Jazzy 614 weight limit is 136 kg, and it includes everything hanging on the wheelchair. No passengers.  
 **Client says:** Go: “Hooray, let's go!” Ry: “Well, fine, thank you, I suppose.” Nych: “Wake me up at the castle.”  
+
+---
+
+### 22. The scooter blinks and won't go — Variant 1/3
+- **Client:** Snowman  
+- **Wheelchair:** Pride Victory 10 (mobility scooter)  
+- **Symptom:** The Snowman turns the key and the scooter doesn't budge: only a light on the console blinks. It's one night until the tree lighting in the square.
+
+**Inspection clues (what the player sees)**
+
+- *Status light* — Status light: blinks in series — six flashes, a pause, six again.
+- *Throttle lever* — Throttle lever: a loop from the pouch of spare carrots hangs on it. The lever is pushed a little and doesn't return to center.
+- *Key and speed dial* — The key is turned, the power is on. The speed dial is set to the hare: that's the fastest speed.
+- *Freewheel lever* — Freewheel lever at the back: pulled back, drive and brake are engaged.
+- *Charging socket* — Charging socket: empty. The charger is in the basket, in a dry bag.
+- *Battery meter* — Battery meter: lit all the way up to green.
+- *Main circuit breaker* — Circuit breaker at the back: the button is in, it hasn't tripped.
+- *Backrest (posts, upholstery)* — Backrest: intact, and the seat itself is latched.
+
+**Diagnosis options**
+
+- ✅ (correct) The throttle lever was pushed when the key was turned on
+- ❌ Dead battery — A low battery gives one or two flashes, and our meter is lit up to green.
+- ❌ The scooter is in freewheel — That would be a different count: five flashes. And the lever at the back is where it should be.
+- ❌ The electronics burned out, it needs a new console — Count the flashes first: the code names the cause, and it can often be cleared without any parts.
+
+**Repair steps**
+
+1. Count the flashes of the light and find that number in the manual's table.  
+   *Tool:* Hands and eyes → *Part:* Status light  
+   *Mini-game:* meter  
+   *After the step:* Count from pause to pause. The number of flashes is the code: it names the cause.
+2. Take the pouch loop off the throttle lever.  
+   *Tool:* Hands and eyes → *Part:* Throttle lever  
+   *Hint:* Barty: “Tie the lever down tight, and it'll drive itself!” — no: when you let go, the lever has to return to center. That is the brake.  
+   *After the step:* Nothing gets hung on a scooter's tiller: the weight throws off the steering.
+3. Let go of the lever and watch: it returns to center by itself.  
+   *Tool:* Hands and eyes → *Part:* Throttle lever  
+   *After the step:* Center means “stop.”
+4. Turn the key to “off.”  
+   *Tool:* Hands and eyes → *Part:* Key and speed dial  
+   *After the step:* Do this only when the scooter is standing still. Don't touch the key while driving: the scooter will stop dead.
+5. Turn the key on again.  
+   *Tool:* Hands and eyes → *Part:* Key and speed dial  
+   *After the step:* That's the only way to clear the code: remove the cause, turn off, turn on.
+6. Check the light: it's steady, not blinking.  
+   *Tool:* Hands and eyes → *Part:* Status light  
+   *After the step:* A steady light means the scooter is on and there are no errors.
+7. Hang the pouch on the backrest so nothing touches the tiller.  
+   *Tool:* Hands and eyes → *Part:* Backrest (posts, upholstery)  
+   *After the step:* The pouch is light, it belongs here. The basket takes no more than 6.8 kg.
+8. Set the speed dial to the tortoise.  
+   *Tool:* Hands and eyes → *Part:* Key and speed dial  
+   *After the step:* The tortoise is the slowest speed, the hare is the fastest. Start with the tortoise.
+9. Press the lever gently: the scooter goes. Let go: it brakes by itself.  
+   *Tool:* Hands and eyes → *Part:* Throttle lever  
+   *After the step:* The released lever went back to center, and the brake came on.
+
+**Test:** The light is steady. The Snowman drives around the workshop and lets go of the lever: the scooter stops by itself. Only one small puddle on the floor.  
+**What you learn:** The Victory 10 talks in flashes: 1–2 — charge the batteries, 3 — the charger is still plugged into the scooter, 5 — it's in freewheel, 6 — the throttle lever isn't centered. Clear the cause, turn the key off and on again: the scooter won't go until you do.  
+**Client says:** Snowman: “Six flashes, one loop, and off we go. Come by the tree: I'll be there until the thaw.”  
+
+---
+
+### 22. The scooter blinks and won't go — Variant 2/3
+- **Client:** Snowman  
+- **Wheelchair:** Pride Victory 10 (mobility scooter)  
+- **Symptom:** The Snowman turns the key and the scooter doesn't budge: only a light on the console blinks. It's one night until the tree lighting in the square.
+
+**Inspection clues (what the player sees)**
+
+- *Status light* — Status light: blinks in series — five flashes, a pause, five again.
+- *Throttle lever* — Throttle lever: free, returns to center by itself.
+- *Key and speed dial* — The key is turned, the power is on. The speed dial is set to the hare: that's the fastest speed.
+- *Freewheel lever* — Freewheel lever at the back: pushed forward. The scooter rolls by hand, the brake doesn't hold.
+- *Charging socket* — Charging socket: empty. The charger is in the basket, in a dry bag.
+- *Battery meter* — Battery meter: lit all the way up to green.
+- *Main circuit breaker* — Circuit breaker at the back: the button is in, it hasn't tripped.
+- *Backrest (posts, upholstery)* — Backrest: intact. The pouch of carrots hangs on it and doesn't touch the tiller.
+
+**Diagnosis options**
+
+- ✅ (correct) The scooter was pushed under a roof by hand and left in freewheel
+- ❌ The throttle lever was pushed when the key was turned on — That would be a different count: six flashes. And the throttle lever is centered.
+- ❌ Dead battery — A low battery gives one or two flashes, and our meter is lit up to green.
+- ❌ The motor failed — The motor is fine: it was simply disengaged with the lever so the scooter could be pushed by hand.
+
+**Repair steps**
+
+1. Count the flashes of the light and find that number in the manual's table.  
+   *Tool:* Hands and eyes → *Part:* Status light  
+   *Mini-game:* meter  
+   *After the step:* Count from pause to pause. The number of flashes is the code: it names the cause.
+2. Take the key out of the switch.  
+   *Tool:* Hands and eyes → *Part:* Key and speed dial  
+   *After the step:* Touch the freewheel lever only when the key is out.
+3. Stand beside the scooter and pull the freewheel lever back.  
+   *Tool:* Hands and eyes → *Part:* Freewheel lever  
+   *Hint:* Barty: “Sit down and reach for it, it's quicker!” — no: in freewheel the scooter can roll away with you on it.  
+   *After the step:* Always stand to the side: while the lever is forward, there's no brake.
+4. Push the scooter by hand: it doesn't roll.  
+   *Tool:* Hands and eyes → *Part:* Freewheel lever  
+   *After the step:* Drive and brake are engaged again.
+5. Put the key in and turn the scooter on.  
+   *Tool:* Hands and eyes → *Part:* Key and speed dial  
+   *After the step:* That's the only way to clear the code: remove the cause, turn off, turn on.
+6. Check the light: it's steady, not blinking.  
+   *Tool:* Hands and eyes → *Part:* Status light  
+   *After the step:* A steady light means the scooter is on and there are no errors.
+7. Set the speed dial to the tortoise.  
+   *Tool:* Hands and eyes → *Part:* Key and speed dial  
+   *After the step:* The tortoise is the slowest speed, the hare is the fastest. Start with the tortoise.
+8. Press the lever gently: the scooter goes. Let go: it brakes by itself.  
+   *Tool:* Hands and eyes → *Part:* Throttle lever  
+   *After the step:* The released lever went back to center, and the brake came on.
+
+**Test:** The light is steady. The Snowman drives around the workshop and lets go of the lever: the scooter stops by itself. Only one small puddle on the floor.  
+**What you learn:** The Victory 10 talks in flashes: 1–2 — charge the batteries, 3 — the charger is still plugged into the scooter, 5 — it's in freewheel, 6 — the throttle lever isn't centered. Clear the cause, turn the key off and on again: the scooter won't go until you do.  
+**Client says:** Snowman: “Five flashes, one lever, and off we go. Come by the tree: I'll be there until the thaw.”  
+
+---
+
+### 22. The scooter blinks and won't go — Variant 3/3
+- **Client:** Snowman  
+- **Wheelchair:** Pride Victory 10 (mobility scooter)  
+- **Symptom:** The Snowman turns the key and the scooter doesn't budge: only a light on the console blinks. It's one night until the tree lighting in the square.
+
+**Inspection clues (what the player sees)**
+
+- *Status light* — Status light: blinks in series — three flashes, a pause, three again.
+- *Throttle lever* — Throttle lever: free, returns to center by itself.
+- *Key and speed dial* — The key is turned, the power is on. The speed dial is set to the hare: that's the fastest speed.
+- *Freewheel lever* — Freewheel lever at the back: pulled back, drive and brake are engaged.
+- *Charging socket* — Charging socket: there's a plug in it. The charger was unplugged from the wall but not from the scooter, and it's been riding in the basket.
+- *Battery meter* — Battery meter: not a single light is on.
+- *Main circuit breaker* — Circuit breaker at the back: the button is in, it hasn't tripped.
+- *Backrest (posts, upholstery)* — Backrest: intact. The pouch of carrots hangs on it and doesn't touch the tiller.
+
+**Diagnosis options**
+
+- ✅ (correct) The charger is still plugged into the scooter
+- ❌ Dead battery — A low battery gives one or two flashes. And the meter is dark because the charger is plugged in.
+- ❌ The scooter is in freewheel — That would be a different count: five flashes. And the lever at the back is where it should be.
+- ❌ The electronics burned out, it needs a new console — Count the flashes first: the code names the cause, and it can often be cleared without any parts.
+
+**Repair steps**
+
+1. Count the flashes of the light and find that number in the manual's table.  
+   *Tool:* Hands and eyes → *Part:* Status light  
+   *Mini-game:* meter  
+   *After the step:* Count from pause to pause. The number of flashes is the code: it names the cause.
+2. Pull the charger plug out of the charging socket.  
+   *Tool:* Hands and eyes → *Part:* Charging socket  
+   *Hint:* Barty: “Leave it in: we'll drive and charge at the same time!” — no: with the charger plugged in, the scooter won't move an inch.  
+   *After the step:* While the charger is plugged in, the scooter won't go: that way it can't rip the cord.
+3. Turn the key to “off.”  
+   *Tool:* Hands and eyes → *Part:* Key and speed dial  
+   *After the step:* Do this only when the scooter is standing still. Don't touch the key while driving: the scooter will stop dead.
+4. Wipe around the charging socket with a dry cloth and let it dry: it's been dripped on.  
+   *Tool:* Cloth → *Part:* Charging socket  
+   *After the step:* If the console gets wet, don't turn the scooter on until it has dried completely. And a snowman shouldn't stand by the stove.
+5. Turn the key on again.  
+   *Tool:* Hands and eyes → *Part:* Key and speed dial  
+   *After the step:* That's the only way to clear the code: remove the cause, turn off, turn on.
+6. Check the light: it's steady, not blinking.  
+   *Tool:* Hands and eyes → *Part:* Status light  
+   *After the step:* A steady light means the scooter is on and there are no errors.
+7. Set the speed dial to the tortoise.  
+   *Tool:* Hands and eyes → *Part:* Key and speed dial  
+   *After the step:* The tortoise is the slowest speed, the hare is the fastest. Start with the tortoise.
+8. Press the lever gently: the scooter goes. Let go: it brakes by itself.  
+   *Tool:* Hands and eyes → *Part:* Throttle lever  
+   *After the step:* The released lever went back to center, and the brake came on.
+
+**Test:** The light is steady. The Snowman drives around the workshop and lets go of the lever: the scooter stops by itself. Only one small puddle on the floor.  
+**What you learn:** The Victory 10 talks in flashes: 1–2 — charge the batteries, 3 — the charger is still plugged into the scooter, 5 — it's in freewheel, 6 — the throttle lever isn't centered. Clear the cause, turn the key off and on again: the scooter won't go until you do.  
+**Client says:** Snowman: “Three flashes, one forgotten plug, and off we go. Come by the tree: I'll be there until the thaw.”  
+
+---
+
+### 23. The wheelchair pulls to the left
+- **Client:** Thorvald the Reindeer  
+- **Wheelchair:** Wolturnus Amasis Skiing (sports, for ski poles)  
+- **Symptom:** Thorvald pushes off with his poles on a straight road, and the wheelchair turns left on its own. He isn't touching the steering.
+
+**Inspection clues (what the player sees)**
+
+- *Track control handle* — Track control handle: pushed in, that's the “straight” position. But the front wheel still points left.
+- *Spring bolts* — Spring bolts: the “straight” bolt has backed out, there's a fresh shiny strip on the thread. The “turn” bolt is in place.
+- *Tire* — Rear tires: firm and equally inflated, over 3.5 bar.
+- *Front wheel* — Front wheel: spins freely, the fork doesn't rub on anything, the axle is tight.
+- *Rear wheel* — Rear wheels: sit straight, the mounting nuts are tight.
+- *Hand brake* — Brake: grabs and releases, doesn't rub the rim.
+- *Frame* — Frame: intact, straight, no cracks.
+
+**Diagnosis options**
+
+- ✅ (correct) The “straight” setting of the track control handle has slipped
+- ❌ The left tire has gone soft — That really does pull a wheelchair sideways, but both tires are equally inflated.
+- ❌ The front fork is bent — The wheel spins freely and the fork is intact. The track control handle is what sets the wheel's angle.
+- ❌ Thorvald pushes harder with his right pole — We checked without him: the empty wheelchair, rolled along a straight line, pulls too.
+
+**Repair steps**
+
+1. Roll the empty wheelchair along a straight line on the floor.  
+   *Tool:* Hands and eyes → *Part:* Frame  
+   *After the step:* It pulls even without the rider, so the problem is in the wheelchair.
+2. Compare the pressure in both rear tires.  
+   *Tool:* Pressure gauge → *Part:* Tire (also accepted: Rear wheel)  
+   *After the step:* At least 3.5 bar; the maximum is on the sidewall.
+3. Push the track control handle all the way in.  
+   *Tool:* Hands and eyes → *Part:* Track control handle  
+   *After the step:* Handle in means “straight.” That's the position it's adjusted in.
+4. Turn the “straight” spring bolt until the front wheel points straight ahead.  
+   *Tool:* Hex key (Allen wrench) → *Part:* Spring bolts  
+   *Mini-game:* gap  
+   *After the step:* A 5 mm hex key. This bolt is only for “straight.”
+5. Roll it again: it goes straight.  
+   *Tool:* Hands and eyes → *Part:* Frame  
+   *After the step:* Check it on the same line, again without the rider.
+6. Push the handle out: the wheelchair follows a curve on its own.  
+   *Tool:* Hands and eyes → *Part:* Track control handle  
+   *After the step:* His hands are busy with the poles, so the handle holds the curve.
+7. Set the turning angle with the second bolt.  
+   *Tool:* Hex key (Allen wrench) → *Part:* Spring bolts  
+   *After the step:* After adjusting, secure the thread with medium-strength threadlocker.
+8. Press the brake and let go.  
+   *Tool:* Hands and eyes → *Part:* Hand brake  
+   *Hint:* Barty: “Brakes were invented by cowards!” — no: brakes were invented by the ones who got there.  
+   *After the step:* The brake is checked every day, before setting off.
+
+**Test:** Thorvald pushes off with his poles and follows the line exactly. He pushed the handle out, and the wheelchair settled into the curve by itself.  
+**What you learn:** A ski-pole wheelchair is a cousin of the racing wheelchair, but you sit higher and there are no pushrims: you push with poles. Track control handle in: you go straight. Out: the wheelchair holds the stadium curve by itself.  
+**Client says:** Thorvald: “Straight! It goes straight! Now the Earth is round only where it's supposed to be.”  
+
+---
+
+### 24. Knees slide forward when standing up
+- **Client:** Nutcracker  
+- **Wheelchair:** Levo C3 (power standing wheelchair)  
+- **Symptom:** The Nutcracker presses “stand up,” and halfway there his knees go forward and his body tips. He sat right back down and came to us.
+
+**Inspection clues (what the player sees)**
+
+- *Knee support* — Knee support: sits crooked, and the catch sticks out — it never dropped into its hole.
+- *Knee pads* — Knee pads: intact, but pushed over to one side.
+- *Chest belt* — Chest belt: intact, but unbuckled and thrown behind the backrest.
+- *Motor lever* — Motor lever: set to ON, catch engaged, the motors hold the wheelchair.
+- *Joystick (control box)* — Joystick: turns on, no errors, batteries full.
+- *Footrest* — Footrests: level, feet fully supported.
+
+**Diagnosis options**
+
+- ✅ (correct) The knee support isn't latched and the belt isn't fastened
+- ❌ The lift motor is getting weak — The seat rises evenly, with no jerks, and there are no errors on the joystick.
+- ❌ The wheelchair is in freewheel — The motor lever is set to ON. But it's the right thing to check: never stand up in freewheel.
+- ❌ He should stand up faster, in one quick move — The other way around: knee support and belt first, then a smooth rise.
+
+**Repair steps**
+
+1. Put the wheelchair on a level, firm floor and lower the seat all the way.  
+   *Tool:* Hands and eyes → *Part:* Joystick (control box)  
+   *Mini-game:* meter  
+   *After the step:* When the wheelchair lifts a person, it's taller and easier to tip over.
+2. Check the motor lever: ON, catch engaged.  
+   *Tool:* Hands and eyes → *Part:* Motor lever  
+   *After the step:* With the lever at ON, the motors hold the wheelchair. In freewheel it would roll out from under him.
+3. Pull the catch and bring the support up to the knees.  
+   *Tool:* Hands and eyes → *Part:* Knee support  
+   *After the step:* The support keeps the knees from going forward while the legs straighten.
+4. Let go of the catch and rock the support: it holds.  
+   *Tool:* Hands and eyes → *Part:* Knee support  
+   *Hint:* Barty: “It sticks out a little, good enough!” — no: if the catch sticks out, the support will open halfway up.  
+   *After the step:* The catch dropped into its hole: the support is locked.
+5. Set the pads to the width of the knees and tighten the screws.  
+   *Tool:* Hex key (Allen wrench) → *Part:* Knee pads (also accepted: Knee support)  
+   *After the step:* Each pad sits right in front of its own knee.
+6. Run the belt around the backrest posts and fasten the buckle on the chest.  
+   *Tool:* Hands and eyes → *Part:* Chest belt  
+   *After the step:* The belt holds the torso while standing up and on the move. It won't protect you in a crash.
+7. Snug the belt up: firm, but not tight.  
+   *Tool:* Hands and eyes → *Part:* Chest belt  
+   *After the step:* He breathes freely and doesn't lean over: just right.
+8. Turn on the lift and ease the joystick forward.  
+   *Tool:* Hands and eyes → *Part:* Joystick (control box)  
+   *After the step:* Joystick forward goes up, back goes down.
+9. Lower him again: joystick back.  
+   *Tool:* Hands and eyes → *Part:* Joystick (control box)  
+   *After the step:* You can drive standing up too: at half the speed and only on level ground.
+
+**Test:** The Nutcracker rises smoothly: knees in place, back straight. He salutes and doesn't sway once.  
+**What you learn:** The Levo C3 lifts a person to standing and can drive that way, only at half the speed. Before every rise: a level, firm floor, the knee support latched, the chest belt fastened. The first few times, it's better to stand up with someone nearby.  
+**Client says:** Nutcracker: “I'm standing! I've taken up my post, and the tree is under guard. A nut for you, already shelled.”  
+
+---
+
+### 25. A wheel is creeping off — Variant 1/2
+- **Client:** Snowflake  
+- **Wheelchair:** Motion Composites APEX (active, rigid frame)  
+- **Symptom:** Snowflake took the wheels off to bring the wheelchair to the hill on a sled, then put them back on. Now the right wheel wobbles and creeps outward.
+
+**Inspection clues (what the player sees)**
+
+- *Right axle* — Right axle button: stuck halfway in, it hasn't popped out all the way.
+- *Left axle* — Left axle: the button is fully out, the wheel sits tight.
+- *Frame bushing* — Frame bushing: packed snow and a crust of ice inside.
+- *Locking balls* — Locking balls at the end of the axle: intact and springy, but they haven't come out of the bushing.
+- *Spokes* — Spokes: evenly tight.
+- *Tire* — Tire: inflated, intact.
+- *Frame* — Frame: intact. There's a snowdrift on the seat, but that's not a fault.
+- *Rear wheel* — Right wheel: wobbles and has crept outward. The rim is true.
+
+**Diagnosis options**
+
+- ✅ (correct) The axle didn't lock: ice in the bushing is in the way
+- ❌ The axle is broken and has to be replaced — The button springs back, the balls move: the axle is fine. Something is keeping it from going in.
+- ❌ The spokes have come loose — The spokes are evenly tight. It's the whole wheel that wobbles, along with the axle.
+- ❌ She was riding too wildly — She was riding wildly, that's true. But a properly secured wheel doesn't come off because of that.
+
+**Repair steps**
+
+1. Raise this side of the frame onto a stand: no load on the wheel.  
+   *Tool:* Hands and eyes → *Part:* Frame  
+   *After the step:* The wheel must not be holding the wheelchair up: you can't pull an axle out under load.
+2. Press the button in the center of the wheel and take the wheel off.  
+   *Tool:* Hands and eyes → *Part:* Right axle (also accepted: Rear wheel)  
+   *After the step:* The button pulls the balls in, and the axle slides out of the frame.
+3. Clean the snow and ice out of the bushing.  
+   *Tool:* Brush/tweezers → *Part:* Frame bushing  
+   *Hint:* Barty: “Splash some boiling water in, it'll melt!” — no: the water stays inside and freezes again.  
+   *After the step:* Snow, sand, hair: any little thing in the bushing keeps the axle from going all the way in.
+4. Wipe the bushing and the axle dry.  
+   *Tool:* Cloth → *Part:* Frame bushing (also accepted: Locking balls, Right axle)  
+   *After the step:* A dry axle won't freeze in place in the cold.
+5. Press and release the button: the balls go in and come out.  
+   *Tool:* Hands and eyes → *Part:* Right axle (also accepted: Locking balls)  
+   *After the step:* They move easily, so the axle is fine and there's no need to replace it.
+6. Hold the button in, push the axle in all the way, then let go.  
+   *Tool:* Hands and eyes → *Part:* Right axle (also accepted: Rear wheel)  
+   *After the step:* If the button isn't pressed, the balls will hit the edge of the bushing.
+7. Check: the button is fully out and the balls are out past the bushing.  
+   *Tool:* Hands and eyes → *Part:* Frame bushing (also accepted: Locking balls, Right axle)  
+   *Mini-game:* meter  
+   *After the step:* Past the bushing the balls spread out and keep the axle from sliding back out.
+8. Pull the wheel toward you: it doesn't come off.  
+   *Tool:* Hands and eyes → *Part:* Rear wheel (also accepted: Right axle)  
+   *After the step:* The simplest check, and the most honest one.
+9. Check the other wheel the same way.  
+   *Tool:* Hands and eyes → *Part:* Rear wheel (also accepted: Left axle)  
+   *After the step:* Both wheels came off, so both get checked.
+
+**Test:** Snowflake slides down the hill, brakes into a snowdrift and roars with laughter. Both wheels are in place.  
+**What you learn:** The axle is locked when the button in the center of the wheel has popped out all the way and the locking balls are out past the bushing. The last check is to pull the wheel toward you. Do this before every ride.  
+**Client says:** Snowflake: “Hooray! Now my wheels go with me, not away from me. Look out the window: that snow is for you.”  
+
+---
+
+### 25. A wheel is creeping off — Variant 2/2
+- **Client:** Snowflake  
+- **Wheelchair:** Motion Composites APEX (active, rigid frame)  
+- **Symptom:** Snowflake took the wheels off to bring the wheelchair to the hill on a sled, then put them back on. Now the right wheel wobbles and creeps outward.
+
+**Inspection clues (what the player sees)**
+
+- *Right axle* — Right axle button: not fully out. There are fresh wrench marks on the nut behind the button.
+- *Left axle* — Left axle: the button is fully out, the wheel sits tight.
+- *Frame bushing* — Frame bushing: clean and dry.
+- *Locking balls* — Locking balls at the end of the axle: intact and springy, but they don't reach the edge of the bushing.
+- *Spokes* — Spokes: evenly tight.
+- *Tire* — Tire: inflated, intact.
+- *Frame* — Frame: intact. There's a snowdrift on the seat, but that's not a fault.
+- *Rear wheel* — Right wheel: wobbles and has crept outward. The rim is true.
+
+**Diagnosis options**
+
+- ✅ (correct) The axle is adjusted too short
+- ❌ There's ice in the bushing — The bushing is clean and dry. The axle goes in all the way, but the balls don't reach the edge.
+- ❌ The axle is broken and has to be replaced — The button springs back, the balls move: the axle is fine. It just isn't long enough.
+- ❌ The spokes have come loose — The spokes are evenly tight. It's the whole wheel that wobbles, along with the axle.
+
+**Repair steps**
+
+1. Raise this side of the frame onto a stand: no load on the wheel.  
+   *Tool:* Hands and eyes → *Part:* Frame  
+   *After the step:* The wheel must not be holding the wheelchair up: you can't pull an axle out under load.
+2. Press the button in the center of the wheel and take the wheel off.  
+   *Tool:* Hands and eyes → *Part:* Right axle (also accepted: Rear wheel)  
+   *After the step:* The button pulls the balls in, and the axle slides out of the frame.
+3. Look into the bushing: it's clean, nothing in the way.  
+   *Tool:* Hands and eyes → *Part:* Frame bushing  
+   *After the step:* Look for dirt and ice first. If it's clean, the axle length is the problem.
+4. Hold the axle near the balls with an 11 mm wrench, and turn the nut behind the button with a 19 mm wrench: the axle gets longer.  
+   *Tool:* Crescent wrench → *Part:* Right axle (also accepted: Locking balls)  
+   *Hint:* Barty: “Put a thicker washer behind the wheel!” — no: then the balls would sit even deeper in the bushing. Axle length is set with the nut.  
+   *After the step:* One wrench holds, the other turns.
+5. Hold the button in, push the axle in all the way, then let go.  
+   *Tool:* Hands and eyes → *Part:* Right axle (also accepted: Rear wheel)  
+   *After the step:* If the button isn't pressed, the balls will hit the edge of the bushing.
+6. Check: the button is fully out and the balls are out past the bushing.  
+   *Tool:* Hands and eyes → *Part:* Frame bushing (also accepted: Locking balls, Right axle)  
+   *Mini-game:* meter  
+   *After the step:* Past the bushing the balls spread out and keep the axle from sliding back out.
+7. Pull the wheel toward you: it doesn't come off.  
+   *Tool:* Hands and eyes → *Part:* Rear wheel (also accepted: Right axle)  
+   *After the step:* The simplest check, and the most honest one.
+8. Check the other wheel the same way.  
+   *Tool:* Hands and eyes → *Part:* Rear wheel (also accepted: Left axle)  
+   *After the step:* Both wheels came off, so both get checked.
+
+**Test:** Snowflake slides down the hill, brakes into a snowdrift and roars with laughter. Both wheels are in place.  
+**What you learn:** The axle is locked when the button in the center of the wheel has popped out all the way and the locking balls are out past the bushing. The last check is to pull the wheel toward you. Do this before every ride.  
+**Client says:** Snowflake: “Hooray! Now my wheels go with me, not away from me. Look out the window: that snow is for you.”  
+
+---
+
+### 26. Somebody chewed the belt
+- **Client:** Dereza the Goat  
+- **Wheelchair:** Bounder (rear-wheel drive, off-road tires)  
+- **Symptom:** The chest belt hangs loose, and Dereza gets thrown forward on bumps. The strap is chewed halfway through. By whom, Dereza has no idea.
+
+**Inspection clues (what the player sees)**
+
+- *Chest belt* — Strap: frayed on the left, hanging by a few threads. Tooth marks.
+- *Seam at the mount* — Seam at the mount: the threads are coming out.
+- *Velcro* — Velcro: clean, holds firmly.
+- *Clamps on the backrest* — Clamps on the backrest posts: snug, screws tight.
+- *Lap belt* — Lap belt: intact, buckled, holds the pelvis.
+- *Tire* — Tires: toothy and intact. Here the teeth are where they belong.
+- *Backrest (posts, upholstery)* — Backrest: posts straight, upholstery intact. So far.
+- *Flip-up armrest* — Armrests: flip up and lock. Not nibbled.
+
+**Diagnosis options**
+
+- ✅ (correct) The belt is worn out: it gets replaced as a whole
+- ❌ Sew the strap up with strong thread — Safety depends on this belt: you must not repair or alter it yourself.
+- ❌ The Velcro doesn't hold — The Velcro is clean and holds. It's the strap that failed.
+- ❌ Take the chest belt off, the lap belt is enough — The lap belt holds the pelvis, but on bumps she's thrown forward. She needs both.
+
+**Repair steps**
+
+1. Unfasten the chest belt: we're done using it.  
+   *Tool:* Hands and eyes → *Part:* Chest belt (also accepted: Velcro)  
+   *After the step:* If any one thing is worn (strap, seam or fastener), the belt is no longer fit for use.
+2. Mark the height of the clamps.  
+   *Tool:* Pencil → *Part:* Backrest (posts, upholstery) (also accepted: Clamps on the backrest)  
+   *After the step:* The belt must sit neither too high nor too low. The old height was already fitted to her.
+3. Undo the clamp screws and take the old belt off.  
+   *Tool:* Hex key (Allen wrench) → *Part:* Clamps on the backrest  
+   *After the step:* The old belt goes in the trash. The kind with a lid.
+4. Thread the new belt's straps into the mounts.  
+   *Tool:* Hands and eyes → *Part:* Chest belt  
+   *Hint:* Barty: “Tie the old one in a sailor's knot and be done with it!” — no: a belt like this isn't repaired, it's replaced.  
+   *After the step:* The straps aren't twisted, and left matches right.
+5. Put the clamps back on the marks and tighten the screws.  
+   *Tool:* Hex key (Allen wrench) → *Part:* Clamps on the backrest  
+   *After the step:* Belts are fitted by a trained technician. Today that's you, following the instructions.
+6. Fasten the lap belt: it always goes first.  
+   *Tool:* Hands and eyes → *Part:* Lap belt  
+   *After the step:* Without the lap belt you can slide down, and the chest belt ends up at your neck.
+7. Close the Velcro on the chest belt and snug it up: firm, but with room to breathe.  
+   *Tool:* Hands and eyes → *Part:* Chest belt (also accepted: Velcro)  
+   *Mini-game:* gap  
+   *After the step:* Now it holds, and she breathes freely.
+8. Ask Dereza to lean forward and to each side: the belt holds.  
+   *Tool:* Hands and eyes → *Part:* Chest belt  
+   *After the step:* That's how the fit is checked: the torso is held and the person is comfortable.
+9. Check that the belt doesn't rub or catch on the armrests.  
+   *Tool:* Hands and eyes → *Part:* Flip-up armrest (also accepted: Chest belt)  
+   *After the step:* If it catches, the mount gets moved.
+
+**Test:** Dereza bounces over the bumps and sits up straight. Both belts are intact. We checked twice.  
+**What you learn:** A chest belt is worn only together with a lap belt, otherwise you can slide down. If the strap, a seam or a fastener is worn, you stop using the belt and replace it instead of sewing it up.  
+**Client says:** Dereza: “I declare the year open! Strong belts to everyone. And I didn't eat it. Write that down.”  
+
+---
+
+### 27. The wheelchair eats tires — Variant 1/3
+- **Client:** Koschei the Deathless  
+- **Wheelchair:** RGK All Court (basketball)  
+- **Symptom:** Koschei sprints from hoop to hoop, but halfway there the wheelchair stops, as if something were holding it back. The new tires wore out in a month. The final is tonight.
+
+**Inspection clues (what the player sees)**
+
+- *Rear wheel* — Rear wheels: wider apart at the bottom than at the top, and on a sports wheelchair that's how it should be. But at the front they are farther apart than at the back.
+- *Axle sleeve* — Right axle sleeve: the nut comes loose with your fingers, and the sleeve under it has turned. On the left everything is tight.
+- *Tire* — Tires: inflated the same, up to the number on the sidewall. The rubber is worn at a slant, as if someone had taken a file to it.
+- *Bearing* — Bearings: a lifted wheel spins easily, quietly and for a long time.
+- *Caster (front)* — Front casters: clean, they spin freely, the forks are intact.
+- *Anti-tipper* — Rear anti-tip casters: they spin and don't catch on anything.
+
+**Diagnosis options**
+
+- ✅ (correct) The axle sleeve has turned: the wheels are toed out
+- ❌ The tires are underinflated — The gauge showed the number from the sidewall, the same in both.
+- ❌ The bearings are worn out — In the air the wheel spins easily and quietly. It drags only when it's on the floor.
+- ❌ The wheels are crooked and need straightening — The A-frame lean is there for the game: with it the wheelchair is steadier and quicker to turn. The lean is fine.
+
+**Repair steps**
+
+1. Check the pressure in both tires: if it differs, the measurement will fool you.  
+   *Tool:* Pressure gauge → *Part:* Tire  
+   *After the step:* Both the same, so you can trust the measurement. Pressure is checked once a week.
+2. Mark the axle height on the tires, front and back.  
+   *Tool:* Pencil → *Part:* Tire  
+   *After the step:* Take the height from the floor to the center of the axle: on leaning wheels the gap is different higher up and lower down.
+3. Measure between the marks at the front, then at the back: the front is 12 mm wider.  
+   *Tool:* Tape measure → *Part:* Rear wheel  
+   *After the step:* Wider at the front than at the back means toes out. Wheels like that don't roll, they scrape the floor.
+4. Hold the sleeve with one wrench and loosen the nut with another.  
+   *Tool:* Crescent wrench → *Part:* Axle sleeve  
+   *After the step:* The nut takes a 1 1/8 inch wrench, the sleeve is held with a 5/8 inch wrench.
+5. Turn the top of the sleeve slightly forward.  
+   *Tool:* Crescent wrench → *Part:* Axle sleeve  
+   *Mini-game:* gap  
+   *After the step:* The axle sits in the sleeve at an angle. Turn the sleeve, and the wheel turns its toe.
+6. Measure again: front and back are the same.  
+   *Tool:* Tape measure → *Part:* Rear wheel  
+   *After the step:* If they match, both wheels point straight ahead.
+7. Tighten the nut, and hold the sleeve so it doesn't turn.  
+   *Tool:* Crescent wrench → *Part:* Axle sleeve  
+   *Hint:* Barty: “The second wrench is extra, one will do!” — no: the sleeve will turn along with the nut, and you'll have to measure all over again.  
+   *After the step:* A loose sleeve damages the plate it sits in.
+8. Measure once more: tightening could have shifted everything.  
+   *Tool:* Tape measure → *Part:* Rear wheel  
+   *After the step:* Still the same after tightening. Now it's done.
+9. Push the empty wheelchair: it rolls straight and far.  
+   *Tool:* Hands and eyes → *Part:* Rear wheel  
+   *After the step:* It's pushed with nobody in it: that shows where the wheelchair goes on its own.
+
+**Test:** One push, and the wheelchair rolls across the whole workshop, straight and quiet. Koschei sinks a ball in the bucket on the move.  
+**What you learn:** On a sports wheelchair the wheels lean in at the top like an A-frame: that makes it steadier and quicker to turn. But both wheels must point straight ahead. If the gap between them is wider or narrower at the front than at the back, the wheelchair brakes itself. Check the axle sleeves every six months and the tire pressure once a week.  
+**Client says:** Koschei: “I put my needle to good use long ago: I pump up basketballs with it. Come to the final. There's a seat for you, forever.”  
+
+---
+
+### 27. The wheelchair eats tires — Variant 2/3
+- **Client:** Koschei the Deathless  
+- **Wheelchair:** RGK All Court (basketball)  
+- **Symptom:** Koschei sprints from hoop to hoop, but halfway there the wheelchair stops, as if something were holding it back. The new tires wore out in a month. The final is tonight.
+
+**Inspection clues (what the player sees)**
+
+- *Rear wheel* — Rear wheels: wider apart at the bottom than at the top, and on a sports wheelchair that's how it should be. But at the front they are closer together than at the back.
+- *Axle sleeve* — Right axle sleeve: the nut comes loose with your fingers, and the sleeve under it has turned. On the left everything is tight.
+- *Tire* — Tires: inflated the same, up to the number on the sidewall. The rubber is worn at a slant, as if someone had taken a file to it.
+- *Bearing* — Bearings: a lifted wheel spins easily, quietly and for a long time.
+- *Caster (front)* — Front casters: clean, they spin freely, the forks are intact.
+- *Anti-tipper* — Rear anti-tip casters: they spin and don't catch on anything.
+
+**Diagnosis options**
+
+- ✅ (correct) The axle sleeve has turned: the wheels are toed in
+- ❌ The tires are underinflated — The gauge showed the number from the sidewall, the same in both.
+- ❌ The bearings are worn out — In the air the wheel spins easily and quietly. It drags only when it's on the floor.
+- ❌ The wheels are crooked and need straightening — The A-frame lean is there for the game: with it the wheelchair is steadier and quicker to turn. The lean is fine.
+
+**Repair steps**
+
+1. Check the pressure in both tires: if it differs, the measurement will fool you.  
+   *Tool:* Pressure gauge → *Part:* Tire  
+   *After the step:* Both the same, so you can trust the measurement. Pressure is checked once a week.
+2. Mark the axle height on the tires, front and back.  
+   *Tool:* Pencil → *Part:* Tire  
+   *After the step:* Take the height from the floor to the center of the axle: on leaning wheels the gap is different higher up and lower down.
+3. Measure between the marks at the front, then at the back: the front is 12 mm narrower.  
+   *Tool:* Tape measure → *Part:* Rear wheel  
+   *After the step:* Narrower at the front than at the back means toes in. Wheels like that don't roll, they scrape the floor.
+4. Hold the sleeve with one wrench and loosen the nut with another.  
+   *Tool:* Crescent wrench → *Part:* Axle sleeve  
+   *After the step:* The nut takes a 1 1/8 inch wrench, the sleeve is held with a 5/8 inch wrench.
+5. Turn the top of the sleeve slightly backward.  
+   *Tool:* Crescent wrench → *Part:* Axle sleeve  
+   *Mini-game:* gap  
+   *After the step:* The axle sits in the sleeve at an angle. Turn the sleeve, and the wheel turns its toe.
+6. Measure again: front and back are the same.  
+   *Tool:* Tape measure → *Part:* Rear wheel  
+   *After the step:* If they match, both wheels point straight ahead.
+7. Tighten the nut, and hold the sleeve so it doesn't turn.  
+   *Tool:* Crescent wrench → *Part:* Axle sleeve  
+   *Hint:* Barty: “The second wrench is extra, one will do!” — no: the sleeve will turn along with the nut, and you'll have to measure all over again.  
+   *After the step:* A loose sleeve damages the plate it sits in.
+8. Measure once more: tightening could have shifted everything.  
+   *Tool:* Tape measure → *Part:* Rear wheel  
+   *After the step:* Still the same after tightening. Now it's done.
+9. Push the empty wheelchair: it rolls straight and far.  
+   *Tool:* Hands and eyes → *Part:* Rear wheel  
+   *After the step:* It's pushed with nobody in it: that shows where the wheelchair goes on its own.
+
+**Test:** One push, and the wheelchair rolls across the whole workshop, straight and quiet. Koschei sinks a ball in the bucket on the move.  
+**What you learn:** On a sports wheelchair the wheels lean in at the top like an A-frame: that makes it steadier and quicker to turn. But both wheels must point straight ahead. If the gap between them is wider or narrower at the front than at the back, the wheelchair brakes itself. Check the axle sleeves every six months and the tire pressure once a week.  
+**Client says:** Koschei: “I put my needle to good use long ago: I pump up basketballs with it. Come to the final. There's a seat for you, forever.”  
+
+---
+
+### 27. The wheelchair eats tires — Variant 3/3
+- **Client:** Koschei the Deathless  
+- **Wheelchair:** RGK All Court (basketball)  
+- **Symptom:** Koschei sprints from hoop to hoop, but halfway there the wheelchair stops, as if something were holding it back. The new tires wore out in a month. The final is tonight.
+
+**Inspection clues (what the player sees)**
+
+- *Rear wheel* — Rear wheels: wider apart at the bottom than at the top, and on a sports wheelchair that's how it should be. But the gap at the front and the gap at the back don't match.
+- *Axle sleeve* — Axle sleeves: the nuts are tight on both sides, nothing has turned.
+- *Tire* — Tires: the left one is hard, the right one gives under a finger. Koschei pumped up every last ball and forgot about the tire.
+- *Bearing* — Bearings: a lifted wheel spins easily, quietly and for a long time.
+- *Caster (front)* — Front casters: clean, they spin freely, the forks are intact.
+- *Anti-tipper* — Rear anti-tip casters: they spin and don't catch on anything.
+
+**Diagnosis options**
+
+- ✅ (correct) The right tire has less air than the left one
+- ❌ The axle sleeve has turned — The nuts are tight on both sides, the sleeves are in place. Even out the pressure first, then measure.
+- ❌ The bearings are worn out — In the air the wheel spins easily and quietly. It drags only when it's on the floor.
+- ❌ The wheels are crooked and need straightening — The A-frame lean is there for the game: with it the wheelchair is steadier and quicker to turn. The lean is fine.
+
+**Repair steps**
+
+1. Check the pressure in both tires: if it differs, the measurement will fool you.  
+   *Tool:* Pressure gauge → *Part:* Tire  
+   *After the step:* The left one matches the sidewall, the right one has half of that.
+2. Pump the right tire up to the pressure printed on the sidewall.  
+   *Tool:* Pump → *Part:* Tire (also accepted: Valve)  
+   *Mini-game:* pump  
+   *Hint:* Barty: “Better let some air out of the left one, and they'll be even!” — no: soft tires are harder to push, and they wear out faster.  
+   *After the step:* A properly inflated tire rolls easier and lasts longer.
+3. Mark the axle height on the tires, front and back.  
+   *Tool:* Pencil → *Part:* Tire  
+   *After the step:* Take the height from the floor to the center of the axle: on leaning wheels the gap is different higher up and lower down.
+4. Measure between the marks at the front, then at the back: the same.  
+   *Tool:* Tape measure → *Part:* Rear wheel  
+   *After the step:* On a soft tire the frame stood crooked, and that's why the measurement lied.
+5. Check the nuts on both sleeves: tight.  
+   *Tool:* Crescent wrench → *Part:* Axle sleeve  
+   *After the step:* The sleeves haven't turned, so there's no need to turn them. But they are checked every six months.
+6. Push the empty wheelchair: it rolls straight and far.  
+   *Tool:* Hands and eyes → *Part:* Rear wheel  
+   *After the step:* It's pushed with nobody in it: that shows where the wheelchair goes on its own.
+
+**Test:** One push, and the wheelchair rolls across the whole workshop, straight and quiet. Koschei sinks a ball in the bucket on the move.  
+**What you learn:** On a sports wheelchair the wheels lean in at the top like an A-frame: that makes it steadier and quicker to turn. But both wheels must point straight ahead. If the gap between them is wider or narrower at the front than at the back, the wheelchair brakes itself. Check the axle sleeves every six months and the tire pressure once a week.  
+**Client says:** Koschei: “I put my needle to good use long ago: I pump up basketballs with it. Come to the final. There's a seat for you, forever.”  
 
 ---
 

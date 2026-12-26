@@ -15,6 +15,9 @@ var _leg: LegGag
 var _stars_played: Dictionary = {}
 var _typing: Array = ["", 0.0]
 var _gy: float = 470.0
+var _card := Rect2()                      # карточка «что ты узнал», плашка и кегль реплики — для проверки раскладки
+var _gag_r := Rect2()
+var _gag_sz := 17
 
 
 func _ready() -> void:
@@ -164,18 +167,39 @@ func _draw_deco() -> void:
 			break
 	var fh := UI.wrap_lines(fact, 712, fsz).size() * (UI.line_height(fsz) + 2)
 	var card := Rect2(UI.W / 2.0 - 380, top + int(50 * (1 - UI.appear(st, 0.9, 0.5))), 760, maxf(180, 54 + fh + 14))
+	_card = card
 	_deco.draw_rect(card, Color8(26, 32, 30, 235))
 	UI.draw_round_rect(_deco, card, Color(0, 0, 0, 0), UI.GHOST, 2, 10)
 	UI.draw_text(_deco, Loc.t("ЧТО ТЫ УЗНАЛ (по-настоящему):"), card.position + Vector2(24, 18), 18, UI.GHOST, true)
 	UI.draw_wrapped(_deco, fact, card.position + Vector2(24, 54), card.size.x - 48, fsz, UI.WHITE)
-	_gy = maxf(470, top + card.size.y + 14)
-	if gag != "":
-		var gt := Loc.t(gag)
-		var w := UI.text_width(gt, 17)
-		_plate(Rect2(UI.W / 2.0 - w / 2, _gy - UI.line_height(17) / 2, w, UI.line_height(17)))
-		UI.draw_text(_deco, gt, Vector2(UI.W / 2.0, _gy), 17, UI.PURPLE, false, 1)
+	# реплика под карточкой: не касается её рамки и не шире её — длинная при крупном тексте в две строки (одной строкой
+	# ложилась на портреты; аудит 26.12, KC7); не достаёт до кнопки — иначе мельче, до 11 точек экрана. Сценка с ногой
+	# (4,6 с) при крупном тексте может пробежать поверх кнопки, как и раньше. _gy — середина первой строки, g_end — последней
+	var gsz := 17
+	var glh := 0.0
+	var gl := PackedStringArray()
+	var g_end := 0.0
+	var g_max := UI.H - 110 - 4 - 8
+	for s in range(17, UI.small_size() - 1, -1):
+		gsz = s
+		glh = UI.line_height(s)
+		gl = UI.wrap_lines(Loc.t(gag), card.size.x, s) if gag != "" else PackedStringArray()
+		_gy = maxf(470, top + card.size.y + glh / 2.0 + 4 + 6)
+		g_end = _gy + maxi(0, gl.size() - 1) * (glh + 2)
+		if g_end + glh / 2.0 <= g_max:
+			break
+	_gag_r = Rect2()
+	_gag_sz = gsz
+	if not gl.is_empty():
+		var w := 0.0
+		for ln in gl:
+			w = maxf(w, UI.text_width(ln, gsz))
+		_gag_r = Rect2(UI.W / 2.0 - w / 2, _gy - glh / 2, w, g_end - _gy + glh)
+		_plate(_gag_r)
+		for i in gl.size():
+			UI.draw_text(_deco, gl[i], Vector2(UI.W / 2.0, _gy + i * (glh + 2)), gsz, UI.PURPLE, false, 1)
 	if _leg:
-		var t2 := _gy + int(UI.line_height(17) / 2) + 12     # сценка — ниже подписи
+		var t2 := g_end + int(glh / 2) + 12     # сценка — ниже подписи
 		_leg.area = Rect2(260, t2, 760, maxf(60, UI.H - 114 - t2))
 
 

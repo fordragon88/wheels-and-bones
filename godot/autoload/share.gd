@@ -207,7 +207,8 @@ func seat_ids() -> Array:
 
 # ---------------- прогресс ----------------
 
-## Прогресс → данные кода «P» (progress_pack): только то, что в save.json.
+## Прогресс → данные кода «P» (progress_pack): только то, что в save.json. «f» (вечеринку видел) — только когда видел:
+## остальные коды — байт в байт как у game.py; прежние версии игры лишнее поле не читают (аудит 26.12, KA3).
 func progress_pack() -> Dictionary:
 	var d: Array = SaveGame.done.keys()
 	d.sort()
@@ -216,8 +217,11 @@ func progress_pack() -> Dictionary:
 	var g: Array = []
 	for e: Array in SaveGame.garage:
 		g.append([e[0], int(e[1])])
-	return {"v": 1, "d": d, "g": g, "e": SaveGame.exam_passed, "s": s, "q": SaveGame.seat_quiz_ok,
+	var out := {"v": 1, "d": d, "g": g, "e": SaveGame.exam_passed, "s": s, "q": SaveGame.seat_quiz_ok,
 		"t": SaveGame.tutorial_skipped}
+	if SaveGame.ending_seen:
+		out["f"] = true
+	return out
 
 
 ## Данные кода «P» → проверенные поля (progress_unpack) или {}: неизвестное и битое — мимо.
@@ -254,9 +258,12 @@ func progress_unpack(d: Variant) -> Dictionary:
 	dk.sort()
 	var sk: Array = seats.keys()
 	sk.sort()
-	return {"done": dk, "garage": garage, "exam_passed": d.get("e") is bool and d["e"] == true,
+	var out := {"done": dk, "garage": garage, "exam_passed": d.get("e") is bool and d["e"] == true,
 		"seat_done": sk, "seat_quiz_ok": d.get("q") is bool and d["q"] == true,
 		"tutorial_skipped": d.get("t") is bool and d["t"] == true}
+	if d.get("f") is bool and d["f"] == true:
+		out["ending_seen"] = true
+	return out
 
 
 # ---------------- задание ----------------
@@ -768,14 +775,24 @@ func result_payload() -> Dictionary:
 	var a := SaveGame.assign
 	var res := assign_result()
 	var en: Array = in_lang("en", func() -> Array: return [result_text(res, result_code(a)), result_summary(res["rows"])])
-	var jobs := {}
-	for r: Array in res["rows"]:
-		jobs[r[0]] = {"done": r[1], "errors": r[2], "secs": r[3]}
 	return {"key": Feedback.key, "type": "result", "time": Time.get_datetime_string_from_system(false, false),
 		"lang": Loc.code, "scene": "assignment", "job": a["id"], "title": a.get("title", ""), "phase": "", "step": "",
 		"kind": "result", "reason": ("From: " + a["from"]) if a.get("from", "") != "" else "", "expected": "",
 		"got": en[1], "game_message": "", "comment": en[0], "assignment": a["id"], "from": a.get("from", ""),
-		"jobs": jobs, "version": str(Content.consts.get("version", "")), "platform": Feedback.platform()}
+		"jobs": _jobs_of(res["rows"]), "version": str(Content.consts.get("version", "")), "platform": Feedback.platform()}
+
+
+## Пункты итога для таблицы: id → {done, errors, secs}. rows — из result_unpack.
+static func _jobs_of(rows: Array) -> Dictionary:
+	var jobs := {}
+	for r: Array in rows:
+		jobs[r[0]] = {"done": r[1], "errors": r[2], "secs": r[3]}
+	return jobs
+
+
+## Отправленный запрос задания a — его нынешний итог (сравниваются пункты, а не весь запрос: язык итог не меняет).
+func _sent_is(a: Dictionary) -> bool:
+	return (_send_body.get(a.get("id", ""), {}) as Dictionary).get("jobs") == _jobs_of(result_unpack(result_pack(a))["rows"])
 
 
 ## «Отправить в таблицу»: тот же канал, что у замечаний (очередь, досылка); один раз на задание.
@@ -879,19 +896,19 @@ func send_tick(dt: float) -> void:
 ## Исход отправки итога задания id: сообщение, sent (+ сохранение), пересборка открытого окна итога. Ученик уже в
 ## другом задании — текущее не трогаем и молчим; успех помечаем у того же задания среди прежних (assign_old).
 ## sent — только если дошёл нынешний итог (22.12, S2): пока запрос шёл, ученик мог закончить ещё пункт — тогда кнопка
-## остаётся доступной. Сравниваются пункты (jobs), а не весь запрос: смена языка итог не меняет.
+## остаётся доступной (_sent_is); у прежнего задания — то же самое (аудит 26.12, KA2).
 func _send_outcome(id: String, ok: bool) -> void:
 	var a := SaveGame.assign
 	if a.is_empty() or a.get("id", "") != id:
 		if ok:
 			for e: Dictionary in SaveGame.assign_old:
-				if e.get("id", "") == id and not e.get("sent", false):
+				if e.get("id", "") == id and not e.get("sent", false) and _sent_is(e):
 					e["sent"] = true
 					SaveGame.save()
 		_send_dlg_refresh()
 		return
 	if ok:
-		if not a.get("sent", false) and (_send_body.get(id, {}) as Dictionary).get("jobs") == result_payload()["jobs"]:
+		if not a.get("sent", false) and _sent_is(a):
 			a["sent"] = true
 			SaveGame.save()
 		Audio.sfx("ok")

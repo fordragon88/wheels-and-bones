@@ -12,7 +12,7 @@ An educational fantasy **wheelchair repair simulator** in Python + Pygame — re
 single-file Python + Pygame game. The art lives in `assets/`, but the game also runs **without any images**:
 characters, wheelchairs and backgrounds fall back to built-in vector art drawn by code.
 
-**Content:** 21 repair jobs (27 breakdown variants), 6 Wheelwrights' Guild jobs plus a final exam, and a
+**Content:** 27 repair jobs (38 breakdown variants), 6 Wheelwrights' Guild jobs plus a final exam, and a
 Seating Clinic about posture and positioning.
 
 ### The story
@@ -257,10 +257,10 @@ that no Cyrillic is left on English screens.
 The main art in `assets/` (backgrounds, Martin, the ghosts, Mortimer, clients in their chairs, the wheelchairs,
 tool icons) is in one clean cartoon style: backgrounds and most characters were generated locally in ComfyUI
 (**Qwen Image**), newer portraits and tool icons were drawn by Codex (GPT image generation) from written briefs
-(`art_tests/codex_*/BRIEF.md`). **Wheelchairs are real 3D models**: made by our team in Meshy from photo
-references (`meshy_models/`), cleaned up in Blender and rendered into 36 turntable frames (`assets/turntable/`);
-the chair picture in each job is frame 0 of its model, so the click hotspots and the 3D part centres always
-agree (only the Zippie Iris is a procedural model built in code). The pipeline is described in AGENTS.md §8б;
+(`art_tests/codex_*/BRIEF.md`). **Wheelchairs are real 3D models**: each of the 30 is built
+from manufacturers' photos as a script for the Bob modeller (`art_tests/bob_chairs/`, not in git) and rendered into
+36 turntable frames (`assets/turntable/`); the chair picture in each job is frame 0 of its model, so the click hotspots
+and the 3D part centres always agree. The pipeline is described in AGENTS.md §12 (the earlier one, with Meshy models, in §8б);
 the older ComfyUI pipeline and the character table are in **[PROMPTS.md](PROMPTS.md)**. To replace a picture,
 drop a PNG with the same name into `assets/`; `python game.py --assets` prints the full list.
 
@@ -298,7 +298,7 @@ technician (especially spoke tensioning and live electronics).
 - [Wheel and Rim Truing — Park Tool](https://www.parktool.com/en-us/blog/repair-help/wheel-and-rim-truing) — truing: gauge/caliper, small nipple steps, which way spokes pull.
 - [Wheelbuilding — Sheldon Brown](https://www.sheldonbrown.com/wheelbuild.html) — spoke tension, tensiometer, why tuning "by ear" is only a rough estimate.
 - Manufacturer service documentation for power wheelchairs (Pride Mobility, Invacare, Permobil, Quantum — public service/owner manuals) — replacing batteries in pairs, terminal order (negative off first, positive on first), first full charge with the original charger, controller codes.
-- Manuals cited by name in the game's footnotes and Guild pages (`# source:` comments in `game.py`): Quantum Q6 Edge 2.0 and Edge 4 owner's manuals, TRU-Balance 3 seating, Q-Logic 3 controller, Pride Jazzy 614, Quickie Pulse 6, Permobil F5, WHILL C2, Zippie Iris, Aero Z, Alber e-motion, Vermeiren D100, ROHO cushion manual, WHO Wheelchair Service Training Package, Permobil Seating & Positioning Guide.
+- Manuals cited by name in the game's footnotes and Guild pages (`# source:` comments in `game.py`): Quantum Q6 Edge 2.0 and Edge 4 owner's manuals, TRU-Balance 3 seating, Q-Logic 3 controller, Pride Jazzy 614, Quickie Pulse 6, Permobil F5, WHILL C2, Zippie Iris, Aero Z, Alber e-motion, Vermeiren D100, ROHO cushion manual, Pride Victory 10, Wolturnus Amasis & Skiing, Levo C3, Motion Composites APEX, Bodypoint chest belt, RGK All Court, WHO Wheelchair Service Training Package, Permobil Seating & Positioning Guide.
 - WHO **Wheelchair Service Training Package** (basic/intermediate) — the real framework for training wheelchair service personnel; the model for the Guild exam.
 - Permobil **Wheelchair Seating & Positioning Guide** — the Seating Clinic.
 
@@ -336,7 +336,7 @@ Pygame. Один файл, играть можно мышью или **толь�
 Арт лежит в `assets/`, но игра запускается и **без картинок вообще**: весь визуал
 (персонажи, коляски, фоны) тогда рисуется кодом во встроенном векторном flat-стиле.
 
-**Контент:** 21 задание (27 вариантов поломок), 6 заданий Гильдии и экзамен,
+**Контент:** 27 заданий (38 вариантов поломок), 6 заданий Гильдии и экзамен,
 Кабинет посадки.
 
 ### Сценарий
@@ -601,18 +601,17 @@ python build_web.py --serve     # собрать и запустить лока�
 в localStorage; озвучка — через aria-live на странице (плюс голос браузера по F2). Она **опубликована**:
 https://fordragon88.github.io/wheels-and-bones-web/ (GitHub Pages; пересобрать и выложить — `python build_web.py --deploy`).
 
-### Арт: 3D-модели Meshy, ComfyUI и Codex + векторный запасной
+### Арт: 3D-модели Bob, ComfyUI и Codex + векторный запасной
 
 Основной арт — в папке **`assets/`**: фоны, Мартин, два призрака, Мортимер, клиенты
 в своих колясках, учебные коляски и иконки инструментов. Единый чистый мультяшный стиль: фоны и большинство
 персонажей сделаны локально в ComfyUI на **Qwen Image**, новые портреты и иконки инструментов нарисовал Codex
 (генерация картинок GPT) по письменным ТЗ (`art_tests/codex_*/BRIEF.md`).
 
-**Коляски — настоящие 3D-модели.** Их делает наша команда в Meshy по фотореференсам (`meshy_models/`), затем
-модель чистится в Blender и снимается в 36 кадров поворота (`assets/turntable/`); рисунок коляски в задании — это
-кадр 0 её модели, поэтому кружки деталей и центры 3D всегда совпадают. Только Zippie Iris (Искра) — процедурная
-модель, построенная кодом. Конвейер описан в AGENTS.md §8б; старый конвейер ComfyUI и таблица персонажей — в
-**[PROMPTS.md](PROMPTS.md)**.
+**Коляски — настоящие 3D-модели.** Все 30 собраны по фотографиям производителей: каждая — сценарий для программы Bob
+(`art_tests/bob_chairs/`, вне git), снятый в 36 кадров поворота (`assets/turntable/`); рисунок коляски в задании — это
+кадр 0 её модели, поэтому кружки деталей и центры 3D всегда совпадают. Конвейер описан в AGENTS.md §12 (прежний, с моделями
+Meshy, — в §8б); старый конвейер ComfyUI и таблица персонажей — в **[PROMPTS.md](PROMPTS.md)**.
 
 **Без `assets/` игра тоже работает**: всё рисуется векторным кодом (`VECTOR_ART`) — механика и хотспоты
 совпадают с PNG.
@@ -676,7 +675,7 @@ python art_tests/monkey_test.py      # тысячи случайных дейс�
 - Сервис-документация производителей электроколясок (Pride Mobility, Invacare, Permobil, Quantum — открытые service/owner manuals) — замена батарей парой, порядок клемм (минус снимают первым, плюс подключают первым), первая полная зарядка штатным ЗУ, коды контроллеров.
 - WHO **Wheelchair Service Training Package** (basic/intermediate) — реальная рамка подготовки специалистов по колясочному сервису; ориентир для экзамена Гильдии.
 - Permobil **Wheelchair Seating & Positioning Guide** — Кабинет посадки.
-- Мануалы, на которые игра ссылается по имени в сносках и страницах Гильдии (комментарии `# source:` в `game.py`): Quantum Q6 Edge 2.0 и Edge 4, сиденье TRU-Balance 3, контроллер Q-Logic 3, Pride Jazzy 614, Quickie Pulse 6, Permobil F5, WHILL C2, Zippie Iris, Aero Z, Alber e-motion, Vermeiren D100, подушка ROHO.
+- Мануалы, на которые игра ссылается по имени в сносках и страницах Гильдии (комментарии `# source:` в `game.py`): Quantum Q6 Edge 2.0 и Edge 4, сиденье TRU-Balance 3, контроллер Q-Logic 3, Pride Jazzy 614, Quickie Pulse 6, Permobil F5, WHILL C2, Zippie Iris, Aero Z, Alber e-motion, Vermeiren D100, подушка ROHO, Pride Victory 10, Wolturnus Amasis & Skiing, Levo C3, Motion Composites APEX, нагрудный ремень Bodypoint, RGK All Court.
 
 ### Лицензия
 

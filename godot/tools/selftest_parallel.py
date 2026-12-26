@@ -20,7 +20,7 @@ EXE = os.environ.get("GODOT", r"D:\Godot\Godot_v4.7.2-stable_win64_console.exe")
 TIMEOUT = 1500                                  # с на часть
 # время частей, с (замер 22.12 при пяти сразу; для порядка: долгие — первыми)
 SECS = {"tips": 345, "jobhead": 342, "barty": 140, "toast": 105, "mute": 91, "arrows": 81, "review-1212": 80, "review-1222": 66,
-        "phone": 45, "core": 37, "kborder": 30}
+        "phone": 45, "core": 37, "kborder": 30, "sharefit": 10}
 
 def arg(name, default):
     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default

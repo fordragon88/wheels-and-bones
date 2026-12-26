@@ -185,6 +185,8 @@ def main():
     ap.add_argument("--choke", type=float, default=0.15)
     ap.add_argument("--thin", type=float, default=14)
     ap.add_argument("--trap-near", type=int, default=12)
+    ap.add_argument("--red-thin", action="store_true",
+                    help="пурпурный фон: беречь красные линии в 1–2 px (красные спицы Кощея)")
     ap.add_argument("--despill", type=float, default=0,
                     help="снять ореол цвета фона вне силуэта героя: избыток N гасит пиксель полностью (Вольф 40); 0 — выкл.")
     ap.add_argument("--feather", type=int, default=12, help="края кадра гаснут на столько px (обрезанное волшебство)")
@@ -215,7 +217,7 @@ def main():
         keep_ref = cv2.dilate((portrait_rgba(art, lay, fr.shape[1:3])[1] > 0.5).astype(np.uint8), np.ones((17, 17), np.uint8)) > 0
     for i in idx:
         bg = bg_color(fr[i])
-        rgb, a = key_frame(fr[i], bg, key, args.lo, args.hi, args.choke, args.thin, args.trap_near)
+        rgb, a = key_frame(fr[i], bg, key, args.lo, args.hi, args.choke, args.thin, args.trap_near, args.red_thin)
         if args.despill:
             rgb, a = despill(rgb, a, key, keep_ref, args.despill)
         rgbs.append(rgb)

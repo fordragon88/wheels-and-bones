@@ -1,6 +1,7 @@
 """Рисунок коляски (assets/chair_*.png) = кадр поворота в исходном ракурсе, точно в том месте и масштабе, где игра
 рисует модель. В браузере, пока кадры докачиваются, показывается рисунок — с ним подмена незаметна.
-python art_tests/art_from_turntable.py <job_id>   (старый рисунок -> art_tests/retired/)"""
+python art_tests/art_from_turntable.py <job_id>   (старый рисунок -> art_tests/retired/)
+У заданий из списка folk заодно пересчитывает запасные метки деталей на рисунке (assets/models/folk_hotspots.json)."""
 import os, sys, shutil
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
@@ -53,3 +54,25 @@ for n in ("index.json", "index_folk.json"):
             d[art]["art_matched"] = True
             json.dump(d, open(ip, "w", encoding="utf-8"), separators=(",", ":"))
 print(f"{art}: {W}×{H}, кадр {i} в ({x}, {y}); за краем рисунка (л, в, п, н): {over}")
+base = next((j for j in game.FOLK_JOBS if j["id"] == sys.argv[1]), None)
+if base:                                                  # запасные метки (рамка 380x300): точки модели в этом ракурсе
+    pids = list(dict.fromkeys(p for j in ([game.resolve_job(base, k) for k in range(len(base["variants"]))]
+                                                   if "variants" in base else [base]) for p in j["parts"]))
+    pts = {}
+    for p in pids:
+        (px, py), _ = max((game.project_point(c, yaw, tt.pitch, fr, zoom, tt.pivot) for c in tt.centers[p]), key=lambda q: q[0][1])
+        pts[p] = [(px - r.x) / r.w * 380, (py - r.y) / r.h * 300]
+    for _ in range(200):                                  # близкие метки раздвинуть (просвет 4)
+        for k, p in enumerate(pids):
+            for q in pids[k + 1:]:
+                dx, dy = pts[q][0] - pts[p][0], pts[q][1] - pts[p][1]
+                dist = (dx * dx + dy * dy) ** .5
+                if dist < 15:
+                    ux, uy = (dx / dist, dy / dist) if dist > .01 else (1, 0)
+                    push = (15 - dist) / 2 + .1
+                    pts[p] = [pts[p][0] - ux * push, pts[p][1] - uy * push]
+                    pts[q] = [pts[q][0] + ux * push, pts[q][1] + uy * push]
+    spots = json.load(open(game.FOLK_HOTSPOTS_PATH, encoding="utf-8"))
+    spots[base["chair_model"]] = {p: [round(v[0]), round(v[1]), 11] for p, v in pts.items()}
+    json.dump(spots, open(game.FOLK_HOTSPOTS_PATH, "w", encoding="utf-8"), ensure_ascii=False)
+    print("метки:", base["chair_model"], spots[base["chair_model"]])

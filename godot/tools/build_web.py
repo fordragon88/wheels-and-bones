@@ -498,7 +498,8 @@ def report(exe, pck, themes):
     h = os.path.getsize(p("index.html"))
     fr, frn = dir_size(p("frames"))
     mu, _ = dir_size(p("music"))
-    sp = os.path.getsize(p("splash.jpg")) if os.path.exists(p("splash.jpg")) else 0
+    # заставка одна из нескольких (обычная и праздничные) — для первой загрузки считаем самую тяжёлую (аудит 26.12, KA8)
+    sp = max([os.path.getsize(f) for f in glob.glob(p("splash*.jpg"))], default=0)
     log("== размеры")
     log(f"   движок .wasm      {mb(w)}  (gzip {mb(wg)} — так отдаёт GitHub Pages)")
     log(f"   движок .js        {mb(j)}  (gzip {mb(jg)})")

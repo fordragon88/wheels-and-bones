@@ -574,7 +574,7 @@ func is_done(jid: String) -> bool:
 	return done.has(jid) or seat_done.has(jid)
 
 
-## Починено обычных заданий мастерской (без Гильдии) — для счётчика «Починено: N/21».
+## Починено обычных заданий мастерской (без Гильдии) — для счётчика «Починено: N/всего».
 func user_done_count() -> int:
 	var n := 0
 	for j: Dictionary in Content.jobs:
@@ -677,6 +677,10 @@ func start_assignment(a: Dictionary) -> void:
 	if not assign.is_empty() and assign.get("id") == a["id"]:
 		assign["active"] = true
 	else:
+		# сперва достать запрошенное, потом убирать нынешнее: иначе при восьми прежних (ASSIGN_KEEP) возврат к самому
+		# старому сам же его и вытеснял — задание начиналось с нуля (аудит 26.12, KA1)
+		var i := _old_find(assign_old, a["id"])
+		var back: Dictionary = assign_old.pop_at(i) if i >= 0 else {}
 		if not assign.is_empty() and _has_results(assign):
 			var prev := assign.duplicate(true)
 			prev["active"] = false
@@ -686,10 +690,8 @@ func start_assignment(a: Dictionary) -> void:
 			assign_old.append(prev)
 			while assign_old.size() > ASSIGN_KEEP:
 				assign_old.pop_front()
-		var i := _old_find(assign_old, a["id"])
-		if i >= 0:
-			assign = assign_old[i]
-			assign_old.remove_at(i)
+		if not back.is_empty():
+			assign = back
 			assign["active"] = true
 		else:
 			assign = a.duplicate(true)
@@ -798,8 +800,8 @@ func _bak_put(raw: Variant) -> void:
 		Settings.store_write("save.bak.json", raw)
 
 
-## Отпечаток прогресса (22.12, S4) — по тем шести полям, что есть в коде: «ending_seen» и прочее загрузка кода не
-## меняет, и своей работы в них нет. p — to_dict() или Share.progress_unpack().
+## Отпечаток прогресса (22.12, S4) — по шести полям кода, в которых работа игрока («ending_seen» — не работа, в отпечаток
+## не входит). p — to_dict() или Share.progress_unpack().
 static func _progress_sig(p: Dictionary) -> String:
 	var dn: Array = (p["done"] as Array).duplicate()
 	dn.sort()
@@ -879,6 +881,10 @@ func apply_progress(p: Dictionary) -> bool:
 		seat_done[c] = true
 	seat_quiz_ok = p["seat_quiz_ok"]
 	tutorial_skipped = p["tutorial_skipped"]
+	# вечеринка — из кода, а не от прежнего игрока: с чужим «видел» кнопка вечеринки была бы и у новичка, а финал после
+	# последнего ремонта не показался бы (аудит 26.12, KA3). Старый код без этого поля — «не видел»; тот же самый
+	# прогресс — как было
+	ending_seen = bool(p.get("ending_seen", false)) or (now == sig and ending_seen)
 	if not assign.is_empty():
 		assign["active"] = false                # загрузили свой прогресс — обычная игра
 	Nav.hub_page = 0                         # как _progress_reset_scene в game.py

@@ -4,6 +4,8 @@ extends Control
 ## «Без анимации»), тянется мышью/пальцем; без кружков деталей. Окно пропорций кадров 380×300 по центру rect, зум
 ## z0 (в «Проверке под нагрузкой» — ×1,12), тень на полу как в окне задания. Пока кадров нет — рисунок коляски.
 
+const SH_PAD := 5                              # запас растра тени вокруг кадра (клеток): при ×1,12 тень ниже кадра, без запаса — ровный срез
+
 var art: String = ""
 var tt: Dictionary = {}
 var yaw: float = -0.75
@@ -88,9 +90,9 @@ func _draw() -> void:
 		var poly := PackedVector2Array()
 		for f: Array in [[-470, -310], [470, -310], [470, 310], [-470, 310]]:
 			var q := ChairView.project([float(pivot[0]) + f[0], 0, f[1]], yw, float(tt["pitch"]), Rect2(Vector2.ZERO, fr.size), zoom, pivot)
-			poly.append(Vector2(q.x, q.y) / 10.0)
-		var w := maxi(1, int(fr.size.x / 10))
-		var hh := maxi(1, int(fr.size.y / 10))
+			poly.append(Vector2(q.x, q.y) / 10.0 + Vector2(SH_PAD, SH_PAD))
+		var w := maxi(1, int(fr.size.x / 10)) + 2 * SH_PAD
+		var hh := maxi(1, int(fr.size.y / 10)) + 2 * SH_PAD
 		var img := Image.create(w, hh, false, Image.FORMAT_RGBA8)
 		for y in hh:
 			for x in w:
@@ -98,7 +100,8 @@ func _draw() -> void:
 					img.set_pixel(x, y, Color(0, 0, 0, 110.0 / 255.0))
 		img.generate_mipmaps()
 		_shadow = ImageTexture.create_from_image(img)
-	draw_texture_rect(_shadow, fr, false)
+	var cell := fr.size / (Vector2(_shadow.get_size()) - Vector2(SH_PAD, SH_PAD) * 2.0)
+	draw_texture_rect(_shadow, fr.grow_individual(cell.x * SH_PAD, cell.y * SH_PAD, cell.x * SH_PAD, cell.y * SH_PAD), false)
 	var off: Array = tt["offsets"][i]
 	var ax := fr.position.x + fr.size.x / 2.0
 	var ay := fr.position.y + fr.size.y * 0.54
