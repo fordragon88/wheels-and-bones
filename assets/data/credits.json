@@ -15,7 +15,8 @@
       "Шаги и факты — из настоящих сервисных мануалов и руководств пользователя,",
       "собранных BARC — Bay Area Repair Coalition, программой GOAT:",
       "Permobil, Quantum/Pride, Invacare, Ki Mobility, Sunrise/Quickie, TiLite,",
-      "Etac, Progeo, Drive, WHILL, ROHO, Vermeiren, Panthera, Magic Mobility и Alber."
+      "Etac, Progeo, Drive, WHILL, ROHO, Vermeiren, Panthera, Magic Mobility, Alber,",
+      "Wolturnus, Levo, Motion Composites, RGK и Bodypoint."
     ]
   },
   {
@@ -28,7 +29,7 @@
     "title": "АРТ, МОДЕЛИ И МУЗЫКА",
     "lines": [
       "Сделаны с помощью ИИ-инструментов и доработаны нашей командой.",
-      "Коляски: 3D-модели Meshy по фото производителей, кадры — Blender.",
+      "Коляски: 3D-модели собраны в программе Bob по фото производителей.",
       "Портреты и фоны: ChatGPT (Codex), ComfyUI и Qwen-Image. Музыка: YuE."
     ]
   },

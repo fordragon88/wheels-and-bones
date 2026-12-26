@@ -1578,7 +1578,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* The released lever went back to center, and the brake came on.
 
 **Test:** The light is steady. The Snowman drives around the workshop and lets go of the lever: the scooter stops by itself. Only one small puddle on the floor.  
-**What you learn:** The Victory 10 talks in flashes: 1–2 — charge the batteries, 3 — the charger is still plugged into the scooter, 5 — it's in freewheel, 6 — the throttle lever isn't centered. Clear the cause, turn the key off and on again: the scooter won't go until you do.  
+**What you learn:** The Victory 10 talks in flashes: 1–2 — charge the batteries, 3 — the charger is plugged in or the voltage is too high, 5 — it's in freewheel, 6 — the throttle lever isn't centered. Clear the cause, turn the key off and on again: the scooter won't go until you do.  
 **Client says:** Snowman: “Six flashes, one loop, and off we go. Come by the tree: I'll be there until the thaw.”  
 
 ---
@@ -1636,7 +1636,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* The released lever went back to center, and the brake came on.
 
 **Test:** The light is steady. The Snowman drives around the workshop and lets go of the lever: the scooter stops by itself. Only one small puddle on the floor.  
-**What you learn:** The Victory 10 talks in flashes: 1–2 — charge the batteries, 3 — the charger is still plugged into the scooter, 5 — it's in freewheel, 6 — the throttle lever isn't centered. Clear the cause, turn the key off and on again: the scooter won't go until you do.  
+**What you learn:** The Victory 10 talks in flashes: 1–2 — charge the batteries, 3 — the charger is plugged in or the voltage is too high, 5 — it's in freewheel, 6 — the throttle lever isn't centered. Clear the cause, turn the key off and on again: the scooter won't go until you do.  
 **Client says:** Snowman: “Five flashes, one lever, and off we go. Come by the tree: I'll be there until the thaw.”  
 
 ---
@@ -1694,7 +1694,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* The released lever went back to center, and the brake came on.
 
 **Test:** The light is steady. The Snowman drives around the workshop and lets go of the lever: the scooter stops by itself. Only one small puddle on the floor.  
-**What you learn:** The Victory 10 talks in flashes: 1–2 — charge the batteries, 3 — the charger is still plugged into the scooter, 5 — it's in freewheel, 6 — the throttle lever isn't centered. Clear the cause, turn the key off and on again: the scooter won't go until you do.  
+**What you learn:** The Victory 10 talks in flashes: 1–2 — charge the batteries, 3 — the charger is plugged in or the voltage is too high, 5 — it's in freewheel, 6 — the throttle lever isn't centered. Clear the cause, turn the key off and on again: the scooter won't go until you do.  
 **Client says:** Snowman: “Three flashes, one forgotten plug, and off we go. Come by the tree: I'll be there until the thaw.”  
 
 ---
@@ -1793,7 +1793,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Hands and eyes → *Part:* Knee support  
    *Hint:* Barty: “It sticks out a little, good enough!” — no: if the catch sticks out, the support will open halfway up.  
    *After the step:* The catch dropped into its hole: the support is locked.
-5. Set the pads to the width of the knees and tighten the screws.  
+5. Loosen the four screws, set the pads to the width of the knees and tighten them again.  
    *Tool:* Hex key (Allen wrench) → *Part:* Knee pads (also accepted: Knee support)  
    *After the step:* Each pad sits right in front of its own knee.
 6. Run the belt around the backrest posts and fasten the buckle on the chest.  
@@ -1810,7 +1810,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* You can drive standing up too: at half the speed and only on level ground.
 
 **Test:** The Nutcracker rises smoothly: knees in place, back straight. He salutes and doesn't sway once.  
-**What you learn:** The Levo C3 lifts a person to standing and can drive that way, only at half the speed. Before every rise: a level, firm floor, the knee support latched, the chest belt fastened. The first few times, it's better to stand up with someone nearby.  
+**What you learn:** The Levo C3 lifts a person to standing and can drive that way, only at half the speed. Before every rise: a level, firm floor, the knee support latched, the chest belt fastened. It's better to stand up with someone nearby.  
 **Client says:** Nutcracker: “I'm standing! I've taken up my post, and the tree is under guard. A nut for you, already shelled.”  
 
 ---
@@ -1870,7 +1870,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Hands and eyes → *Part:* Rear wheel (also accepted: Left axle)  
    *After the step:* Both wheels came off, so both get checked.
 
-**Test:** Snowflake slides down the hill, brakes into a snowdrift and roars with laughter. Both wheels are in place.  
+**Test:** Snowflake rolls along the path, spins around by a snowdrift and roars with laughter. Both wheels are in place.  
 **What you learn:** The axle is locked when the button in the center of the wheel has popped out all the way and the locking balls are out past the bushing. The last check is to pull the wheel toward you. Do this before every ride.  
 **Client says:** Snowflake: “Hooray! Now my wheels go with me, not away from me. Look out the window: that snow is for you.”  
 
@@ -1928,7 +1928,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Hands and eyes → *Part:* Rear wheel (also accepted: Left axle)  
    *After the step:* Both wheels came off, so both get checked.
 
-**Test:** Snowflake slides down the hill, brakes into a snowdrift and roars with laughter. Both wheels are in place.  
+**Test:** Snowflake rolls along the path, spins around by a snowdrift and roars with laughter. Both wheels are in place.  
 **What you learn:** The axle is locked when the button in the center of the wheel has popped out all the way and the locking balls are out past the bushing. The last check is to pull the wheel toward you. Do this before every ride.  
 **Client says:** Snowflake: “Hooray! Now my wheels go with me, not away from me. Look out the window: that snow is for you.”  
 
@@ -1975,7 +1975,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 5. Put the clamps back on the marks and tighten the screws.  
    *Tool:* Hex key (Allen wrench) → *Part:* Clamps on the backrest  
    *After the step:* Belts are fitted by a trained technician. Today that's you, following the instructions.
-6. Fasten the lap belt: it always goes first.  
+6. Check the lap belt: fastened and holding the pelvis. It always goes first.  
    *Tool:* Hands and eyes → *Part:* Lap belt  
    *After the step:* Without the lap belt you can slide down, and the chest belt ends up at your neck.
 7. Close the Velcro on the chest belt and snug it up: firm, but with room to breathe.  
@@ -1987,7 +1987,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* That's how the fit is checked: the torso is held and the person is comfortable.
 9. Check that the belt doesn't rub or catch on the armrests.  
    *Tool:* Hands and eyes → *Part:* Flip-up armrest (also accepted: Chest belt)  
-   *After the step:* If it catches, the mount gets moved.
+   *After the step:* The strap should adjust smoothly. If the belt rubs, catches or sits too high or too low, the mount gets moved.
 
 **Test:** Dereza bounces over the bumps and sits up straight. Both belts are intact. We checked twice.  
 **What you learn:** A chest belt is worn only together with a lap belt, otherwise you can slide down. If the strap, a seam or a fastener is worn, you stop using the belt and replace it instead of sewing it up.  
@@ -2014,7 +2014,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 - ✅ (correct) The axle sleeve has turned: the wheels are toed out
 - ❌ The tires are underinflated — The gauge showed the number from the sidewall, the same in both.
 - ❌ The bearings are worn out — In the air the wheel spins easily and quietly. It drags only when it's on the floor.
-- ❌ The wheels are crooked and need straightening — The A-frame lean is there for the game: with it the wheelchair is steadier and quicker to turn. The lean is fine.
+- ❌ The wheels lean in and need to be set upright — The A-frame lean is there for the game: with it the wheelchair is steadier and quicker to turn. The lean is fine.
 
 **Repair steps**
 
@@ -2023,7 +2023,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* Both the same, so you can trust the measurement. Pressure is checked once a week.
 2. Mark the axle height on the tires, front and back.  
    *Tool:* Pencil → *Part:* Tire  
-   *After the step:* Take the height from the floor to the center of the axle: on leaning wheels the gap is different higher up and lower down.
+   *After the step:* Take the height from the floor to the center of the axle: on leaning wheels the gap is different higher up and lower down. The wheels are chocked: the locks throw off the reading.
 3. Measure between the marks at the front, then at the back: the front is 12 mm wider.  
    *Tool:* Tape measure → *Part:* Rear wheel  
    *After the step:* Wider at the front than at the back means toes out. Wheels like that don't roll, they scrape the floor.
@@ -2048,8 +2048,8 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Hands and eyes → *Part:* Rear wheel  
    *After the step:* It's pushed with nobody in it: that shows where the wheelchair goes on its own.
 
-**Test:** One push, and the wheelchair rolls across the whole workshop, straight and quiet. Koschei sinks a ball in the bucket on the move.  
-**What you learn:** On a sports wheelchair the wheels lean in at the top like an A-frame: that makes it steadier and quicker to turn. But both wheels must point straight ahead. If the gap between them is wider or narrower at the front than at the back, the wheelchair brakes itself. Check the axle sleeves every six months and the tire pressure once a week.  
+**Test:** New tires are on. One push, and the wheelchair rolls across the whole workshop, straight and quiet. Koschei sinks a ball in the bucket on the move.  
+**What you learn:** On a sports wheelchair the wheels lean in at the top like an A-frame: that makes it steadier and quicker to turn. But both wheels must point straight ahead. If the gap between them is wider or narrower at the front than at the back, the wheelchair brakes itself. Check the axle sleeves every six months and the tire pressure once a week. Replace worn tires before riding.  
 **Client says:** Koschei: “I put my needle to good use long ago: I pump up basketballs with it. Come to the final. There's a seat for you, forever.”  
 
 ---
@@ -2073,7 +2073,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 - ✅ (correct) The axle sleeve has turned: the wheels are toed in
 - ❌ The tires are underinflated — The gauge showed the number from the sidewall, the same in both.
 - ❌ The bearings are worn out — In the air the wheel spins easily and quietly. It drags only when it's on the floor.
-- ❌ The wheels are crooked and need straightening — The A-frame lean is there for the game: with it the wheelchair is steadier and quicker to turn. The lean is fine.
+- ❌ The wheels lean in and need to be set upright — The A-frame lean is there for the game: with it the wheelchair is steadier and quicker to turn. The lean is fine.
 
 **Repair steps**
 
@@ -2082,7 +2082,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* Both the same, so you can trust the measurement. Pressure is checked once a week.
 2. Mark the axle height on the tires, front and back.  
    *Tool:* Pencil → *Part:* Tire  
-   *After the step:* Take the height from the floor to the center of the axle: on leaning wheels the gap is different higher up and lower down.
+   *After the step:* Take the height from the floor to the center of the axle: on leaning wheels the gap is different higher up and lower down. The wheels are chocked: the locks throw off the reading.
 3. Measure between the marks at the front, then at the back: the front is 12 mm narrower.  
    *Tool:* Tape measure → *Part:* Rear wheel  
    *After the step:* Narrower at the front than at the back means toes in. Wheels like that don't roll, they scrape the floor.
@@ -2107,8 +2107,8 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Hands and eyes → *Part:* Rear wheel  
    *After the step:* It's pushed with nobody in it: that shows where the wheelchair goes on its own.
 
-**Test:** One push, and the wheelchair rolls across the whole workshop, straight and quiet. Koschei sinks a ball in the bucket on the move.  
-**What you learn:** On a sports wheelchair the wheels lean in at the top like an A-frame: that makes it steadier and quicker to turn. But both wheels must point straight ahead. If the gap between them is wider or narrower at the front than at the back, the wheelchair brakes itself. Check the axle sleeves every six months and the tire pressure once a week.  
+**Test:** New tires are on. One push, and the wheelchair rolls across the whole workshop, straight and quiet. Koschei sinks a ball in the bucket on the move.  
+**What you learn:** On a sports wheelchair the wheels lean in at the top like an A-frame: that makes it steadier and quicker to turn. But both wheels must point straight ahead. If the gap between them is wider or narrower at the front than at the back, the wheelchair brakes itself. Check the axle sleeves every six months and the tire pressure once a week. Replace worn tires before riding.  
 **Client says:** Koschei: “I put my needle to good use long ago: I pump up basketballs with it. Come to the final. There's a seat for you, forever.”  
 
 ---
@@ -2132,7 +2132,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 - ✅ (correct) The right tire has less air than the left one
 - ❌ The axle sleeve has turned — The nuts are tight on both sides, the sleeves are in place. Even out the pressure first, then measure.
 - ❌ The bearings are worn out — In the air the wheel spins easily and quietly. It drags only when it's on the floor.
-- ❌ The wheels are crooked and need straightening — The A-frame lean is there for the game: with it the wheelchair is steadier and quicker to turn. The lean is fine.
+- ❌ The wheels lean in and need to be set upright — The A-frame lean is there for the game: with it the wheelchair is steadier and quicker to turn. The lean is fine.
 
 **Repair steps**
 
@@ -2146,7 +2146,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* A properly inflated tire rolls easier and lasts longer.
 3. Mark the axle height on the tires, front and back.  
    *Tool:* Pencil → *Part:* Tire  
-   *After the step:* Take the height from the floor to the center of the axle: on leaning wheels the gap is different higher up and lower down.
+   *After the step:* Take the height from the floor to the center of the axle: on leaning wheels the gap is different higher up and lower down. The wheels are chocked: the locks throw off the reading.
 4. Measure between the marks at the front, then at the back: the same.  
    *Tool:* Tape measure → *Part:* Rear wheel  
    *After the step:* On a soft tire the frame stood crooked, and that's why the measurement lied.
@@ -2157,8 +2157,8 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Hands and eyes → *Part:* Rear wheel  
    *After the step:* It's pushed with nobody in it: that shows where the wheelchair goes on its own.
 
-**Test:** One push, and the wheelchair rolls across the whole workshop, straight and quiet. Koschei sinks a ball in the bucket on the move.  
-**What you learn:** On a sports wheelchair the wheels lean in at the top like an A-frame: that makes it steadier and quicker to turn. But both wheels must point straight ahead. If the gap between them is wider or narrower at the front than at the back, the wheelchair brakes itself. Check the axle sleeves every six months and the tire pressure once a week.  
+**Test:** New tires are on. One push, and the wheelchair rolls across the whole workshop, straight and quiet. Koschei sinks a ball in the bucket on the move.  
+**What you learn:** On a sports wheelchair the wheels lean in at the top like an A-frame: that makes it steadier and quicker to turn. But both wheels must point straight ahead. If the gap between them is wider or narrower at the front than at the back, the wheelchair brakes itself. Check the axle sleeves every six months and the tire pressure once a week. Replace worn tires before riding.  
 **Client says:** Koschei: “I put my needle to good use long ago: I pump up basketballs with it. Come to the final. There's a seat for you, forever.”  
 
 ---

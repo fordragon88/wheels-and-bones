@@ -17,7 +17,7 @@ Seating Clinic about posture and positioning.
 
 ### The story
 
-**Martin** is a good-natured zombie who keeps losing his left leg (it falls off at the worst moments). He is
+**Martin** is a good-natured zombie who keeps losing his right leg (it falls off at the worst moments). He is
 invited to a party, the leg is missing again, so he **rents a wheelchair** — and it **breaks down on the way**.
 
 "How do you even fix these?!" Enter **Bartholomew (Barty)**, the ghost of the chair's previous owner. He never
@@ -306,7 +306,7 @@ technician (especially spoke tensioning and live electronics).
 
 Code is MIT, game content (texts, translations, art, 3D models, music) is CC BY-SA 4.0 — see `LICENSE`, `LICENSE-CODE`, `LICENSE-CONTENT`.
 Fonts: DejaVu Sans (DejaVu licence) and Atkinson Hyperlegible (SIL Open Font License), licences in `assets/fonts/`. Art and models were made
-with AI tools (Meshy, ChatGPT/Codex, ComfyUI with Qwen-Image, YuE for music) and edited by the team. Brand names belong to their owners.
+with AI tools (ChatGPT/Codex, ComfyUI with Qwen-Image, YuE for music) and edited by the team. Brand names belong to their owners.
 
 > As in the base game: the game teaches safe procedures and says clearly where the line is — live electronics
 > (controller, powered wiring) are fixed by a certified technician, not by a player after the tutorial.
@@ -341,7 +341,7 @@ Pygame. Один файл, играть можно мышью или **толь�
 
 ### Сценарий
 
-**Мартин** — добродушный зомби, который вечно теряет левую ногу (она отваливается
+**Мартин** — добродушный зомби, который вечно теряет правую ногу (она отваливается
 в самый неподходящий момент). Его позвали на вечеринку друзей. Нога опять
 потерялась, и чтобы доехать, Мартин **взял инвалидную коляску напрокат** — а она
 **сломалась прямо по дороге**.
@@ -681,7 +681,7 @@ python art_tests/monkey_test.py      # тысячи случайных дейс�
 
 Код — MIT, содержимое игры (тексты, переводы, арт, 3D-модели, музыка) — CC BY-SA 4.0: `LICENSE`, `LICENSE-CODE`, `LICENSE-CONTENT`.
 Шрифты: DejaVu Sans (лицензия DejaVu) и Atkinson Hyperlegible (SIL Open Font License), тексты лицензий — в `assets/fonts/`. Арт и модели
-сделаны ИИ-инструментами (Meshy, ChatGPT/Codex, ComfyUI с Qwen-Image, музыка — YuE) и доработаны командой. Названия марок принадлежат их владельцам.
+сделаны ИИ-инструментами (ChatGPT/Codex, ComfyUI с Qwen-Image, музыка — YuE) и доработаны командой. Названия марок принадлежат их владельцам.
 
 > Как и в базовой игре: игра учит безопасным процедурам и прямо говорит, где
 > граница — живую электронику (контроллер, проводка под напряжением) чинит
