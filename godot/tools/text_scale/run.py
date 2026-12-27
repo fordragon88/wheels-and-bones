@@ -22,6 +22,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GODOT_DIR = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(GODOT_DIR, "tools"))
+import hidden_run  # noqa: E402  (окно проверки — не перед человеком)
 GODOT_EXE = os.environ.get("GODOT_EXE", r"D:\Godot\Godot_v4.7.2-stable_win64_console.exe")
 
 
@@ -69,7 +71,7 @@ def main():
     if names:
         g += ["--ashots"] + names
     print("godot:", " ".join(g[5:]), flush=True)
-    subprocess.run(g, env=genv, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1800)
+    hidden_run.run(g, env=genv, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1800)
     res = subprocess.run([sys.executable, os.path.join(HERE, "diff.py"), ref, gd], capture_output=True, text=True,
                          encoding="utf-8")
     open(os.path.join(out, "diff.txt"), "w", encoding="utf-8").write(res.stdout)

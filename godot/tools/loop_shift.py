@@ -11,12 +11,13 @@
 import argparse
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 
 import cv2
 import numpy as np
+
+import hidden_run
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
@@ -59,8 +60,8 @@ def main():
     args = ap.parse_args()
     out = args.out or tempfile.mkdtemp(prefix="godot_loop_shift_")
     os.makedirs(out, exist_ok=True)
-    r = subprocess.run([GODOT, "--audio-driver", "Dummy", "--path", PROJ, "-s", "res://tests/loop_shift.gd", "--",
-                        os.path.abspath(out)], capture_output=True, text=True, encoding="utf-8", errors="replace",
+    r = hidden_run.run([GODOT, "--audio-driver", "Dummy", "--path", PROJ, "-s", "res://tests/loop_shift.gd", "--",
+                        os.path.abspath(out), "--test"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=600)
     if "LOOP SHIFT LAYERS" not in r.stdout:
         print(r.stdout[-3000:], r.stderr[-3000:])

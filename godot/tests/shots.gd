@@ -1,6 +1,7 @@
 extends Node
 ## Снимки экранов 1280×720 для сверки с pygame-версией (эталоны — tests/ref/, их делает tools/ref_shots.py):
-##   D:\Godot\Godot_v4.7.2-stable_win64.exe --path godot --audio-driver Dummy -- --test --shots [имя …]
+##   python -X utf8 godot/tools/hidden_run.py D:\Godot\Godot_v4.7.2-stable_win64_console.exe --path godot
+##     --audio-driver Dummy -- --test --shots [имя …]      (окно — на невидимом рабочем столе Windows: AGENTS.md §10)
 ## Без имён — все; с «--calm» перед «--shots» — «Без анимации», файлы calm_<имя>.png; с «--big» — текст 150 %, big_<имя>.png;
 ## с «--mid» — текст 125 %, mid_<имя>.png (27.12); с «--dir <папка>» — в tests/shots/<папка>/;
 ## с «--native» — в размере окна (`--resolution 2220x1080` до `--`), без ужатия до 1280×720. Снимки: tests/shots/<имя>.png (в git не хранятся). После снимков игра закрывается сама.
@@ -30,6 +31,12 @@ var _staged := ""
 
 func _ready() -> void:
 	if stage_only:
+		return
+	# владелец 27.12: окно проверки не должно всплывать перед ним
+	if OS.get_name() == "Windows" and OS.get_environment("WNB_HIDDEN") == "" and DisplayServer.get_name() != "headless":
+		printerr("SHOTS: съёмка не начата — окно всплыло бы перед человеком. Запускать через godot/tools/hidden_run.py "
+			+ "(AGENTS.md §10); нарочно в обычном окне — WNB_HIDDEN=0")
+		get_tree().quit(3)
 		return
 	out_dir = ProjectSettings.globalize_path("res://tests/shots")
 	var ua := OS.get_cmdline_user_args()

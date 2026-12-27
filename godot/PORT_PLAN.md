@@ -2059,8 +2059,9 @@ python godot/tools/selftest_parallel.py [--jobs 5] [--only core,speech,review-12
 #   … -- --test --dump-tr out.json  +  python godot/tools/check_tr.py out.json   — сверка перевода с pygame tr()
 #   после самопроверки: python godot/tools/check_share.py   — коды и ссылки Godot читает game.py
 #   запуск со ссылкой-заданием: … --path godot -- --link="?jobs=flat,caster&from=Анна"
-# снимки экранов (окно, БЕЗ ЗВУКА: --audio-driver Dummy; закрывается само) → godot/tests/shots/:
-D:\Godot\Godot_v4.7.2-stable_win64_console.exe --path godot --audio-driver Dummy -- --test --shots [имя …]
+# снимки экранов (БЕЗ ЗВУКА: --audio-driver Dummy; закрывается само) → godot/tests/shots/. Окно — не перед человеком:
+# всё, что открывает окно, идёт через hidden_run.py (невидимый рабочий стол Windows; AGENTS.md §10):
+python -X utf8 godot/tools/hidden_run.py D:\Godot\Godot_v4.7.2-stable_win64_console.exe --path godot --audio-driver Dummy -- --test --shots [имя …]
 #   имена: title title_en hub job_flat_diagnose job_flat_inspected job_joystick_diagnose job_joystick_inspected
 #          job_flat_repair mini_pump mini_gap mini_ping mini_meter ride_martin ride_zix result_lift hub_done
 #          intro_1…intro_5 garage garage_open ending credits feedback_general feedback_dispute help

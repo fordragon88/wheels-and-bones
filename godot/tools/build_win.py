@@ -25,6 +25,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_web as bw  # noqa: E402  (общие помощники: mirror, godot, log, ensure_content)
+import hidden_run  # noqa: E402  (окно проверки — не перед человеком)
 
 GODOT = bw.GODOT
 STAGE = os.path.join(GODOT, "build", "win_stage")
@@ -110,7 +111,7 @@ def run_shots(cmd, cwd, out_dir, what):
         if os.path.exists(p):
             os.remove(p)
     t0 = time.time()
-    r = subprocess.run(cmd + ["--audio-driver", "Dummy", "--", "--test", "--shots"] + SHOTS, cwd=cwd,
+    r = hidden_run.run(cmd + ["--audio-driver", "Dummy", "--", "--test", "--shots"] + SHOTS, cwd=cwd,
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=2400)
     got = [fn for fn in SHOTS if os.path.exists(os.path.join(out_dir, fn + ".png"))]
     log(f"   {what}: {time.time() - t0:.1f} с, код {r.returncode}, снимков {len(got)} из {len(SHOTS)}")
