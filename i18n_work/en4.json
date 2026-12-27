@@ -14,7 +14,7 @@
  "Пластина держит ось: ослабил — можно двигать колесо.": "The plate holds the axle: loosen it and you can move the wheel.",
  "Выставь колёса параллельно (сведи разницу замеров к нулю)": "Set the wheels parallel (bring the measurement difference to zero)",
  "Разница замеров спереди/сзади": "Front/back measurement difference",
- "Мануал: схождение 0 мм, допуск 1 мм": "Manual: toe 0 mm, tolerance 1 mm",
+ "Регламент Гильдии: схождение 0 мм, допуск 1 мм": "Guild rule: toe 0 mm, tolerance 1 mm",
  "Больше 1 мм — всё ещё тянет вбок и ест резину. Точнее.": "Over 1 mm — still pulls sideways and eats the tires. Be more precise.",
  "Затяни болты пластины крест-накрест": "Tighten the plate bolts in a criss-cross pattern",
  "Крест-накрест — чтобы пластину не перекосило при затяжке.": "Criss-cross — so the plate doesn't skew while tightening.",

@@ -548,7 +548,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 2. Blot the joystick with a dry cloth.  
    *Tool:* Cloth → *Part:* Joystick (control box) (also accepted: Joystick knob (stick))  
    *Hint:* Barty: “Switch it on right away — let's see if it's alive!” — no: wet electronics are dried first.  
-   *After the step:* Now the chair dries somewhere warm for ~12 h: a wet chair is never switched on.
+   *After the step:* Now the chair dries somewhere warm until it is completely dry: a wet chair is never switched on.
 3. Once it's dry, turn on the joystick and look at the display: what code is it showing?  
    *Tool:* Hands and eyes → *Part:* Joystick (control box)  
    *Hint:* Barty: “Turn it off and on again. The great magic of the 21st century, they say.”  
@@ -2251,7 +2251,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Crescent wrench  
    *Order: free; must come after:* 1, 2, 5, 6  
    **SAFETY step**  
-   *After the step:* Negative off — the ground circuit is broken; the wrench can no longer cause a short.
+   *After the step:* Negative off. The wrench must never touch two terminals at once: that's a short circuit.
 8. Disconnect the positive terminal  
    *Tool:* Crescent wrench  
    *Order: free; must come after:* 7
@@ -2527,7 +2527,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Crescent wrench  
    *Order: free; must come after:* 4, 5  
    **SAFETY step**  
-   *After the step:* Negative off — the ground circuit is broken; the wrench can no longer cause a short.
+   *After the step:* Negative off. The wrench must never touch two terminals at once: that's a short circuit.
 7. Disconnect the positive terminal  
    *Tool:* Crescent wrench  
    *Order: free; must come after:* 6
