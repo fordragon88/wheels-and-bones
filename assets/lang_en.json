@@ -2846,6 +2846,7 @@
  "Перед работой: питание пульта ВЫКЛ., коляска в режиме езды (рычаги свободного хода подняты).": "Before any work: joystick power OFF, chair in drive mode (freewheel levers up).",
  "Кожух ОДИН — передний: сожми ручки-защёлки и подними его вверх и от базы. Инструмент не нужен. Заднего батарейного кожуха у этой модели нет.": "There is ONE shroud — the front one: squeeze the release handles and lift it up and away from the base. No tools. This model has no rear battery shroud.",
  "Батарейный жгут отключается от силового модуля БЫСТРОСЪЁМНЫМИ разъёмами — раньше, чем ключ коснётся клемм.": "The battery harness is unplugged from the power module with QUICK-RELEASE connectors — before any wrench touches a terminal.",
+ "Порядок: разъедини разъёмы жгута, вынь батареи, сними с них жгут. Новым сначала подключи жгут, потом ставь их в лоток.": "Order: unplug the harness connectors, take the batteries out, remove the harness from them. On the new ones connect the harness first, then set them in the tray.",
  "Две одинаковые батареи 12 В глубокого разряда NF-22, только AGM или гель; старую с новой не мешать.": "Two identical 12 V deep-cycle NF-22 batteries, AGM or gel only; never mix an old one with a new one.",
  "Главный автомат — кнопка на задней части рамы. Сработал: минута покоя, затем нажать кнопку. Предохранительные вставки из жгута не вынимать.": "The main circuit breaker is a button on the rear main frame. If it trips: rest a minute, then push the button in. Never remove the fuse links from the harness.",
  "Граф Дракулеску": "Count Draculescu",

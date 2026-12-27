@@ -1261,12 +1261,12 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Hint:* Barty: “Just leave it, it wobbles — that means it's fun!”  
    *After the step:* The wheel should spin easily, but with no play.  
    *If wrong:* The fork is moved with a socket wrench: unscrew the bolt, move it, tighten.
-5. Look from the side: the fork must be vertical to the floor.  
-   *Tool:* Hands and eyes → *Part:* Caster stem  
-   *After the step:* A tilted fork makes the casters wobble while moving.
-6. Fit the rear wheel: hold the button down, push the axle all the way in, release, and tug the wheel.  
+5. Fit the rear wheel: hold the button down, push the axle all the way in, release, and tug the wheel.  
    *Tool:* Hands and eyes → *Part:* Rear wheel (also accepted: Axle (QR))  
    *After the step:* The wheel must not come off without pressing the button.
+6. Look from the side: the fork must be vertical to the floor.  
+   *Tool:* Hands and eyes → *Part:* Caster stem  
+   *After the step:* A tilted fork makes the casters wobble while moving.
 7. Pull the wheel lock lever back and loosen the lock bolts (hint: the bolts have a six-sided hole in their heads).  
    *Tool:* Hex key (Allen wrench) → *Part:* Wheel lock  
    *After the step:* The bolts are loosened so the lock can slide along its rail.
@@ -2518,37 +2518,37 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Order: free; must come after:* 1, 2, 3  
    **SAFETY step**  
    *After the step:* Connector apart — the batteries are isolated from the power module. Pull the connector body, not the wire.
-5. Disconnect the NEGATIVE terminal — always first  
-   *Tool:* Crescent wrench  
-   *Order: free; must come after:* 4  
-   **SAFETY step**  
-   *After the step:* Negative off — the ground circuit is broken; the wrench can no longer cause a short.
-6. Disconnect the positive terminal  
-   *Tool:* Crescent wrench  
-   *Order: free; must come after:* 5
-7. Lift the old batteries out of the tray: the front one first, then the rear  
+5. Lift the old batteries out of the tray: the front one first, then the rear  
    *Tool:* Hands and eyes  
-   *Order: free; must come after:* 6  
+   *Order: free; must come after:* 4  
    *Hint:* Barty: “I'll hold it! ...No. Still no. Fine.”  
    *After the step:* The batteries weigh 17 kg each: lift from a squat and keep them upright.
+6. Disconnect the NEGATIVE terminal — always first  
+   *Tool:* Crescent wrench  
+   *Order: free; must come after:* 4, 5  
+   **SAFETY step**  
+   *After the step:* Negative off — the ground circuit is broken; the wrench can no longer cause a short.
+7. Disconnect the positive terminal  
+   *Tool:* Crescent wrench  
+   *Order: free; must come after:* 6
 8. Pick the new pair from the Guild catalog  
    *Tool:* Hands and eyes  
    *Order: free; must come after:* 7  
    *Value from the manual:* Which pair goes into the Q6 Edge 2.0? — ✅ Two new 12 V deep-cycle NF-22 AGM batteries — same type, capacity and age; ❌ One NF-22 AGM and one Group 24 gel — more capacity, more range!; ❌ One new NF-22 and last year's identical one (savings!)
-9. Set the batteries in the tray  
-   *Tool:* Hands and eyes  
-   *Order: free; must come after:* 8  
-   *Value from the manual:* How do the batteries sit in the Q6 Edge 2.0 tray? — ✅ Level on the bottom of the tray, terminals facing REARWARD: a front one and a rear one; ❌ Level on the bottom of the tray, terminals facing forward — closer to the front shroud, handier; ❌ On their side, terminals up — shorter wires that way  
-   *After the step:* Both batteries stand level on the bottom of the tray, terminals facing rearward.
-10. Connect the harness to the POSITIVE terminals first  
+9. Connect the harness to the POSITIVE terminals first  
    *Tool:* Crescent wrench  
-   *Order: free; must come after:* 9  
+   *Order: free; must come after:* 8  
    **SAFETY step**  
    *After the step:* Red wire to the red (+) terminal. Reassembly mirrors removal: positive first, negative last.
-11. Connect the harness to the negative terminals  
+10. Connect the harness to the negative terminals  
    *Tool:* Crescent wrench  
-   *Order: free; must come after:* 10  
+   *Order: free; must come after:* 9  
    *After the step:* Black wire to the black (−) terminal. Tighten the fasteners.
+11. Set the batteries in the tray  
+   *Tool:* Hands and eyes  
+   *Order: free; must come after:* 10  
+   *Value from the manual:* How do the batteries sit in the Q6 Edge 2.0 tray? — ✅ Level on the bottom of the tray, terminals facing REARWARD: a front one and a rear one; ❌ Level on the bottom of the tray, terminals facing forward — closer to the front shroud, handier; ❌ On their side, terminals up — shorter wires that way  
+   *After the step:* Both batteries stand level on the bottom of the tray, terminals facing rearward.
 12. Join the quick-release harness connectors until they click  
    *Tool:* Hands and eyes  
    *Order: free; must come after:* 11  

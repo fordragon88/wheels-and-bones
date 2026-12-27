@@ -106,6 +106,20 @@
       "failnote": "Ты полез ключом к клеммам, не разъединив разъёмы жгута: батареи всё ещё соединены с силовым модулем, и соскочивший ключ дал искру на всю цепь."
     },
     {
+      "source": [
+        "OM p27 — 5) Remove the batteries; 6) Disconnect the battery harness from each battery"
+      ],
+      "id": "q_out",
+      "instr": "Вынь старые батареи из лотка: сначала переднюю, потом заднюю",
+      "tool": "hands",
+      "part": "battery",
+      "note": "Батареи по 17 кг: поднимай из приседа и держи вертикально.",
+      "ghost": "Барти: «Я подержу! ...Нет. Опять нет. Ладно.»",
+      "after": [
+        "q_qr"
+      ]
+    },
+    {
       "comment": [
         "порядок клемм — регламент Гильдии (battery_pair); OM p27 порядка не задаёт, p27: tools away from terminals"
       ],
@@ -115,7 +129,8 @@
       "part": "battery",
       "note": "Минус снят — цепь на массу разорвана, ключ уже не устроит короткое.",
       "after": [
-        "q_qr"
+        "q_qr",
+        "q_out"
       ],
       "safety": true,
       "failnote": "Пока минус на массе, ключ, соскочивший с плюса на раму, — это короткое замыкание, искры и оплавленные клеммы."
@@ -131,20 +146,6 @@
     },
     {
       "source": [
-        "OM p27 — 5) Remove the batteries; 6) Disconnect the battery harness from each battery"
-      ],
-      "id": "q_out",
-      "instr": "Вынь старые батареи из лотка: сначала переднюю, потом заднюю",
-      "tool": "hands",
-      "part": "battery",
-      "note": "Батареи по 17 кг: поднимай из приседа и держи вертикально.",
-      "ghost": "Барти: «Я подержу! ...Нет. Опять нет. Ладно.»",
-      "after": [
-        "q_disc_pos"
-      ]
-    },
-    {
-      "source": [
         "SPEC INFINFB3323 p1 — two 12 V deep-cycle NF-22, AGM or Gel; OM p19 — same type, chemistry, Ah"
       ],
       "id": "q_in",
@@ -152,7 +153,7 @@
       "tool": "hands",
       "part": "battery",
       "after": [
-        "q_out"
+        "q_disc_pos"
       ],
       "spec": {
         "manual": "battery_q6",
@@ -178,6 +179,31 @@
     },
     {
       "source": [
+        "OM p26 — red to red (+), black to black (−); battery_pair — плюс подключают первым"
+      ],
+      "id": "q_conn_pos",
+      "instr": "Подключи жгут к ПЛЮСОВЫМ клеммам первым",
+      "tool": "wrench",
+      "part": "battery",
+      "note": "Красный провод — на красную (+) клемму. Сборка — зеркально разборке: плюс первым, минус последним.",
+      "after": [
+        "q_in"
+      ],
+      "safety": true,
+      "failnote": "Минус подключают последним: пока массы нет, соскочивший ключ не сделает короткого замыкания."
+    },
+    {
+      "id": "q_conn_neg",
+      "instr": "Подключи жгут к минусовым клеммам",
+      "tool": "wrench",
+      "part": "battery",
+      "note": "Чёрный провод — на чёрную (−) клемму. Крепёж затянуть.",
+      "after": [
+        "q_conn_pos"
+      ]
+    },
+    {
+      "source": [
         "OM p22 — batteries flat within the tray, terminals facing rearward; p26 — red to red (+), black to black (−)"
       ],
       "id": "q_tray",
@@ -186,7 +212,7 @@
       "part": "battery",
       "note": "Обе батареи стоят ровно на дне лотка, клеммами назад.",
       "after": [
-        "q_in"
+        "q_conn_neg"
       ],
       "spec": {
         "manual": "battery_q6",
@@ -212,31 +238,6 @@
     },
     {
       "source": [
-        "OM p26 — red to red (+), black to black (−); battery_pair — плюс подключают первым"
-      ],
-      "id": "q_conn_pos",
-      "instr": "Подключи жгут к ПЛЮСОВЫМ клеммам первым",
-      "tool": "wrench",
-      "part": "battery",
-      "note": "Красный провод — на красную (+) клемму. Сборка — зеркально разборке: плюс первым, минус последним.",
-      "after": [
-        "q_tray"
-      ],
-      "safety": true,
-      "failnote": "Минус подключают последним: пока массы нет, соскочивший ключ не сделает короткого замыкания."
-    },
-    {
-      "id": "q_conn_neg",
-      "instr": "Подключи жгут к минусовым клеммам",
-      "tool": "wrench",
-      "part": "battery",
-      "note": "Чёрный провод — на чёрную (−) клемму. Крепёж затянуть.",
-      "after": [
-        "q_conn_pos"
-      ]
-    },
-    {
-      "source": [
         "OM p27 — 9) Install the new batteries and connect the quick release battery connectors"
       ],
       "id": "q_qr_on",
@@ -245,7 +246,7 @@
       "part": "wiring",
       "note": "Сборка — зеркально разборке: клеммы по схеме, потом разъёмы жгута.",
       "after": [
-        "q_conn_neg"
+        "q_tray"
       ]
     },
     {
