@@ -71,7 +71,6 @@
  "Бренна: «Первое правило электрики: сначала убей питание. Второе: проверь, что убил.»": "Brenna: “First rule of electrics: kill the power. Second: check that you killed it.”",
  "Отсоедини МИНУСОВУЮ клемму — всегда первой": "Disconnect the NEGATIVE terminal — always first",
  "Минус снят. Ключ не должен касаться двух клемм сразу: это короткое замыкание.": "Negative off. The wrench must never touch two terminals at once: that's a short circuit.",
- "В Гильдии минус всегда снимают первым: один порядок — меньше ошибок. И следи за ключом: две клеммы сразу — это искры и оплавленные клеммы.": "In the Guild the negative always comes off first: one order, fewer mistakes. And mind the wrench: two terminals at once means sparks and melted terminals.",
  "Отсоедини плюсовую клемму": "Disconnect the positive terminal",
  "Вынь старые батареи из отсека": "Take the old batteries out of the compartment",
  "Барти: «Дай я подниму! ...ах да. Ладно, ты сам.»": "Barty: “Let me lift it! ...ah, right. Fine, you do it.”",
@@ -82,6 +81,5 @@
  "Новую AGM + новую гелевую — обе же 12 В": "A new AGM + a new gel — they're both 12 V",
  "Типы не смешивают: у AGM и геля разные режимы заряда, умрут обе.": "Types don't mix: AGM and gel charge differently, and both will die.",
  "Подключи ПЛЮСОВУЮ клемму первой": "Connect the POSITIVE terminal first",
- "Сборка — зеркально разборке: плюс первым, минус последним.": "Assembly mirrors disassembly: positive first, negative last.",
- "В Гильдии минус всегда подключают последним: один порядок — меньше ошибок. Руководство этой коляски порядка не задаёт.": "In the Guild the negative always goes on last: one order, fewer mistakes. This chair's manual doesn't set an order."
+ "Сборка — зеркально разборке: плюс первым, минус последним.": "Assembly mirrors disassembly: positive first, negative last."
 }

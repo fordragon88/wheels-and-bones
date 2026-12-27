@@ -15,7 +15,7 @@
 ГИЛЬДИЯ КОЛЁСНИКОВ (про-трек, открывается после 5 ремонтов): задания уровня
 техника. Порядок шагов игра больше не диктует — планируешь сам; числовые
 значения берутся из внутриигрового МАНУАЛА; пропуск шага техники безопасности
-(питание, порядок клемм) — провал задания с разбором. Наставница — призрак
+(питание, режим езды, разъёмы) — провал задания с разбором. Наставница — призрак
 гномки-механика Бренны, той самой мастерицы, которую Барти «видел при жизни».
 После трёх зачётов — ЭКЗАМЕН: случайный билет, без подсказок (мануал разрешён),
 лимит ошибок, чек-лист и диплом. Ключевые шаги — мини-интеракции: накачка по
@@ -16530,13 +16530,27 @@ def run_selftest():
     assert g.do_tech_action("wrench", "p_disc_neg") == "fail"
     assert g.scene == "failed", "работа с клеммами при включённом питании должна проваливать задание"
 
-    # safety-провал: плюс раньше минуса при разборке
-    g = Game(headless=True)
-    g.start_job("t_battery")
-    for sid in ("p_off", "p_drive", "p_cover_f", "p_cover_r", "p_door", "p_breaker"):
-        st = g.step_by_id(sid)
-        g.do_tech_action(st["tool"], sid)
-    assert g.do_tech_action("wrench", "p_disc_pos") == "fail", "снятие плюса до минуса должно проваливать"
+    # порядок клемм — правило Гильдии, не безопасность (владелец 27.12.2026): «Рано!» и одна ошибка, не провал;
+    # но клеммы без настоящего шага безопасности (питание, режим езды, автомат; у Q6 — разъёмы жгута) — провал, как и был
+    edge4, q6 = ("p_off", "p_drive", "p_breaker"), ("q_qr",)
+    for jid, sid, first, safe in (("t_battery", "p_disc_pos", "p_disc_neg", edge4),
+                                  ("t_battery", "p_conn_neg", "p_conn_pos", edge4),
+                                  ("t_battery_q6", "q_disc_pos", "q_disc_neg", q6),
+                                  ("t_battery_q6", "q_conn_neg", "q_conn_pos", q6)):
+        g = Game(headless=True)
+        g.start_job(jid)
+        ids = [st["id"] for st in g.cur["steps"]]
+        before = set(ids[:ids.index(first)])
+        g.done_steps |= before
+        assert g.do_tech_action(g.step_by_id(sid)["tool"], sid) == "wrong" and g.mistakes == 1 and g.scene == "job", \
+            f"{jid}: {sid} раньше {first} — должна быть одна ошибка, не провал"
+        assert g.do_tech_action(g.step_by_id(first)["tool"], first) == "ok", f"{jid}: {first} после ошибки не принят"
+        for miss in safe:
+            g = Game(headless=True)
+            g.start_job(jid)
+            g.done_steps |= before - {miss}
+            assert g.do_tech_action(g.step_by_id(sid)["tool"], sid) == "fail" and g.scene == "failed" \
+                and g.step_by_id(miss)["instr"] in g.fail_msg, f"{jid}: {sid} без {miss} — должен быть провал"
 
     # safety-провал: клеммы без отключения батарей главным автоматом
     g = Game(headless=True)

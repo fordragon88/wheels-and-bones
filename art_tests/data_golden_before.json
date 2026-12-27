@@ -11701,9 +11701,9 @@
       "p_door",
       "p_breaker"
      ],
-     "safety": true,
+     "safety": false,
      "spec": null,
-     "failnote": "В Гильдии минус всегда снимают первым: один порядок — меньше ошибок. И следи за ключом: две клеммы сразу — это искры и оплавленные клеммы.",
+     "failnote": "",
      "mini": null
     },
     {
@@ -11714,6 +11714,9 @@
      "note": "",
      "ghost": "",
      "after": [
+      "p_off",
+      "p_drive",
+      "p_breaker",
       "p_disc_neg"
      ],
      "safety": false,
@@ -11787,9 +11790,9 @@
      "after": [
       "p_in"
      ],
-     "safety": true,
+     "safety": false,
      "spec": null,
-     "failnote": "В Гильдии минус всегда подключают последним: один порядок — меньше ошибок. Руководство этой коляски порядка не задаёт.",
+     "failnote": "",
      "mini": null
     },
     {
@@ -11800,6 +11803,9 @@
      "note": "",
      "ghost": "",
      "after": [
+      "p_off",
+      "p_drive",
+      "p_breaker",
       "p_conn_pos"
      ],
      "safety": false,
@@ -12862,9 +12868,9 @@
       "q_qr",
       "q_out"
      ],
-     "safety": true,
+     "safety": false,
      "spec": null,
-     "failnote": "В Гильдии минус всегда снимают первым: один порядок — меньше ошибок. И следи за ключом: две клеммы сразу — это искры и оплавленные клеммы.",
+     "failnote": "",
      "mini": null
     },
     {
@@ -12875,6 +12881,7 @@
      "note": "",
      "ghost": "",
      "after": [
+      "q_qr",
       "q_disc_neg"
      ],
      "safety": false,
@@ -12933,9 +12940,9 @@
      "after": [
       "q_in"
      ],
-     "safety": true,
+     "safety": false,
      "spec": null,
-     "failnote": "В Гильдии минус всегда подключают последним: один порядок — меньше ошибок. Руководство этой коляски порядка не задаёт.",
+     "failnote": "",
      "mini": null
     },
     {
@@ -12946,6 +12953,7 @@
      "note": "Чёрный провод — на чёрную (−) клемму. Крепёж затянуть.",
      "ghost": "",
      "after": [
+      "q_qr",
       "q_conn_pos"
      ],
      "safety": false,
@@ -21386,9 +21394,9 @@
        "p_door",
        "p_breaker"
       ],
-      "safety": true,
+      "safety": false,
       "spec": null,
-      "failnote": "В Гильдии минус всегда снимают первым: один порядок — меньше ошибок. И следи за ключом: две клеммы сразу — это искры и оплавленные клеммы.",
+      "failnote": "",
       "mini": null
      },
      {
@@ -21399,6 +21407,9 @@
       "note": "",
       "ghost": "",
       "after": [
+       "p_off",
+       "p_drive",
+       "p_breaker",
        "p_disc_neg"
       ],
       "safety": false,
@@ -21472,9 +21483,9 @@
       "after": [
        "p_in"
       ],
-      "safety": true,
+      "safety": false,
       "spec": null,
-      "failnote": "В Гильдии минус всегда подключают последним: один порядок — меньше ошибок. Руководство этой коляски порядка не задаёт.",
+      "failnote": "",
       "mini": null
      },
      {
@@ -21485,6 +21496,9 @@
       "note": "",
       "ghost": "",
       "after": [
+       "p_off",
+       "p_drive",
+       "p_breaker",
        "p_conn_pos"
       ],
       "safety": false,
@@ -22555,9 +22569,9 @@
        "q_qr",
        "q_out"
       ],
-      "safety": true,
+      "safety": false,
       "spec": null,
-      "failnote": "В Гильдии минус всегда снимают первым: один порядок — меньше ошибок. И следи за ключом: две клеммы сразу — это искры и оплавленные клеммы.",
+      "failnote": "",
       "mini": null
      },
      {
@@ -22568,6 +22582,7 @@
       "note": "",
       "ghost": "",
       "after": [
+       "q_qr",
        "q_disc_neg"
       ],
       "safety": false,
@@ -22626,9 +22641,9 @@
       "after": [
        "q_in"
       ],
-      "safety": true,
+      "safety": false,
       "spec": null,
-      "failnote": "В Гильдии минус всегда подключают последним: один порядок — меньше ошибок. Руководство этой коляски порядка не задаёт.",
+      "failnote": "",
       "mini": null
      },
      {
@@ -22639,6 +22654,7 @@
       "note": "Чёрный провод — на чёрную (−) клемму. Крепёж затянуть.",
       "ghost": "",
       "after": [
+       "q_qr",
        "q_conn_pos"
       ],
       "safety": false,

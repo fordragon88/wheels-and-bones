@@ -2250,11 +2250,10 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 7. Disconnect the NEGATIVE terminal — always first  
    *Tool:* Crescent wrench  
    *Order: free; must come after:* 1, 2, 5, 6  
-   **SAFETY step**  
    *After the step:* Negative off. The wrench must never touch two terminals at once: that's a short circuit.
 8. Disconnect the positive terminal  
    *Tool:* Crescent wrench  
-   *Order: free; must come after:* 7
+   *Order: free; must come after:* 1, 2, 6, 7
 9. Take the old batteries out of the compartment  
    *Tool:* Hands and eyes  
    *Order: free; must come after:* 8  
@@ -2268,11 +2267,10 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 11. Connect the POSITIVE terminal first  
    *Tool:* Crescent wrench  
    *Order: free; must come after:* 10  
-   **SAFETY step**  
    *After the step:* Assembly mirrors disassembly: positive first, negative last.
 12. Connect the negative terminal  
    *Tool:* Crescent wrench  
-   *Order: free; must come after:* 11
+   *Order: free; must come after:* 1, 2, 6, 11
 13. Flip the main circuit breaker lever down — battery power is back  
    *Tool:* Hands and eyes  
    *Order: free; must come after:* 12  
@@ -2526,11 +2524,10 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 6. Disconnect the NEGATIVE terminal — always first  
    *Tool:* Crescent wrench  
    *Order: free; must come after:* 4, 5  
-   **SAFETY step**  
    *After the step:* Negative off. The wrench must never touch two terminals at once: that's a short circuit.
 7. Disconnect the positive terminal  
    *Tool:* Crescent wrench  
-   *Order: free; must come after:* 6
+   *Order: free; must come after:* 4, 6
 8. Pick the new pair from the Guild catalog  
    *Tool:* Hands and eyes  
    *Order: free; must come after:* 7  
@@ -2538,11 +2535,10 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 9. Connect the harness to the POSITIVE terminals first  
    *Tool:* Crescent wrench  
    *Order: free; must come after:* 8  
-   **SAFETY step**  
    *After the step:* Red wire to the red (+) terminal. Reassembly mirrors removal: positive first, negative last.
 10. Connect the harness to the negative terminals  
    *Tool:* Crescent wrench  
-   *Order: free; must come after:* 9  
+   *Order: free; must come after:* 4, 9  
    *After the step:* Black wire to the black (−) terminal. Tighten the fasteners.
 11. Set the batteries in the tray  
    *Tool:* Hands and eyes  
