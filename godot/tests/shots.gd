@@ -2,6 +2,7 @@ extends Node
 ## Снимки экранов 1280×720 для сверки с pygame-версией (эталоны — tests/ref/, их делает tools/ref_shots.py):
 ##   D:\Godot\Godot_v4.7.2-stable_win64.exe --path godot --audio-driver Dummy -- --test --shots [имя …]
 ## Без имён — все; с «--calm» перед «--shots» — «Без анимации», файлы calm_<имя>.png; с «--big» — текст 150 %, big_<имя>.png;
+## с «--mid» — текст 125 %, mid_<имя>.png (27.12); с «--dir <папка>» — в tests/shots/<папка>/;
 ## с «--native» — в размере окна (`--resolution 2220x1080` до `--`), без ужатия до 1280×720. Снимки: tests/shots/<имя>.png (в git не хранятся). После снимков игра закрывается сама.
 ## Ввод мыши в окне на время снимков выключен (курсор над окном не даёт подсветку наведения).
 
@@ -31,6 +32,9 @@ func _ready() -> void:
 	if stage_only:
 		return
 	out_dir = ProjectSettings.globalize_path("res://tests/shots")
+	var ua := OS.get_cmdline_user_args()
+	if "--dir" in ua:
+		out_dir = out_dir.path_join(ua[ua.find("--dir") + 1])
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	FileAccess.open(out_dir.path_join(".gdignore"), FileAccess.WRITE)   # редактор не импортирует снимки
 	_run.call_deferred()
@@ -45,7 +49,7 @@ func _shot(name: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	if img.get_size() != Vector2i(1280, 720) and not "--native" in OS.get_cmdline_user_args():
 		img.resize(1280, 720, Image.INTERPOLATE_LANCZOS)
-	var pre := ("calm_" if Settings.calm() else "") + ("big_" if int(Settings.a11y.get("text", 0)) == 3 else "") + \
+	var pre := ("calm_" if Settings.calm() else "") + str(["", "", "mid_", "big_"][int(Settings.a11y.get("text", 0))]) + \
 		("phone_" if "--phone" in OS.get_cmdline_user_args() else "")
 	img.save_png(out_dir.path_join(pre + name + ".png"))
 	print("shot ", name, " ", Nav.current_name)
@@ -75,25 +79,42 @@ func _tech_do(scr: Node, sid: String) -> void:
 			if st["spec"]["options"][i][1]:
 				scr.choose_spec(i)
 	if scr.mini:
-		var m: MiniGame = scr.mini
-		if m.kind == "meter":
-			for i in m.cfg["options"].size():
-				if m.cfg["options"][i][1]:
-					m.meter(i)
-					break
-		elif m.kind == "ping":
-			for i: int in m.dull.keys():
-				m.ping(i)
+		_solve_mini(scr.mini)
+
+
+## Верный ход в мини-игре.
+func _solve_mini(m: MiniGame) -> void:
+	if m.kind == "meter":
+		for i in m.cfg["options"].size():
+			if m.cfg["options"][i][1]:
+				m.meter(i)
+				break
+	elif m.kind == "ping":
+		for i: int in m.dull.keys():
+			m.ping(i)
+	else:
+		m.value = int(m.cfg.get("lo", 0))
+		if m.kind == "gap":
+			m.gap_check()
 		else:
-			m.value = int(m.cfg.get("lo", 0))
-			if m.kind == "gap":
-				m.gap_check()
-			else:
-				m.pump_done()
+			m.pump_done()
 
 
 func _tech_shot(name: String) -> void:
 	var scr: Node
+	if name.begins_with("tech_fail_") or name.begins_with("tech_note_"):   # 27.12: tech_fail_<про-задание>@<шаг> — разбор провала:
+		scr = await _tech_open(name.substr(10).get_slice("@", 0))           # шаг взят раньше того, что в его after;
+		var goal: Dictionary = scr.step_by_id(name.get_slice("@", 1))       # tech_note_… — пояснение после шага
+		var fail := name.begins_with("tech_fail_")
+		for p: String in scr.job.get("manual", []):
+			scr.manual_viewed[p] = true
+		for st: Dictionary in scr.job["steps"]:
+			if st["id"] == goal["id"] or (fail and st["id"] in goal.get("after", [])):
+				break
+			_tech_do(scr, st["id"])
+		_tech_do(scr, goal["id"])
+		await _wait(1.2 if fail else 0.6)
+		return
 	match name:
 		"tech_ops":
 			scr = await _tech_open("truing")
@@ -106,6 +127,14 @@ func _tech_shot(name: String) -> void:
 		"tech_manual":
 			scr = await _tech_open("truing")
 			scr.open_manual()
+			await _wait(0.5)
+		"tech_manual_vr2_codes", "tech_manual_battery_q6", "tech_manual_q6_qlogic", "tech_manual_battery_pair", "tech_manual_toe", \
+		"tech_manual_truing":                # 27.12: каждая страница мануала Гильдии
+			var pg := name.trim_prefix("tech_manual_")
+			scr = await _tech_open({"vr2_codes": "t_pulse6", "battery_q6": "t_battery_q6", "q6_qlogic": "t_q6brake",
+				"battery_pair": "t_battery"}.get(pg, pg))
+			scr.open_manual()
+			(scr.manual_dlg.get_node("Page_" + pg) as GameButton).pressed.emit()
 			await _wait(0.5)
 		"tech_spec":
 			scr = await _tech_open("truing")
@@ -249,6 +278,12 @@ func _seat_shot(name: String) -> void:
 			scr.cfg["back_h"] = (int(c0["back"][0]) + int(c0["back"][1])) / 2
 			scr.cfg["back_a"] = (int(c0["angle"][0]) + int(c0["angle"][1])) / 2
 			await _wait(0.5)
+		"seat_fit_troll_high", "seat_fit_troll_low":   # 27.12: «Подножка высоко…» / «Подножка низко…»
+			scr.tab = "fit"
+			scr.load_case(0)
+			scr.cfg["leg"] = int(scr.cases()[0]["body"]["shank"]) + (-6 if name.ends_with("high") else 6)
+			scr.refresh()
+			await _wait(1.0)
 		"seat_fit_golem":
 			scr.tab = "fit"                         # сам открывает вкладку примерки (не только после seat_fit_troll)
 			scr.pick_case(3)
@@ -476,6 +511,8 @@ func _to_repair(jid: String) -> Node:
 	Frames.flush()
 	await _wait(0.5)
 	var scr: Node = Nav.current
+	while scr.chair.t - scr.chair.t0 < 1.2:   # коляска довернулась к зрителю (1,1 с): диагноз раньше срока оставил бы её
+		await get_tree().process_frame        # на полпути — под нагрузкой замер телефона ловил кружок на «−» (27.12)
 	for pid: String in scr.job["parts"].slice(0, 2):
 		scr.inspect_part(pid)
 	for i in scr.job["diagnosis"].size():
@@ -503,6 +540,8 @@ func _run() -> void:
 	Frames.want_loop(str(Content.consts.get("idle", {}).get("loops", {}).get("martin.png", "")))   # «живой» Мартин
 	if "--big" in args:
 		Settings.a11y["text"] = 3
+	elif "--mid" in args:
+		Settings.a11y["text"] = 2
 	if "--phone" in args:                     # телефонный режим (касания и раскладка UI.phone()), файлы phone_<имя>.png
 		UI._touch = 1
 		UI.set_phone(true)
@@ -639,7 +678,9 @@ func stage(name: String) -> void:
 		if Nav.current_name != "hub":
 			Nav.go("hub")
 			await _wait(0.5)
-		SettingsDialog.tab = name.trim_prefix("settings_")
+		SettingsDialog.tab = name.get_slice("@", 0).trim_prefix("settings_")
+		if name.contains("@"):               # settings_access@reader|tts|web: строка «Озвучка: …» с этим голосом (27.12)
+			Speech.kind = name.get_slice("@", 1)
 		Nav.open_settings()
 		await _wait(0.5)
 	elif name == "settings":
@@ -836,6 +877,31 @@ func stage(name: String) -> void:
 		Nav.toast.timer = 0.0
 		await _wait(1.0)
 		Nav.toast.timer = 0.0
+	elif name.begins_with("after_"):         # after_<задание>_<вариант>_<шаг с 0>: шаг сделан — на экране пояснение (27.12)
+		await stage("step_" + name.trim_prefix("after_"))
+		var scr: Node = Nav.current
+		var st: Dictionary = scr.cur_step()
+		scr.do_action(st["tool"], st["part"])
+		if scr.mini:
+			_solve_mini(scr.mini)
+		await _wait(0.6)
+	elif name.begins_with("notes_"):         # notes_<задание>: окно «СНОСКИ ИЗ МАНУАЛОВ» (27.12)
+		(await _to_repair(name.trim_prefix("notes_"))).open_notes()
+		await _wait(0.6)
+	elif name.begins_with("pin_"):           # pin_<задание>@<деталь>: сноска этой детали, книжка нажата (27.12)
+		var scr: Node = await _to_repair(name.trim_prefix("pin_").get_slice("@", 0))
+		scr.sel_tool = ""
+		scr.note_pin = name.get_slice("@", 1)
+		await _wait(0.6)
+		Nav.toast.timer = 0.0
+	elif name.begins_with("say_"):           # say_<задание>@<вид>.<номер с 0>: реплика клиента, вид — intro, worry, learn… (27.12)
+		var jid := name.trim_prefix("say_").get_slice("@", 0)
+		var kind := name.get_slice("@", 1)
+		Nav.go("job", {"job": jid, "variant": 0})
+		Frames.flush()
+		await _wait(0.5)
+		Nav.current._show_client(Content.client_talk(jid)[kind.get_slice(".", 0)][int(kind.get_slice(".", 1))])
+		await _wait(0.6)
 	elif name.begins_with("rep_"):           # ремонт задания: rep_<задание>_tool|none|tutor|note (web_smoke toolbig, 27.11)
 		var mode := name.get_slice("_", name.get_slice_count("_") - 1)
 		var jid := name.trim_prefix("rep_").trim_suffix("_" + mode)
@@ -911,3 +977,5 @@ func unstage(name: String) -> void:
 		Nav.toggle_help()
 	elif name.begins_with("settings"):
 		Nav.close_settings()
+		if name.contains("@"):
+			Speech.kind = "test"

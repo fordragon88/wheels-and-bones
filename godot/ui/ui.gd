@@ -423,12 +423,12 @@ static func fit_text(text: String, width: float, size: int, bold: bool = false, 
 
 
 ## Строка не шире width (draw_text_w game.py, крупный текст 150 %): помещается — ровно draw_text, нет — fit_text
-## (кегль меньше до 75 %, сдвиг вниз на (size − sz) // 2 — середина строки на месте; «…» — только если и так не влезла).
+## (кегль меньше до 75 % или до lo, сдвиг вниз на (size − sz) // 2 — середина строки на месте; «…» — только если и так не влезла).
 static func draw_text_w(ci: CanvasItem, text: String, pos: Vector2, width: float, size: int, color: Color,
-		bold: bool = false) -> Rect2:
+		bold: bool = false, lo: int = 0) -> Rect2:
 	if text_width(text, size, bold) <= width:
 		return draw_text(ci, text, pos, size, color, bold)
-	var f: Array = fit_text(text, width, size, bold)
+	var f: Array = fit_text(text, width, size, bold, lo)
 	var was := cap_whole(ci, text, pos)       # вслух — вся строка, а не обрезанная «…»
 	var r := draw_text(ci, f[0], pos + Vector2(0, floorf((size - int(f[1])) / 2.0)), f[1], color, bold)
 	cap_on = was

@@ -9,6 +9,7 @@ signal closed
 const P := Rect2(40, 62, 1200, 646)
 
 var job: Dictionary = {}
+var text_end := 0.0                         # низ последней сноски (самопроверка: не на «ЗАКРЫТЬ»)
 var _close: GameButton
 
 
@@ -74,10 +75,7 @@ func _draw() -> void:
 	var title := Loc.t(job.get("chair_name", job.get("title", "")))
 	var pr := Rect2(P.position.x + 20, P.position.y + 70, 270, 46)
 	UI.draw_round_rect(self, pr, UI.PANEL2, UI.PURPLE, 2, 6)
-	if UI.text_width(title, 14) <= pr.size.x - 20:
-		UI.draw_text(self, title, pr.position + Vector2(10, 13), 14, UI.WHITE)
-	else:
-		UI.draw_wrapped(self, title, pr.position + Vector2(10, 5), pr.size.x - 20, 13, UI.WHITE, false, 2, -1, 2)
+	ManualDialog.draw_page_name(self, title, pr, UI.WHITE)
 	var x0 := P.position.x + 320
 	var tw := P.end.x - 24 - x0
 	var f: Array = UI.fit_text(title, tw, 20, true)
@@ -99,3 +97,4 @@ func _draw() -> void:
 	var y := y0
 	for ln in ls:
 		y = UI.draw_wrapped(self, "• " + ln, Vector2(x0, y), tw, size_, UI.WHITE) + gap
+	text_end = y - gap

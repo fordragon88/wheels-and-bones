@@ -11,6 +11,7 @@ const P := Rect2(40, 62, 1200, 646)
 var pages: Array = []                       # ключи страниц manual.json
 var page: String = ""
 var viewed: Dictionary = {}                 # ключ → true (общий с экраном задания)
+var text_end := 0.0                         # низ последней строки страницы (самопроверка: не на «ЗАКРЫТЬ»)
 var _close: GameButton
 var _btns: Array[GameButton] = []
 
@@ -102,11 +103,21 @@ func _draw_page_btn(b: GameButton, _r: Rect2) -> void:
 	var active := key == page
 	var r := Rect2(Vector2.ZERO, b.size)
 	UI.draw_round_rect(b, r, UI.PANEL2 if active else UI.PANEL, UI.PURPLE if active else UI.DIM, 2, 6)
-	var nm := Loc.t(title_of(key))
+	draw_page_name(b, Loc.t(title_of(key)), r, UI.WHITE if active else UI.GREY)
+
+
+## Название страницы на её кнопке r (и в окне сносок, NotesDialog): одной строкой — 14, в две — page_name_size.
+static func draw_page_name(ci: CanvasItem, nm: String, r: Rect2, col: Color) -> void:
 	if UI.text_width(nm, 14) <= r.size.x - 20:
-		UI.draw_text(b, nm, Vector2(10, 13), 14, UI.WHITE if active else UI.GREY)
+		UI.draw_text(ci, nm, r.position + Vector2(10, 13), 14, col)
 	else:
-		UI.draw_wrapped(b, nm, Vector2(10, 5), r.size.x - 20, 13, UI.WHITE if active else UI.GREY, false, 2, -1, 2)
+		UI.draw_wrapped(ci, nm, r.position + Vector2(10, 5), r.size.x - 20, page_name_size(nm, r), col, false, 2, -1, 2)
+
+
+## Кегль названия в две строки: 13, а не помещается — мельче (27.12: при 150 % вторая строка ложилась на рамку, а
+## длинное название обрывалось «…»).
+static func page_name_size(nm: String, r: Rect2) -> int:
+	return UI.fit_wrapped_size(nm, r.size.x - 20, 13, r.size.y - 8, 8)
 
 
 func _draw() -> void:
@@ -137,3 +148,4 @@ func _draw() -> void:
 	var y := y0
 	for ln: String in ls:
 		y = UI.draw_wrapped(self, "• " + ln, Vector2(x0, y), tw, size_, UI.WHITE) + gap
+	text_end = y - gap

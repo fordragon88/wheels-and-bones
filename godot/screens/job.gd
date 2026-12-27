@@ -9,6 +9,8 @@ extends Screen
 ##   test     — «ТЕСТ-ДРАЙВ», текст test, «ПРОКАТИТЬ И ПРОВЕРИТЬ» → проезд героя → «ГОТОВО ▸» → итог.
 ## Улики, итоги ходов и ошибки — сообщением сверху (flash). Параметры: {"job": id, "variant": индекс или −1}.
 
+const NAME_W := 330.0                    # имя клиента под портретом: не на текст шага (x 360, E37.1)
+const NAME_LO := 11                      # и при 150 % — целиком («Барсучиха-пасечница Матильда», «Saira the Lizardfolk Cartographer»)
 const CHAIR_CX := 575.0                  # центр зоны коляски: между портретом и правой колонкой
 # паузы реплик — из game.py (Game.QUIP_IDLE, CLIENT_IDLE, TALK_GAP) через game_consts.json → talk_pace
 var QUIP_IDLE: Array = Content.consts.get("talk_pace", {}).get("quip_idle", [35.0, 50.0])      # между шутками Барти на диагностике
@@ -555,7 +557,7 @@ func build() -> void:
 	cn.size = size
 	cn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cn.draw.connect(func() -> void:                          # E37.1: не на текст шага (x 360)
-		UI.draw_text_w(cn, Loc.t(job["client"]), Vector2(24, 266), 330, 16, UI.WHITE, true))
+		UI.draw_text_w(cn, Loc.t(job["client"]), Vector2(24, 266), NAME_W, 16, UI.WHITE, true, NAME_LO))
 	add_child(cn)
 	add_child(_client_bubble)
 	_mentor = SpeechBubble.make(SpeechBubble.Kind.MENTOR)

@@ -1379,7 +1379,10 @@ func draw_front_fit(r: Rect2, case_: Dictionary, cfg_: Dictionary, pose_: Dictio
 		var sd: int = int(pose_.get("gap_side", 1))
 		var gp: Vector2 = ischia[sd]
 		_line(Vector2(gp.x, gp.y + 1.6 * s), Vector2(gp.x, seat_y - cush), UI.AMBER, 2)
-		_text(Loc.t("зазор под костью %s см" % SeatLogic.fmt0(gap)), Vector2(gp.x + sd * 3 * s, gp.y + 2), 12, UI.AMBER, true,
+		var gy := gp.y + 2
+		if sling and sd > 0:                  # крупный текст: выше «гамак провисает» (та же сторона, 27.12)
+			gy = minf(gy, seat_y + sag - 6 - UI.line_height(12, true) - 1)
+		_text(Loc.t("зазор под костью %s см" % SeatLogic.fmt0(gap)), Vector2(gp.x + sd * 3 * s, gy), 12, UI.AMBER, true,
 			2 if sd < 0 else 0)
 	var status := str(pose_.get("status", ""))
 	if status != "":
@@ -1389,7 +1392,7 @@ func draw_front_fit(r: Rect2, case_: Dictionary, cfg_: Dictionary, pose_: Dictio
 		var il: Vector2 = ischia[low]
 		necro_puppeteer(r, [[hx_, hy_ - hr, UI.PURPLE, false], [apex.x, apex.y, UI.CYAN, false],
 			[il.x, il.y, p_col, not ok]], not ok)
-	_text(Loc.t("Вид спереди"), Vector2(r.end.x - 14, r.position.y + 12), 12, UI.GREY, true, 2)
+	_view_name(r, Loc.t("Вид спереди"), Loc.t(status))
 
 
 ## Вид сверху (_seat_top): сиденье (глубина слева и справа своя), спинка, колёса, таз и бёдра; pose.rot — поворот таза.
@@ -1488,7 +1491,15 @@ func draw_top(r: Rect2, case_: Dictionary, cfg_: Dictionary, pose_: Dictionary, 
 		_text(Loc.t(status), Vector2(r.position.x + 150, r.position.y + 12), 12, UI.GOOD if ok else UI.AMBER, true)
 	if show_necro_:
 		necro_puppeteer(r, [[kl.x, kl.y, p_col, not ok], [kr.x, kr.y, p_col, false], [pc.x, pc.y, UI.CYAN, false]], not ok)
-	_text(Loc.t("Вид сверху"), Vector2(r.end.x - 14, r.position.y + 12), 12, UI.GREY, true, 2)
+	_view_name(r, Loc.t("Вид сверху"), Loc.t(status))
+
+
+## Название вида справа вверху; крупный текст: длинная строка о позе (с x + 150) доходит до него — тогда строкой ниже.
+func _view_name(r: Rect2, nm: String, status: String) -> void:
+	var y := r.position.y + 12
+	if status != "" and r.position.x + 150 + UI.text_width(status, 12, true) + 10 > r.end.x - 14 - UI.text_width(nm, 12, true):
+		y += UI.line_height(12, true) + 2
+	_text(nm, Vector2(r.end.x - 14, y), 12, UI.GREY, true, 2)
 
 
 ## Стороны таза на схеме спереди [левая, правая]: правая выше на 14·obl, без перекоса — вровень. До 22.12 левая при

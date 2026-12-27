@@ -6,7 +6,10 @@ extends Node
 ##   KA3 — «вечеринку видел» едет вместе с кодом прогресса, а чужой код его не оставляет и не приносит;
 ##   KA4 — цифра на плитке в окне учителя — тот номер, под которым пункт увидит ученик;
 ##   KC2 — телефон: подсказка наставника не мельче 12, если есть место у «+ / −»;
-##   KC7 — экран итога: реплика под карточкой не касается карточки и кнопки и не шире карточки.
+##   KC7 — экран итога: реплика под карточкой не касается карточки и кнопки и не шире карточки;
+##   27.12 (таблица текстов, строки 51–52) — названия голоса в строке «Озвучка: …» по-английски без русских букв;
+##   27.12 — имя клиента под портретом при любом размере текста целиком;
+##   27.12 — окна «Сноски из мануалов» и «Мануал Гильдии»: название на кнопке слева — целиком в рамке, текст — над «ЗАКРЫТЬ».
 ## Всё в памяти (SaveGame.persist = false), в таблицу ничего не уходит (Feedback.track_test).
 
 var R: Node
@@ -28,7 +31,12 @@ func run(runner: Node) -> String:
 	done.append("вечеринка переезжает с кодом прогресса (KA3)")
 	await _pick_numbers()
 	done.append("номера плиток — как у ученика (KA4)")
+	_voice_names()
+	done.append("названия голоса переведены")
+	_client_names()
+	done.append("имена клиентов под портретом — целиком")
 	done.append(await _fits())
+	done.append(await _book_windows())
 	Feedback.track_test = tt0
 	SaveGame.persist = persist0
 	Share.resume_asked = asked0
@@ -45,6 +53,45 @@ func _fail(msg: String) -> void:
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+## Все названия голоса (Speech.label; «голос системы» — не Windows) — в настройках и в справке F1.
+func _voice_names() -> void:
+	var kind0 := Speech.kind
+	var on0: Variant = Settings.a11y.get("on", false)
+	var code0 := Loc.code
+	var names: PackedStringArray = ["голос Windows", "голос системы"]
+	for k: Array in [["web", false], ["web", true], ["reader", false], ["", false]]:
+		Speech.kind = k[0]
+		Settings.a11y["on"] = k[1]
+		names.append(Speech.label())
+	Speech.kind = kind0
+	Settings.a11y["on"] = on0
+	Loc.code = "en"
+	var ru := RegEx.create_from_string("[А-Яа-яЁё]")
+	for nm in names:
+		for s: String in ["Озвучка: " + nm, "Озвучка: включена (%s)" % nm, "Озвучка: выключена (%s)" % nm]:
+			if ru.search(Loc.t(s)) != null:
+				_fail("«%s» по-английски — «%s»" % [s, Loc.t(s)])
+	Loc.code = code0
+
+
+## Имя клиента под портретом (job.gd, NAME_W и NAME_LO) не обрывается «…» ни при каком размере текста.
+func _client_names() -> void:
+	var job: GDScript = load("res://screens/job.gd")
+	var lang0 := Loc.code
+	var text0: int = Settings.a11y.get("text", 0)
+	var font0: bool = Settings.a11y.get("font", false)
+	for lang: String in ["ru", "en"]:
+		for tx in 4:
+			for ef: bool in [false, true]:
+				_mode(false, tx, ef, lang)
+				for j: Dictionary in Content.jobs:
+					var nm := Loc.t(j["client"])
+					var f: Array = UI.fit_text(nm, job.NAME_W, 16, true, job.NAME_LO)
+					if f[0] != nm:
+						_fail("имя «%s» при %d%%%s обрывается: «%s»" % [nm, [100, 112, 125, 150][tx], " лёгкий" if ef else "", f[0]])
+	_mode(false, text0, font0, lang0)
 
 
 func _old_ids() -> Array:
@@ -250,6 +297,62 @@ func _fits() -> String:
 	Settings.changed.emit("phone")
 	return "подсказка на телефоне (%d экранов, от %d px) и реплика на итоге (%d%s) — на своих местах (KC2, KC7)" % [n_job, small,
 		n_res, ", мельче обычного — %d, от %d px" % [shrunk, gpx] if shrunk else ""]
+
+
+## Окно сносок каждого задания и каждая страница мануала Гильдии × RU/EN × 100/112/125/150 % × обычный/«лёгкий» × ПК/телефон.
+func _book_windows() -> String:
+	var ph0: int = UI._phone
+	var tc0: int = UI._touch
+	var lang0 := Loc.code
+	var text0: int = Settings.a11y.get("text", 0)
+	var font0: bool = Settings.a11y.get("font", false)
+	var n := 0
+	var px := 99
+	for guild: bool in [false, true]:           # мануал Гильдии открывается на экране задания: там потолок текста 125 %
+		if guild:
+			Nav.go("tech", {"job": Content.tech_jobs[0]["id"]})
+		else:
+			Nav.go("hub")
+		for lang: String in ["ru", "en"]:
+			for tx in 4:
+				for ef: bool in [false, true]:
+					for ph: bool in [false, true]:
+						_mode(ph, tx, ef, lang)
+						await _frames(1)
+						var wins: Array = []                # [окно, название на кнопке, рамка кнопки, метка]
+						if guild:
+							if tx == 3 and not is_equal_approx(Settings.text_k(), 1.25):
+								_fail("мануал Гильдии: текст × %s, а не 1,25" % Settings.text_k())
+							for key: String in Content.manual:
+								wins.append([ManualDialog.make([key], key, {}), Loc.t(ManualDialog.title_of(key)),
+									Vector2(270, 56 if ph else 46), key])
+						else:
+							for j: Dictionary in Content.jobs:
+								if not Content.job_notes(j).is_empty():
+									wins.append([NotesDialog.make(j), Loc.t(j["chair_name"]), Vector2(270, 46), j["id"]])
+						for w: Array in wins:
+							add_child(w[0])
+						await _frames(2)
+						for w: Array in wins:
+							n += 1
+							var tag := "окно сносок %s %s %d%%%s %s" % ["телефон" if ph else "ПК", lang, [100, 112, 125, 150][tx],
+								" лёгкий" if ef else "", w[3]]
+							var close: GameButton = w[0].get_node("Close")
+							if w[0].text_end <= 0.0 or w[0].text_end > close.position.y:
+								_fail("%s: текст до %d, а «ЗАКРЫТЬ» с %d" % [tag, w[0].text_end, close.position.y])
+							if UI.text_width(w[1], 14) > w[2].x - 20:
+								var s := ManualDialog.page_name_size(w[1], Rect2(Vector2.ZERO, w[2]))
+								var rows := UI.wrap_lines(w[1], w[2].x - 20, s).size()
+								px = mini(px, UI.fs(s))
+								if rows > 2 or 5 + rows * (UI.line_height(s) + 2) - 2 > w[2].y - 2:
+									_fail("%s: название «%s» кеглем %d — строк %d, не в рамке" % [tag, w[1], s, rows])
+							w[0].queue_free()
+						await _frames(1)
+	_mode(false, text0, font0, lang0)
+	UI._phone = ph0
+	UI._touch = tc0
+	Settings.changed.emit("phone")
+	return "сноски и мануал Гильдии — в своих окнах (%d, название от %d px)" % [n, px]
 
 
 func _mode(ph: bool, tx: int, ef: bool, lang: String) -> void:
