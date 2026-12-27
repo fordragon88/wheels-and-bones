@@ -104,7 +104,7 @@ plays differently — that is the difference between "following instructions" an
 - **Numbers only from the manual.** Jobs come with an in-game MANUAL of specs (tolerances, terminal order,
   matching rules); a spec step cannot be done without checking it.
 - **A safety violation fails the job**, with an explanation of why the mistake is dangerous. Touching terminals
-  with the power on, or removing the positive before the negative, is a fail, not a lost star.
+  with the power on, or pulling the batteries before the harness is unplugged, is a fail, not a lost star.
 
 | Job | Level | What you learn |
 |---|---|---|
@@ -123,8 +123,8 @@ safety violation means an instant retake. Pass and you get the **Guild diploma**
 > ⚠️ **Electrical safety.** The game only teaches **user-level**, safe actions (charging, connectors, joystick
 > boot, freewheel mode, multimeter checks) and explicitly discourages poking at live electronics. Freewheel mode
 > is engaged only with the power **off** and **on level ground** (the brakes are disengaged). Serious electronics
-> (controller, motors, live wiring) belong with a certified technician; when working on electrics, disconnect the
-> negative battery terminal first.
+> (controller, motors, live wiring) belong with a certified technician; when working on electrics, turn the
+> power off and disconnect the batteries first.
 
 ### The Seating Clinic — Mortimer the Necromancer teaches positioning
 
@@ -297,7 +297,7 @@ technician (especially spoke tensioning and live electronics).
 
 - [Wheel and Rim Truing — Park Tool](https://www.parktool.com/en-us/blog/repair-help/wheel-and-rim-truing) — truing: gauge/caliper, small nipple steps, which way spokes pull.
 - [Wheelbuilding — Sheldon Brown](https://www.sheldonbrown.com/wheelbuild.html) — spoke tension, tensiometer, why tuning "by ear" is only a rough estimate.
-- Manufacturer service documentation for power wheelchairs (Pride Mobility, Invacare, Permobil, Quantum — public service/owner manuals) — replacing batteries in pairs, terminal order (negative off first, positive on first), first full charge with the original charger, controller codes.
+- Manufacturer service documentation for power wheelchairs (Pride Mobility, Invacare, Permobil, Quantum — public service/owner manuals) — replacing batteries in pairs, first full charge with the original charger, controller codes.
 - Manuals cited by name in the game's footnotes and Guild pages (`# source:` comments in `game.py`): Quantum Q6 Edge 2.0 and Edge 4 owner's manuals, TRU-Balance 3 seating, Q-Logic 3 controller, Pride Jazzy 614, Quickie Pulse 6, Permobil F5, WHILL C2, Zippie Iris, Aero Z, Alber e-motion, Vermeiren D100, ROHO cushion manual, Pride Victory 10, Wolturnus Amasis & Skiing, Levo C3, Motion Composites APEX, Bodypoint chest belt, RGK All Court, WHO Wheelchair Service Training Package, Permobil Seating & Positioning Guide.
 - WHO **Wheelchair Service Training Package** (basic/intermediate) — the real framework for training wheelchair service personnel; the model for the Guild exam.
 - Permobil **Wheelchair Seating & Positioning Guide** — the Seating Clinic.
@@ -445,8 +445,8 @@ Pygame. Один файл, играть можно мышью или **толь�
   (допуски, порядок клемм, правила подбора); шаг со спецификацией нельзя
   выполнить, не сверившись.
 - **Нарушение техники безопасности проваливает задание** — с разбором, чем
-  именно опасна ошибка. Работа с клеммами при включённом питании или снятие
-  плюса раньше минуса — это не «минус звёздочка», это провал.
+  именно опасна ошибка. Взяться за клеммы при включённом питании или вынуть
+  батареи, не разъединив жгут, — это не «минус звёздочка», это провал.
 
 | Задание | Уровень | Чему учит |
 |---|---|---|
@@ -469,7 +469,7 @@ Pygame. Один файл, играть можно мышью или **толь�
 > включают только при **выключенном** питании и **на ровном месте** (тормоза при
 > этом отключены). Серьёзную электронику (контроллер, моторы, проводку под
 > напряжением) в реальности доверяют сертифицированному технику; при работе с
-> электрикой сначала снимают клемму с минуса батареи.
+> электрикой сначала выключают питание и отключают батареи.
 
 ### Кабинет посадки — некромант Мортимер учит позиционированию
 
@@ -672,7 +672,7 @@ python art_tests/monkey_test.py      # тысячи случайных дейс�
 
 - [Wheel and Rim Truing — Park Tool](https://www.parktool.com/en-us/blog/repair-help/wheel-and-rim-truing) — правка обода: индикатор/суппорт, малые шаги ниппеля, в какую сторону тянут спицы.
 - [Wheelbuilding — Sheldon Brown](https://www.sheldonbrown.com/wheelbuild.html) — натяжение спиц, тензиометр, почему «на звон» — только грубая прикидка.
-- Сервис-документация производителей электроколясок (Pride Mobility, Invacare, Permobil, Quantum — открытые service/owner manuals) — замена батарей парой, порядок клемм (минус снимают первым, плюс подключают первым), первая полная зарядка штатным ЗУ, коды контроллеров.
+- Сервис-документация производителей электроколясок (Pride Mobility, Invacare, Permobil, Quantum — открытые service/owner manuals) — замена батарей парой, первая полная зарядка штатным ЗУ, коды контроллеров.
 - WHO **Wheelchair Service Training Package** (basic/intermediate) — реальная рамка подготовки специалистов по колясочному сервису; ориентир для экзамена Гильдии.
 - Permobil **Wheelchair Seating & Positioning Guide** — Кабинет посадки.
 - Мануалы, на которые игра ссылается по имени в сносках и страницах Гильдии (комментарии `# source:` в `game.py`): Quantum Q6 Edge 2.0 и Edge 4, сиденье TRU-Balance 3, контроллер Q-Logic 3, Pride Jazzy 614, Quickie Pulse 6, Permobil F5, WHILL C2, Zippie Iris, Aero Z, Alber e-motion, Vermeiren D100, подушка ROHO, Pride Victory 10, Wolturnus Amasis & Skiing, Levo C3, Motion Composites APEX, нагрудный ремень Bodypoint, RGK All Court.
