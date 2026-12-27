@@ -149,13 +149,13 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 2. Tighten the caster fork mounting bolts (hint: the bolts have a six-sided hole in their heads).  
    *Tool:* Hex key (Allen wrench) → *Part:* Frame bolts/nuts (also accepted: Caster (front), Caster stem)  
    *Hint:* Barty: “Tap it with a hammer, it'll seat itself!” — no. Only the hex key.  
-   *After the step:* Use a hex key of exactly the right size: a stripped bolt is a pain to extract.
+   *After the step:* Use a hex key of exactly the right size: a stripped bolt has to be drilled out.
 3. Roll the caster wheel to ensure it spins freely, has no play.  
    *Tool:* Hands and eyes → *Part:* Caster (front)  
    *After the step:* Too tight and it binds; too loose and it'll shake loose again.
 
 **Test:** A run across the workshop — the front is solid, the shaking is gone.  
-**What you learn:** Front-end shaking isn't always the stem or bearing: check the fork mounting first. Tighten bolts with a correctly sized wrench and don't overtighten.  
+**What you learn:** Front-end shaking isn't always the stem or bearing: check the fork mounting first. Tighten bolts with a correctly sized hex key and don't overtighten.  
 **Client says:** Aelin: “Good as new! And I was about to replace the whole wheel.”  
 
 ---
@@ -368,7 +368,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 
 **Repair steps**
 
-1. Overinflate the cushion through its valve — pump it harder than usual.  
+1. Overinflate the cushion through its valve — pump it harder than usual, then close the valve.  
    *Tool:* Pump → *Part:* Cushion (also accepted: Valve)  
    *After the step:* An overinflated cushion is easier to check for punctures.
 2. Submerge the cushion in a bowl of water and find the puncture by the bubbles.  
@@ -384,13 +384,13 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 5. Apply a patch from the patch kit and press it down.  
    *Tool:* Patch → *Part:* Cushion  
    *After the step:* A ROHO kit always includes a patch.
-6. Inflate the cushion through the valve until it starts to arch upward slightly.  
+6. Inflate the cushion through the valve until it starts to arch upward slightly, then close the valve.  
    *Tool:* Pump → *Part:* Cushion (also accepted: Valve)  
    *After the step:* ROHO instructions: inflate with extra air first; fine-tune with the person sitting on the cushion.
 7. Bomm sits down. With his permission, slide your hand under his lowest pelvic bone.  
    *Tool:* Hands and eyes → *Part:* Cushion  
    *After the step:* ROHO hand check: your hand between the cushion and the pelvis tells you how much air is left.
-8. Let air out through the valve until your fingertips under the pelvis can just move.  
+8. Let air out through the valve until your fingertips under the pelvis can just move, then close the valve.  
    *Tool:* Hands and eyes → *Part:* Valve (also accepted: Cushion)  
    *Hint:* Barty: “Pump till it rings!” — no, here it's the opposite: overinflating is harmful.  
    *After the step:* 1.5–2.5 cm of air under the lowest pelvic bone (~1 finger). Bottoming out risks pressure sores; an overinflated cushion is like sitting on a rock.
@@ -404,7 +404,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 ### 7. Seat elevator won't lower — Variant 1/2
 - **Client:** Zix the Goblin Mechanic  
 - **Wheelchair:** Quantum Edge 4 (mid-wheel drive, power seat elevator)  
-- **Symptom:** Zix raised the seat to grab a jar of nuts from the top shelf — and now it won't come down. Joystick back — nothing. “I only improved it a tiny bit! Well, maybe not tiny. Now I crawl at a quarter speed and can't get over the workshop threshold!”
+- **Symptom:** Zix raised the seat to grab a jar of nuts from the top shelf — and now it won't come down. Joystick back — and it won't lower. “I only improved it a tiny bit! Well, maybe not tiny. Now I crawl at a quarter speed and can't get over the workshop threshold!”
 
 **Inspection clues (what the player sees)**
 
@@ -465,7 +465,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 ### 7. Seat elevator won't lower — Variant 2/2
 - **Client:** Zix the Goblin Mechanic  
 - **Wheelchair:** Quantum Edge 4 (mid-wheel drive, power seat elevator)  
-- **Symptom:** Zix raised the seat to grab a jar of nuts from the top shelf — and now it won't come down. Joystick back — nothing. “I only improved it a tiny bit! Well, maybe not tiny. Now I crawl at a quarter speed and can't get over the workshop threshold!”
+- **Symptom:** Zix raised the seat to grab a jar of nuts from the top shelf — and now it won't come down. Joystick back — and it won't lower. “I only improved it a tiny bit! Well, maybe not tiny. Now I crawl at a quarter speed and can't get over the workshop threshold!”
 
 **Inspection clues (what the player sees)**
 
@@ -644,7 +644,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 - *Tire* — The left tire feels soft. The sidewall says 90–110 psi — clearly less.
 - *Valve* — The valve is intact, cap in place. Air isn't leaking through it; the tire just hasn't been pumped in a while.
 - *Rear wheel* — The wheel spins true and sits snugly on the axle.
-- *Wheel lock* — In the locked position the lock shoe barely touches the left tire. On the frame tube there's a light mark: the clamp has slipped back from its old spot.
+- *Wheel lock* — In the locked position the lock shoe barely touches the left tire. On the frame tube there's a light mark: the clamp has slipped from its spot, away from the tire.
 - *Frame bolts/nuts* — The two wheel-lock clamp bolts (3/16" hex) have worked loose.
 - *Anti-tipper* — The anti-tippers are down and latched, the little wheels are intact. They have nothing to do with the lock.
 - *Axle (QR)* — The quick-release axle is latched, the button is fully out, no play.
@@ -742,10 +742,10 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 5. Tighten the 13 mm hexagonal nut on the inner side of the left wheel mount.  
    *Tool:* Crescent wrench → *Part:* Frame bolts/nuts  
    *After the step:* The tightened nut won't let the post rotate again under weight.
-6. Ivushka sits back down. Adjust the upholstery straps from the bottom up: the lower one snug for pelvic support, the upper ones without overtightening.  
+6. Ivushka sits back down. Adjust the upholstery straps: the lower one first (pelvic support), then the upper, then the rest.  
    *Tool:* Hands and eyes → *Part:* Backrest (posts, upholstery)  
    *Hint:* Barty: “Tighten everything like a drum!” No: the backrest should follow the curve of the back.  
-   *After the step:* Etac: the upholstery is adjusted with the person sitting in the wheelchair — from the bottom up. Overtightened upper straps make the wheelchair fold worse.
+   *After the step:* Etac: the upholstery is adjusted with the person sitting in the wheelchair. Overtightened upper straps make the wheelchair fold worse.
 7. Check the anti-tippers: lowered, catch snapped shut.  
    *Tool:* Hands and eyes → *Part:* Anti-tipper  
    *Hint:* Barty: “Take those little wheels off the back, they just get in the way!”  
@@ -847,7 +847,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 1. Engage the wheel locks with the chair on a level floor. Agatha moves to the armchair by the window.  
    *Tool:* Hands and eyes → *Part:* Wheel lock  
    *Hint:* Barty: “Madame Agatha! I'm the ghost of this workshop. Yes, the one and only. No, I did not drop your telescope in 1987.”  
-   *After the step:* Ki: tilt and recline adjustments are made on a level surface with the wheel locks engaged.
+   *After the step:* Ki asks for a level floor and engaged wheel locks when reclining the back. We do the same for the tilt cable.
 2. Inspect the tilt cable along its whole length: kinks, sharp bends, incorrect routing.  
    *Tool:* Hands and eyes → *Part:* Tilt cable  
    *After the step:* Ki: cables are checked every week: operation, routing, bends and kinks.
@@ -915,7 +915,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 1. Find the code from the joystick display in the WHILL manual's code table.  
    *Tool:* Hands and eyes → *Part:* Joystick (control box)  
    *Mini-game:* meter  
-   *After the step:* Codes other than 01–06 are usually handled by the dealer, but the table always comes first.
+   *After the step:* Some codes you clear yourself; replacing parts is for the dealer. But the table always comes first.
 2. Make sure the power is off: the display has gone dark.  
    *Tool:* Hands and eyes → *Part:* Joystick (control box)  
    *After the step:* A switched-off wheelchair won't jerk from an accidental touch.
@@ -1035,9 +1035,9 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 7. Wipe the connector's contact surface with a dry cloth.  
    *Tool:* Cloth → *Part:* Seat connector  
    *After the step:* Connectors must not get wet — dry cleaning only.
-8. Set the seat straight onto the post, checking through the inspection window, and lower the seat locking lever.  
+8. Remove the cushion, set the seat straight onto the post, checking through the inspection window, and lower the seat locking lever.  
    *Tool:* Hands and eyes → *Part:* Seat  
-   *After the step:* The seat sits level, without tilting, and the lever sits across the seat — that means it's locked.
+   *After the step:* The seat sits level and the lever sits across the seat — that means it's locked. Now put the cushion back.
 9. Push the battery in until it clicks.  
    *Tool:* Hands and eyes → *Part:* Battery
 10. After 5 s, switch the chair on without touching the joystick.  
@@ -1111,7 +1111,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 
 ---
 
-### 16. After the library the chair crawls — Variant 1/2
+### 16. After the library the chair acts up — Variant 1/2
 - **Client:** Count Draculescu  
 - **Wheelchair:** Quantum Q6 Edge 2.0 (mid-wheel drive, iLevel seat elevator)  
 - **Symptom:** The Count spent the night in his library: raising the seat to the top shelves, reclining to read. Now the chair “won't drive like before”: it crawls, or won't move at all, and a restriction icon glows on the joystick. “The night is short, master. I must reach the cellar before dawn. For books.”
@@ -1169,7 +1169,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 
 ---
 
-### 16. After the library the chair crawls — Variant 2/2
+### 16. After the library the chair acts up — Variant 2/2
 - **Client:** Count Draculescu  
 - **Wheelchair:** Quantum Q6 Edge 2.0 (mid-wheel drive, iLevel seat elevator)  
 - **Symptom:** The Count spent the night in his library: raising the seat to the top shelves, reclining to read. Now the chair “won't drive like before”: it crawls, or won't move at all, and a restriction icon glows on the joystick. “The night is short, master. I must reach the cellar before dawn. For books.”
@@ -1232,7 +1232,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 **Inspection clues (what the player sees)**
 
 - *Wheel lock* — The lever is clicked shut, but the lock shoe barely touches the tire: the wheel now sits lower relative to the frame.
-- *Axle (QR)* — The axle plate has been moved one hole lower than before — into holes 3 and 4, the 530 mm seat position. The seat is not parallel to the floor.
+- *Axle (QR)* — The axle plate has been moved two holes lower than before — into holes 3 and 4, the 530 mm seat position. The seat is not parallel to the floor.
 - *Caster stem* — The front forks are still in the old, top hole A (the fork holes A, B, C run top to bottom) and sit at an angle instead of vertical to the floor.
 - *Caster (front)* — The casters are intact, but they wobble while moving because the fork is tilted.
 - *Rear wheel* — The quick-release axle button is locked in, the wheel holds firmly.
@@ -1249,7 +1249,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 1. Release the wheel lock and remove the rear wheel: press the button in the center of the hub.  
    *Tool:* Hands and eyes → *Part:* Rear wheel (also accepted: Axle (QR))  
    *After the step:* Only remove a wheel with the lock released.
-2. Look: the axle has been moved one hole lower than before while the forks stayed in the old one — compare with the seat-height table.  
+2. Look: the axle has been moved two holes lower than before while the forks stayed in the old one — compare with the seat-height table.  
    *Tool:* Hands and eyes → *Part:* Axle (QR) (also accepted: Caster stem)  
    *Mini-game:* meter  
    *After the step:* On the D100, height is changed by moving the wheels: each height has its own hole, both at the back and at the front.
@@ -1291,7 +1291,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 ### 18. Crunchy and stiff after the sea
 - **Client:** Olga the Mermaid  
 - **Wheelchair:** Panthera X3 (ultralight, carbon)  
-- **Symptom:** Olga spent all day racing along the pier and the beach. Now a front caster crunches, the rear wheel won't come off — the axle button is stuck — and the lock won't hold on wet boards.
+- **Symptom:** Olga spent all day racing along the pier and the beach. Now a front caster crunches, the rear wheel is hard to take off — the axle button sticks — and the lock won't hold on wet boards.
 
 **Inspection clues (what the player sees)**
 
@@ -1343,15 +1343,15 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *Tool:* Pump → *Part:* Tire (also accepted: Valve)  
    *Mini-game:* pump  
    *After the step:* The lock only holds on a properly inflated tire.
-11. Loosen the lock mount with a 12 mm wrench and set it along the rail.  
+11. Loosen the lock mount on both sides with a 12 mm wrench and set the lock along the rail.  
    *Tool:* Crescent wrench → *Part:* Wheel lock  
    *Mini-game:* gap  
    *After the step:* When engaged, the lock shoe should press about 4 mm into the tire.
-12. Tighten the lock mount with the 12 mm wrench and check the second lock the same way.  
+12. Check that the shoes sit the same on both sides, then tighten the lock mount with the 12 mm wrench.  
    *Tool:* Crescent wrench → *Part:* Wheel lock  
-   *After the step:* Both locks must be set the same.
+   *After the step:* The X3 has one lock for both wheels: one handle instead of two.
 
-**Test:** Olga rolls onto the wet pier, engages the locks and waves her tail: she stays put. The caster spins silently, and the rear wheel comes off with one button.  
+**Test:** Olga rolls onto the wet pier, sets the lock and waves her tail: she stays put. The caster spins silently, and the rear wheel comes off with one button.  
 **What you learn:** Panthera: sand and salt water mean cleaning more often than usual. The caster fork is cleaned of hair and sand, the bearings get a drop of oil each, and the quick-release axle is lubricated after sand, salt and rain. Tires — 8 bar: the lock only holds on an inflated tire.  
 **Client says:** Olga: “Thank you! Now I'm queen of the waves — in the sea and on the shore.”  
 
@@ -1409,7 +1409,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
    *After the step:* A weekly check from the manual (§7.17): on a level floor with a meter of clear space around.
 
 **Test:** Leshy rolls out onto a forest path and drives straight, without drifting to the side. The motors hum evenly.  
-**What you learn:** Magic Mobility: if the wheelchair is stuck, don't push the joystick for more than a few seconds — the motor will overheat. Uneven tire pressure pulls the wheelchair to the side. Off-road, the pressure is lower, but the same in all tires. A power wheelchair does not go into water or swamps.  
+**What you learn:** Magic Mobility: if the wheelchair is stuck, don't push the joystick for more than a few seconds — the motor will overheat. Uneven tire pressure pulls the wheelchair to the side. Off-road, the pressure is lower, but the same in all tires. A power wheelchair stays out of water; if it gets wet, dry it right away.  
 **Client says:** Leshy: “Oh, thank you, master! Now I can walk the forest... I mean, roll through it. Just not into the swamp.”  
 
 ---
@@ -1457,11 +1457,11 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 6. Plug the charger into the wall, then put the plug into the socket on the hub button: the magnet snaps it into place.  
    *Tool:* Charger → *Part:* Motor (also accepted: Rear wheel)  
    *After the step:* While charging, don't press on the pushrims — charging may stop.
-7. Observe: the charging lights flash green and the wheel gives a short beep.  
+7. Observe: the lights on the charger flash green and the wheel gives a short beep.  
    *Tool:* Hands and eyes → *Part:* Motor (also accepted: Rear wheel)  
-   *After the step:* It's charging. A full charge takes up to 6 hours; it can't overcharge — it stops by itself.
+   *After the step:* It's charging. One light on the wheel flashes white: that's the charge, not an error. Up to 6 hours, then it stops by itself.
 
-**Test:** In the shade of the columns the charge lights run green. Next morning Seneb rolls around the pyramid — the wheels help push with ease.  
+**Test:** In the shade of the columns the charger lights flash green. Next morning Seneb rolls around the pyramid — the wheels help push with ease.  
 **What you learn:** Alber e-motion wheels charge only at 0…40 °C; otherwise charging stops by itself: all lights flash white, 4 beeps. The wheels have no brakes of their own — use the wheelchair's parking locks. If a battery catches fire — no water: use sand or a Class D fire extinguisher.  
 **Client says:** Seneb: “Three thousand years in a pyramid — and only now I learn that machines need shade. Thank you, master!”  
 

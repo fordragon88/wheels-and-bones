@@ -1,8 +1,8 @@
 {
  "Основа сиденья": "Seat base",
  "Ширина сиденья": "Seat width",
- "Левая подножка (сиденье → подножка)": "Left footrest (seat → footplate)",
- "Правая подножка (сиденье → подножка)": "Right footrest (seat → footplate)",
+ "Левая подножка (сиденье → подножка)": "Left footrest (seat → footrest)",
+ "Правая подножка (сиденье → подножка)": "Right footrest (seat → footrest)",
  "Глубина сиденья слева": "Seat depth, left",
  "Глубина сиденья справа": "Seat depth, right",
  "жёсткая": "solid",

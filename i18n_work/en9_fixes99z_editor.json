@@ -4,7 +4,7 @@
  "Узел штока кастора подтягивают разводным ключом.": "The caster stem assembly is tightened with a socket or crescent wrench.",
  "Прикрути колесо кастора обратно к вилке.": "Bolt the caster wheel back onto the fork (hint: the bolt has a six-sided hole in its head).",
  "Подтяни болты крепления вилки кастора.": "Tighten the caster fork mounting bolts (hint: the bolts have a six-sided hole in their heads).",
- "Шестигранник — точно по размеру: слизанный болт потом высверливают.": "Use a hex key of exactly the right size: a stripped bolt is a pain to extract.",
+ "Шестигранник — точно по размеру: слизанный болт потом высверливают.": "Use a hex key of exactly the right size: a stripped bolt has to be drilled out.",
  "Проверь: кастор крутится свободно, люфта нет.": "Roll the caster wheel to ensure it spins freely, has no play.",
  "«Замок не держит» чаще всего лечится давлением в шине и подтяжкой/сдвигом крепления. Бери шестигранник ТОЧНО по размеру: сорванный болт потом высверливают.": "“The wheel lock won't hold” is most often fixed with tire pressure and tightening/shifting the mount. Use a hex key (Allen wrench) of EXACTLY the right size: a stripped bolt has to be drilled out.",
  "Проверь давление в шине — спущенная шина «уводит» упор тормоза.": "Measure the tire pressure — a soft tire “pulls away” from the lock shoe.",
@@ -80,5 +80,5 @@
  "Проверь манометром давление во всех четырёх шинах.": "Measure the pressure in all four tires and ensure they match targets written on the tire sidewall.",
  "Проверь затяжку гаек в центре колёс торцевым ключом с динамометром.": "Tighten the nuts in the center of the wheels with a socket torque wrench.",
  "Проверь, что рычаги свободного хода стоят в положении «езда».": "Move the freewheel levers to the “drive” position.",
- "Проверь: огоньки зарядки мигают зелёным, колесо коротко пискнуло.": "Observe: the charging lights flash green and the wheel gives a short beep."
+ "Проверь: огоньки на самой зарядке мигают зелёным, колесо коротко пискнуло.": "Observe: the lights on the charger flash green and the wheel gives a short beep."
 }

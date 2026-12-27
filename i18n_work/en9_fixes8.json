@@ -1,7 +1,7 @@
 {
  "Код не ушёл — по таблице дальше меняют пульт или кабели. Это работа дилера.": "No code — the connection is back. Had the code stayed, the table's next step would be a new joystick or cables — dealer work.",
- "Экзаменационная коляска Гильдии: батареи четвёртый год не держат заряд. Замени ПАРУ по регламенту. Бренна смотрит. Внимательно.": "The Guild's exam wheelchair: the batteries are going on four years old and no longer hold a charge. Replace the PAIR by the rules. Brenna is watching. Closely.",
- "Бренна: «Экзаменационная коляска. Батареи четвёртый год не держат заряд. Меняешь пару.»": "Brenna: “The exam wheelchair. Its batteries are going on four years old and won't hold a charge. You're replacing the pair.”",
+ "Экзаменационная коляска Гильдии: батареям четвёртый год, заряд уже не держат. Замени ПАРУ по регламенту. Бренна смотрит. Внимательно.": "The Guild's exam wheelchair: the batteries are going on four years old and no longer hold a charge. Replace the PAIR by the rules. Brenna is watching. Closely.",
+ "Бренна: «Экзаменационная коляска. Батареям четвёртый год, заряд уже не держат. Меняешь пару.»": "Brenna: “The exam wheelchair. Its batteries are going on four years old and won't hold a charge. You're replacing the pair.”",
  "Мартин: «Ладно. Дважды отмерь, один раз прикрути. Записываю на ладонь.»": "Martin: “Okay. Measure twice, tighten once. Writing it on my palm.”",
  "Бренна: «Экзамен. Билет — „{0}“. Мануал разрешён, подсказок не будет. Больше {1} ошибок — пересдача.»": "Brenna: “Exam. Your task card: ‘{0}’. Manual allowed, no hints. More than {1} mistakes — retake.”",
  "случайный билет · без подсказок": "random task card · no hints",
@@ -55,7 +55,7 @@
  "Посмотри, что ниппель стоит перпендикулярно, не косо.": "Check that the valve stands straight, not at an angle.",
  "Посмотри, что рычаги тормозов подняты (тормоза заперты).": "Check that the freewheel levers are up (brakes locked).",
  "Проверь штифт-плунжер: курок нажат — полностью убран, курок отпущен — полностью вошёл в рокер.": "Check the plunger pin: trigger pressed — fully retracted, trigger released — fully seated in the rocker.",
- "Коды выше 01–06 обычно лечит дилер, но сначала всегда — таблица.": "Codes other than 01–06 are usually handled by the dealer, but the table always comes first.",
+ "Часть кодов снимают сами, замену деталей делает дилер. Но сначала всегда — таблица.": "Some codes you clear yourself; replacing parts is for the dealer. But the table always comes first.",
  "Разъёмы трогаем только на обесточенной коляске: сначала пульт, потом автомат.": "Connectors are only touched with the chair powered down: switch off the joystick first, then the breaker.",
  "Дургин: «Шестигранник какой берёшь? Покажи. Гном доверяет, но проверяет.»": "Durgin: “Which hex key are you taking? Show me. A dwarf trusts, but verifies.”",
  "Дургин: «Кхм. У нас в шахте за такое сажают пить чай и думать. Подумай.»": "Durgin: “Ahem. Down in our mine, that gets you sat down with tea to think it over. Think.”",
