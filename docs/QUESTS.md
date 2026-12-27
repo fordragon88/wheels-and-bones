@@ -404,7 +404,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 ### 7. Seat elevator won't lower — Variant 1/2
 - **Client:** Zix the Goblin Mechanic  
 - **Wheelchair:** Quantum Edge 4 (mid-wheel drive, power seat elevator)  
-- **Symptom:** Zix raised the seat to grab a jar of nuts from the top shelf — and now it won't come down. Joystick back — and it won't lower. “I only improved it a tiny bit! Well, maybe not tiny. Now I crawl at a quarter speed and can't get over the workshop threshold!”
+- **Symptom:** Zix raised the seat to grab a jar of nuts from the top shelf — and now it won't come down. Joystick back — no use. “I only improved it a tiny bit! Well, maybe not tiny. Now I crawl at a quarter speed and can't get over the workshop threshold!”
 
 **Inspection clues (what the player sees)**
 
@@ -465,7 +465,7 @@ Found a mistake? Note the quest number and step, what is wrong and how it should
 ### 7. Seat elevator won't lower — Variant 2/2
 - **Client:** Zix the Goblin Mechanic  
 - **Wheelchair:** Quantum Edge 4 (mid-wheel drive, power seat elevator)  
-- **Symptom:** Zix raised the seat to grab a jar of nuts from the top shelf — and now it won't come down. Joystick back — and it won't lower. “I only improved it a tiny bit! Well, maybe not tiny. Now I crawl at a quarter speed and can't get over the workshop threshold!”
+- **Symptom:** Zix raised the seat to grab a jar of nuts from the top shelf — and now it won't come down. Joystick back — no use. “I only improved it a tiny bit! Well, maybe not tiny. Now I crawl at a quarter speed and can't get over the workshop threshold!”
 
 **Inspection clues (what the player sees)**
 
